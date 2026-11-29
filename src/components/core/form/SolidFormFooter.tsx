@@ -196,7 +196,7 @@ export const SolidFormFooter = ({ params, internationalisationEnabled = false }:
     // -----------------------------
     return (
         <div
-            className="solid-form-footer flex justify-end items-center gap-2 p-1"
+            className="solid-form-footer flex justify-start items-center gap-2 p-1"
         >{meta &&
             <span className="solid-form-footer-pagination-meta p-2">{`${meta.currentIndexGlobal} of ${meta.totalRecords}`}</span>
             }
@@ -206,7 +206,6 @@ export const SolidFormFooter = ({ params, internationalisationEnabled = false }:
                         <SolidButton
                             icon="si si-angle-left"
                             variant="ghost"
-                            size="sm"
                             onClick={() => handlePrev()}
                             disabled={isLoading}
                         />
@@ -221,7 +220,6 @@ export const SolidFormFooter = ({ params, internationalisationEnabled = false }:
                         <SolidButton
                             icon="si si-angle-right"
                             variant="ghost"
-                            size="sm"
                             onClick={() => handleNext()}
                             disabled={isLoading}
                         />
