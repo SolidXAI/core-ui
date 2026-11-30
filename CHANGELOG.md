@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.1.23-beta.9] - 2026-11-30
+
+### Added
+
+- enhance agent dashboard with Breakdown component and pagination styles
+- agent dashboard added
+- add webhook URL support in AgentRegistryEditorPage and update related styles
+
+### Other
+
+- independent-scenarios: keep the agent browser panel up for a whole authoring turn (#323)
+
 ## [0.1.23-beta.8] - 2026-11-26
 
 ### Added
