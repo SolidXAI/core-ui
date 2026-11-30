@@ -136,6 +136,7 @@ const KanbanColumn = ({ groupByField, solidKanbanViewMetaData, group, groupData,
             <div
               ref={provided.innerRef}
               {...provided.droppableProps}
+              className="kanban-column-dropzone"
               style={{ minHeight: "100px" }}
             >
               {groupData.map((data, index) => (
