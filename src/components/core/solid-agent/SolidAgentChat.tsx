@@ -48,6 +48,8 @@ import { SolidTooltip, SolidTooltipContent, SolidTooltipTrigger } from "../../sh
 import { SolidSpinner } from "../../shad-cn-ui/SolidSpinner";
 import { eventBus } from "../../../helpers/eventBus";
 import { SOLID_AGENT_EVENTS } from "./sdk/solidAgent";
+import { AgentProviderDropdown, formatProviderName, getProviderAuthStatus } from "./AgentProviderDropdown";
+import { AgentSessionList, AgentSessionSearch } from "./AgentSessionList";
 import { AgentWorkspaceHeaderActions } from "./AgentWorkspaceHeaderActions";
 import type { AgentWorkspaceControls } from "./embed/agentWorkspace";
 import { getAgentBrowserPanelWidgetName, getAgentChatEmptyStateWidgetName, getAgentChatHeaderWidgetName, getExtensionComponent } from "../../../helpers/registry";
@@ -56,8 +58,6 @@ import { useAgentBrowser } from "./browser/useAgentBrowser";
 import { AgentBrowserScreen } from "./browser/AgentBrowserScreen";
 import type { SolidAgentBrowserPanelWidgetProps } from "../../../types/solid-core";
 import { ExtensionComponentTypes } from "../../../types/extension-registry";
-import { AgentProviderDropdown, formatProviderName, getProviderAuthStatus } from "./AgentProviderDropdown";
-import { AgentSessionList, AgentSessionSearch } from "./AgentSessionList";
 
 export { formatProviderName };
 
@@ -81,6 +81,8 @@ type Props = {
     /** Only one mounted chat should act on SDK prefill requests; the floating window does by default. */
     handlesPrefill?: boolean;
     suggestions?: string[];
+    agents?: Array<{ name: string; title: string; id?: number }>;
+    onSelectAgent?: (agentName: string, agentId?: number) => void;
     /** Controlled window actions for an embedded chat rendered in a modal. */
     windowControls?: {
         mode: "docked" | "maximized";
@@ -197,13 +199,15 @@ export function SolidAgentChat({
     onInputsLocked,
     beforeSend,
     embedded = false,
-    // SDK prefill goes through the shared "solidx" conversation only.
-    handlesPrefill = !embedded && agentRuntime === "solidx",
+    // SDK prefill goes through the shared conversation (solidx or agentHub launcher).
+    handlesPrefill = !embedded && (agentRuntime === "solidx" || agentRuntime === "agentHub"),
     suggestions,
+    agents,
+    onSelectAgent,
     windowControls,
     workspaceControls,
 }: Props) {
-    const { agent, dispatch, runtime } = useAgentChat(agentRuntime, agentUrl, externalEmbed, sessionOwnerKey, agentName);
+    const { agent, dispatch, runtime } = useAgentChat(agentRuntime, agentUrl, externalEmbed, sessionOwnerKey, agentName, embedded);
     const review = agent.pendingReview;
     const reviewDisabled = agent.reviewSubmitting || agent.connection !== "open";
     const browserView = useAgentBrowser(runtime?.browser);
@@ -340,26 +344,21 @@ export function SolidAgentChat({
     const [agentConfigVersion, setAgentConfigVersion] = useState<number | null>(() => agentVersion ?? null);
     const [modelAssignments, setModelAssignments] = useState<AgentModelAssignments | null>(null);
     const [providers, setProviders] = useState<AgentProviderInfo[]>(() => {
-        if (agentRuntime === "agentHub") {
-            return [{ id: "solidx", name: "Native", installed: true, authenticated: true, authStatus: "authenticated", version: "" }];
-        }
         return getCachedAgentProviders(agentUrl).map((provider) => provider.id === "solidx"
             ? { ...provider, authenticated: true, authStatus: "authenticated" }
             : { ...provider, authenticated: null, authStatus: "checking" });
     });
     const [loadingProviders, setLoadingProviders] = useState<boolean>(() => {
-        if (agentRuntime === "agentHub") return false;
         return getCachedAgentProviders(agentUrl).length === 0;
     });
     const [providersLoadError, setProvidersLoadError] = useState(false);
     const [providersReloadKey, setProvidersReloadKey] = useState(0);
-    const [selectedProvider, setSelectedProvider] = useState<string>(() => (agentRuntime === "agentHub" ? "solidx" : getStoredProvider()));
+    const [selectedProvider, setSelectedProvider] = useState<string>(() => getStoredProvider());
     const [models, setModels] = useState<ProviderModelInfo[]>(() => {
-        if (agentRuntime === "agentHub") return [];
         const cached = getCachedProviderModels(agentUrl, getStoredProvider());
         return cached?.models || [];
     });
-    const [selectedModel, setSelectedModel] = useState<string>(() => (agentRuntime === "agentHub" ? "" : getStoredModel(getStoredProvider()) || ""));
+    const [selectedModel, setSelectedModel] = useState<string>(() => getStoredModel(getStoredProvider()) || "");
     const [isThinking, setIsThinking] = useState<boolean>(() => getStoredThinking(getStoredProvider()));
     const [selectedReasoning, setSelectedReasoning] = useState<string>(() => getStoredReasoning(getStoredProvider()) || "");
     const [isFast, setIsFast] = useState<boolean>(() => getStoredFast(getStoredProvider()));
@@ -469,13 +468,6 @@ export function SolidAgentChat({
     }, [agentUrl, signedIn]);
 
     useEffect(() => {
-        if (agentRuntime === "agentHub") {
-            setProviders([{ id: "solidx", name: "Native", installed: true, authenticated: true, authStatus: "authenticated", version: "" }]);
-            setSelectedProvider("solidx");
-            setLoadingProviders(false);
-            setProvidersLoadError(false);
-            return;
-        }
         if (!signedIn) {
             setLoadingProviders(false);
             return;
@@ -553,7 +545,7 @@ export function SolidAgentChat({
     }, [agentUrl]);
 
     useEffect(() => {
-        if (!selectedProvider || agentRuntime === "agentHub") return;
+        if (!selectedProvider) return;
         if (skipProviderEffectRef.current === selectedProvider) {
             skipProviderEffectRef.current = null;
             return;
@@ -1313,16 +1305,16 @@ export function SolidAgentChat({
             working={agent.working}
             disabled={!!agent.authError || agent.reviewResuming || !!browserHandoff || (review ? reviewDisabled : false) || isBusyTransitioning || isSelectedProviderCheckingAuth}
             placeholder={
-                isViewingHistory
-                    ? "Select a conversation to continue…"
-                    : isSelectedProviderCheckingAuth
-                    ? `Checking ${providerDisplayName || "provider"} authentication…`
-                    : browserHandoff
+                browserHandoff
                     ? "The agent is waiting for you in the browser"
                     : review?.kind === "approval"
                     ? "Type Approve or Reject…"
                     : review
                     ? "Type your answer…"
+                    : isViewingHistory
+                    ? "Select a conversation to continue…"
+                    : isSelectedProviderCheckingAuth
+                    ? `Checking ${providerDisplayName || "provider"} authentication…`
                     : isSwitchingProvider
                     ? "Connecting..."
                     : isStartingNewChat
@@ -1530,12 +1522,14 @@ export function SolidAgentChat({
                         signedIn={signedIn}
                         activeSessionId={activeSessionId}
                         displaySessionId={displaySessionId}
+                        agents={agents}
+                        onSelectAgent={onSelectAgent}
                     />}
                 </div>
                 {signedIn && (
                     <>
                         {(!isFullScreen || !sidebarOpen) && (
-                            agentRuntime === "agentHub" || providers.length <= 1 ? (
+                            providers.length <= 1 ? (
                                 <button
                                     type="button"
                                     className={styles.iconBtn}
@@ -1696,7 +1690,7 @@ export function SolidAgentChat({
                                             aria-label="Conversation sidebar"
                                         >
                                         <div className={styles.sidebarHeader}>
-                                            {agentRuntime === "agentHub" || providers.length <= 1 ? (
+                                            {providers.length <= 1 ? (
                                                 <button
                                                     type="button"
                                                     className={styles.sidebarNewChatBtn}
