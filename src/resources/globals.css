@@ -1882,12 +1882,21 @@ li.header-li-px {
 
 .kanban-column {
   flex: 1;
+  display: flex;
+  flex-direction: column;
   min-width: 16rem;
   width: 100%;
   max-width: 16rem;
   /* background: #f0f0f5;
   border: 8px;
   padding: 0.2rem; */
+}
+
+/* Keep the whole visible lane available as a drop target, including space below
+   the last card (or the entire body of an empty lane). */
+.kanban-column-dropzone {
+  flex: 1 1 auto;
+  min-height: 100px;
 }
 
 .kanban-card {
