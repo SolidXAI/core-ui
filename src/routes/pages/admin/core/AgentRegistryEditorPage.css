@@ -182,3 +182,5 @@
 
 .agent-editor__workflow-meta { display:flex; align-items:center; gap:.65rem; flex:0 0 auto; }
 .agent-editor__config-version { padding:.3rem .6rem; border:1px solid var(--surface-border,var(--border)); border-radius:999px; color:var(--text-color-secondary,var(--muted-foreground)); font-size:.75rem; font-weight:600; white-space:nowrap; }
+.agent-editor__system-notice { margin:0; padding:.65rem .9rem; border:1px solid var(--surface-border,var(--border)); border-radius:.55rem; background:var(--surface-ground,var(--background)); color:var(--text-color-secondary,var(--muted-foreground)); font-size:.82rem; }
+.agent-editor__link-setting.is-disabled, .agent-editor__role-group label.is-disabled { opacity:.65; cursor:not-allowed; }

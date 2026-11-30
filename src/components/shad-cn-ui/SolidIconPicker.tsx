@@ -8,6 +8,7 @@ import { SolidInput } from "./SolidInput";
 export type SolidIconPickerProps = {
   value: string;
   onChange: (value: string) => void;
+  disabled?: boolean;
 };
 
 const categories = ["All", ...solidIcons.map(({ category }) => category)];
@@ -18,7 +19,7 @@ function formatIconName(name: string) {
 }
 
 /** Searchable Material Symbols picker for custom SolidX interfaces. */
-export function SolidIconPicker({ value, onChange }: SolidIconPickerProps) {
+export function SolidIconPicker({ value, onChange, disabled = false }: SolidIconPickerProps) {
   const [open, setOpen] = React.useState(false);
   const [category, setCategory] = React.useState("All");
   const [search, setSearch] = React.useState("");
@@ -29,10 +30,10 @@ export function SolidIconPicker({ value, onChange }: SolidIconPickerProps) {
   return (
     <div className="flex items-center gap-3">
       {value ? <SolidMaterialSymbol name={value} size={32} aria-label={formatIconName(value)} /> : <span className="text-sm opacity-70">No icon selected</span>}
-      <SolidButton type="button" variant="outline" onClick={() => setOpen(true)}>
+      <SolidButton type="button" variant="outline" disabled={disabled} onClick={() => !disabled && setOpen(true)}>
         {value ? "Change icon" : "Select icon"}
       </SolidButton>
-      {value && <SolidButton type="button" variant="ghost" onClick={() => onChange("")}>Remove</SolidButton>}
+      {value && !disabled && <SolidButton type="button" variant="ghost" onClick={() => onChange("")}>Remove</SolidButton>}
 
       <SolidDialog open={open} onOpenChange={setOpen} className="p-0" style={{ width: "min(900px, 94vw)", maxHeight: "85vh" }}>
         <SolidDialogHeader>
