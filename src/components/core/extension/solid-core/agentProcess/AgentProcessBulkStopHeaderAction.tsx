@@ -2,8 +2,10 @@ import { useMemo, useState } from "react";
 import { useDispatch } from "react-redux";
 import { closePopup } from "../../../../../redux/features/popupSlice";
 import {
+  SolidButton,
   SolidDialogBody,
   SolidDialogClose,
+  SolidDialogFooter,
   SolidDialogHeader,
   SolidDialogSeparator,
   SolidDialogTitle,
@@ -74,23 +76,23 @@ export default function AgentProcessBulkStopHeaderAction({ selectedRecords = [] 
               {error && <p className="text-destructive">{error}</p>}
             </div>
           )}
-          <div className="flex justify-end gap-2">
+          <SolidDialogFooter>
             {result ? (
-              <button type="button" className="rounded-md border px-4 py-2 text-sm font-medium" onClick={dismiss}>Close</button>
+              <SolidButton variant="outline" onClick={dismiss}>Close</SolidButton>
             ) : (
               <>
-                <button type="button" className="rounded-md border px-4 py-2 text-sm font-medium" onClick={dismiss} disabled={isStopping}>Cancel</button>
-                <button
-                  type="button"
-                  className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:pointer-events-none disabled:opacity-50"
+                <SolidButton variant="outline" onClick={dismiss} disabled={isStopping}>Cancel</SolidButton>
+                <SolidButton
+                  variant="destructive"
                   onClick={confirmStop}
-                  disabled={isStopping || eligibleCount === 0}
+                  disabled={eligibleCount === 0}
+                  loading={isStopping}
                 >
                   {isStopping ? "Stopping…" : `Stop ${eligibleCount} ${eligibleCount === 1 ? "process" : "processes"}`}
-                </button>
+                </SolidButton>
               </>
             )}
-          </div>
+          </SolidDialogFooter>
         </div>
       </SolidDialogBody>
     </>
