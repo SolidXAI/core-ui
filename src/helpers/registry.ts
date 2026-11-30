@@ -48,7 +48,8 @@ import { SolidManyToOneRelationAvatarListWidget } from "../components/core/list/
 import { PillWidget } from "../components/core/list/widgets/PillWidget";
 import { SolidUserBlockedStatusListWidget } from "../components/core/list/widgets/SolidUserBlockedStatusListWidget";
 import { AgentProcessNeedsRestartListWidget } from "../components/core/list/widgets/AgentProcessNeedsRestartListWidget";
-import { restartAgentHubProcessRowAction, stopAgentHubProcessRowAction } from "../components/core/solid-agent/processes/agentHubProcessApi";
+import { restartAgentHubProcessRowAction, stopAgentHubProcessRowAction, stopSelectedAgentHubProcesses } from "../components/core/solid-agent/processes/agentHubProcessApi";
+import AgentProcessBulkStopHeaderAction from "../components/core/extension/solid-core/agentProcess/AgentProcessBulkStopHeaderAction";
 import { SolidShortTextFieldAvatarWidget } from "../components/core/form/fields/widgets/SolidShortTextFieldAvatarWidget";
 import DeleteModelRowAction from "../components/core/extension/solid-core/modelMetadata/list/DeleteModelRowAction";
 import { DefaultTimeFormEditWidget, DefaultTimeFormViewWidget } from "../components/core/form/fields/SolidTimeField";
@@ -552,6 +553,7 @@ registerExtensionComponent("MqMessageKanbanCardWidget", MqMessageKanbanCardWidge
 registerExtensionComponent("MqMessageDetailsKanbanCardAction", MqMessageDetailsKanbanCardAction, ExtensionComponentTypes.kanbanCardAction);
 registerExtensionComponent("MqMessageKanbanQuickFilterHeaderAction", MqMessageKanbanQuickFilterHeaderAction, ExtensionComponentTypes.kanbanHeaderAction);
 registerExtensionComponent("MqMessageSelectedRecordsSummaryHeaderAction", MqMessageSelectedRecordsSummaryHeaderAction, ExtensionComponentTypes.listHeaderAction);
+registerExtensionComponent("AgentProcessBulkStopHeaderAction", AgentProcessBulkStopHeaderAction, ExtensionComponentTypes.listHeaderAction);
 registerExtensionComponent("MqMessageKanbanSelectedRecordsSummaryHeaderAction", MqMessageSelectedRecordsSummaryHeaderAction, ExtensionComponentTypes.kanbanHeaderAction);
 registerExtensionComponent("MediaCardWidget", MediaCardWidget, ExtensionComponentTypes.cardWidget);
 registerExtensionComponent("AgentRegistryCardWidget", AgentRegistryCardWidget, ExtensionComponentTypes.cardWidget);
@@ -583,6 +585,7 @@ registerExtensionFunction("mqMessageOnFormLoadHandler", mqMessageOnFormLoadHandl
 
 registerExtensionFunction("scheduleFrequencyOnFieldChangeHandler", scheduleFrequencyOnFieldChangeHandler, ExtensionFunctionTypes.onFieldChange);
 registerExtensionFunction("stopAgentHubProcessRowAction", stopAgentHubProcessRowAction, ExtensionFunctionTypes.onFieldChange);
+registerExtensionFunction("stopSelectedAgentHubProcesses", stopSelectedAgentHubProcesses, ExtensionFunctionTypes.onFieldChange);
 registerExtensionFunction("restartAgentHubProcessRowAction", restartAgentHubProcessRowAction, ExtensionFunctionTypes.onFieldChange);
 
 // SolidX Agent chat widgets.

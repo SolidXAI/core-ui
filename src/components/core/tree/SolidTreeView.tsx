@@ -1514,8 +1514,8 @@ export const SolidTreeView = forwardRef<SolidTreeViewHandle, SolidTreeViewParams
     const report = `${start} - ${end} of ${total}`;
 
     return (
-      <div className="w-full solid-table-paginator solid-table-paginator-align-end solid-tree-root-paginator flex flex-wrap items-center justify-between gap-3 text-sm rounded-md border border-border/60 px-2 sm:px-3 py-1.5 bg-background">
-        <div className="solid-paginator-meta solid-tree-root-paginator-meta flex flex-wrap items-center gap-2 sm:ml-auto">
+      <div className="w-full solid-table-paginator solid-tree-root-paginator flex flex-wrap items-center justify-center gap-3 text-sm rounded-md border border-border/60 px-2 sm:px-3 py-1.5 bg-background">
+        <div className="solid-paginator-meta solid-tree-root-paginator-meta flex flex-wrap items-center gap-2">
           <span className="solid-paginator-label">Rows</span>
           <SolidSelect
             value={limit}
@@ -1782,7 +1782,6 @@ export const SolidTreeView = forwardRef<SolidTreeViewHandle, SolidTreeViewParams
                     ? button.attrs.label
                     : ""
                 }
-                size="sm"
                 iconPos="left"
                 onClick={() => {
                   const event: SolidListRowActionEvent = {
@@ -1803,7 +1802,6 @@ export const SolidTreeView = forwardRef<SolidTreeViewHandle, SolidTreeViewParams
           solidTreeViewLayout?.attrs?.showRowEditInContextMenu === false && (
             <SolidButton
               variant="ghost"
-              size="sm"
               leftIcon={<Pencil size={14} />}
               className="solid-tree-row-action-icon"
               onClick={() => openRowForEdit(rowData, "edit")}
@@ -1822,7 +1820,6 @@ export const SolidTreeView = forwardRef<SolidTreeViewHandle, SolidTreeViewParams
               true)) && (
             <SolidButton
               variant="ghost"
-              size="sm"
               leftIcon={<Trash2 size={14} />}
               className="solid-tree-row-action-icon is-danger"
               onClick={() => {
@@ -1905,14 +1902,14 @@ export const SolidTreeView = forwardRef<SolidTreeViewHandle, SolidTreeViewParams
           <div className="page-header solid-list-toolbar solid-tree-toolbar flex-col lg:flex-row">
             <div className="flex w-full flex-col-reverse  lg:flex-row lg:items-center items-end">
               <div className="flex lg:gap-4 items-center w-full solid-list-toolbar-left lg:min-w-0 lg:flex-1">
-                <div className="flex items-center gap-2">
-                  {/* {params.embeded !== true && (
+                {/* <div className="flex items-center gap-2">
+                   {params.embeded !== true && (
                     <div className="apps-icon block solid-hide-from-md cursor-pointer" onClick={toggleBothSidebars}>
                       <SolidIcon name="si-th-large" />
                     </div>
-                  )} */}
-                  {/* <p className="m-0 view-title solid-text-wrapper">{treeViewTitle}</p> */}
-                </div>
+                  )}
+                  <p className="m-0 view-title solid-text-wrapper">{treeViewTitle}</p>
+                </div> */}
 
                 {solidTreeViewMetaData?.data?.solidView?.layout?.attrs.enableGlobalSearch === true && (
                   <>
@@ -1942,8 +1939,7 @@ export const SolidTreeView = forwardRef<SolidTreeViewHandle, SolidTreeViewParams
                   <div className="solid-list-search-toggle">
                     <SolidButton
                       type="button"
-                      size="sm"
-                      variant="outline"
+                      variant="surface"
                       leftIcon={<Search size={14} />}
                       className="solid-icon-button"
                       onClick={() => setShowGlobalSearchElement(!showGlobalSearchElement)}
@@ -1978,8 +1974,7 @@ export const SolidTreeView = forwardRef<SolidTreeViewHandle, SolidTreeViewParams
 
                 <SolidButton
                   type="button"
-                  size="sm"
-                  variant="outline"
+                  variant="surface"
                   leftIcon={<RefreshCw size={14} />}
                   className="solid-icon-button"
                   onClick={() => { void loadRootGroups(getPagination("root").offset); }}
@@ -1987,7 +1982,6 @@ export const SolidTreeView = forwardRef<SolidTreeViewHandle, SolidTreeViewParams
                 {showArchived && selectedRecoverRecords.length > 0 && (
                   <SolidButton
                     type="button"
-                    size="sm"
                     variant="secondary"
                     className="flex solid-hide-below-lg"
                     onClick={() => setRecoverDialogVisible(true)}
@@ -2044,7 +2038,6 @@ export const SolidTreeView = forwardRef<SolidTreeViewHandle, SolidTreeViewParams
                       <SolidButton
                         type="button"
                         variant="primary"
-                        size="small"
                         leftIcon={<Plus size={14} />}
                         onClick={openGroupingBuilder}
                       >
@@ -2174,7 +2167,6 @@ export const SolidTreeView = forwardRef<SolidTreeViewHandle, SolidTreeViewParams
                         <SolidButton
                           type="button"
                           variant="outline"
-                          size="sm"
                           leftIcon={<ChevronLeft size={14} />}
                           disabled={!canPrev || treeLoading}
                           className="solid-tree-paginator-btn"
@@ -2183,7 +2175,6 @@ export const SolidTreeView = forwardRef<SolidTreeViewHandle, SolidTreeViewParams
                         <SolidButton
                           type="button"
                           variant="outline"
-                          size="sm"
                           leftIcon={<ChevronRight size={14} />}
                           disabled={!canNext || treeLoading}
                           className="solid-tree-paginator-btn"
@@ -2252,8 +2243,8 @@ export const SolidTreeView = forwardRef<SolidTreeViewHandle, SolidTreeViewParams
           </SolidDialogDescription>
         </SolidDialogBody>
         <SolidDialogFooter>
-          <SolidButton label="No" size="sm" variant="outline" onClick={() => setRecoverDialogVisible(false)} />
-          <SolidButton label="Yes" size="sm" severity="danger" onClick={recoverAll} />
+          <SolidButton label="No" variant="outline" onClick={() => setRecoverDialogVisible(false)} />
+          <SolidButton label="Yes" severity="danger" onClick={recoverAll} />
         </SolidDialogFooter>
       </SolidDialog>
       {openLightbox && (

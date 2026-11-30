@@ -141,7 +141,7 @@ const MAX_SIDEBAR_WIDTH = 420;
 const HISTORY_PAGE_LIMIT = 20;
 
 function withStoredTitle(session: AgentSessionSummary, storedTitles: Record<string, string>): AgentSessionSummary {
-    return { ...session, title: storedTitles[session.session_id] || session.title || session.preview || "New conversation" };
+    return { ...session, title: storedTitles[session.session_id] || session.title || session.preview || "New session" };
 }
 
 function parseInputValues(fields: AgentInputDefinition[], rawValues: Record<string, string>): { values?: Record<string, unknown>; error?: string } {
@@ -214,7 +214,18 @@ export function SolidAgentChat({
     // The agent handed over its browser (or the user took it mid-turn): answered from the browser panel.
     const browserHandoff = review?.kind === "browser_control" ? review : null;
     // Any runtime can show the browser: the panel only appears when the agent sends browser_status for it.
-    const browserShown = isBrowserActive(browserView) || !!browserHandoff;
+    const browserActive = isBrowserActive(browserView) || !!browserHandoff;
+    // Held: a browser was shown during this turn. Between two scenarios the agent closes one browser and starts
+    // the next; keep the panel (and its enlarged view) until the turn ends instead of flashing it away.
+    const [browserHeld, setBrowserHeld] = useState(false);
+    useEffect(() => {
+        if (browserActive && agent.working) setBrowserHeld(true);
+    }, [browserActive, agent.working]);
+    useEffect(() => {
+        if (!agent.working) setBrowserHeld(false);
+    }, [agent.working]);
+    const browserShown = browserActive || browserHeld;
+    const browserBetween = browserHeld && !browserActive;
     // Collapsing belongs to the layout it was done in: a collapsed stacked panel must not hide the side pane.
     const [browserCollapsedIn, setBrowserCollapsedIn] = useState<BrowserLayout | null>(null);
     const [browserExpanded, setBrowserExpanded] = useState(false);
@@ -1236,7 +1247,7 @@ export function SolidAgentChat({
             layout,
             connected: agent.connection === "open",
             collapsed,
-            screen: collapsed ? null : <AgentBrowserScreen channel={channel} view={browserView} />,
+            screen: collapsed ? null : <AgentBrowserScreen channel={channel} view={browserView} between={browserBetween} />,
             takeControl: () => channel.requestControl(),
             giveBack: (note) => channel.release(note),
             navigate: (url) => channel.navigate(url),
@@ -1380,6 +1391,47 @@ export function SolidAgentChat({
         onRetry: handleRetryHistory,
         onLoadMore: loadMoreSessions,
     };
+
+    const renderChatBody = (mainContent: React.ReactNode) => (
+        <div ref={setChatBody} className={`${styles.chatBody} ${browserLayout === "side" ? styles.chatBodySide : ""} ${browserResizing ? styles.chatBodyResizing : ""}`}>
+            {browserLayout === "stacked" && (
+                <div className={styles.browserStacked}>{renderBrowserPanel("stacked", browserCollapsed || browserExpanded)}</div>
+            )}
+            <div className={styles.chatMain}>
+                {mainContent}
+            </div>
+            {browserLayout === "side" && !browserCollapsed && !browserExpanded && (
+                <aside ref={browserSideRef} className={styles.browserSide}
+                    style={browserSideShownWidth === null ? undefined : { width: browserSideShownWidth }}>
+                    <div
+                        className={styles.browserResizer}
+                        role="separator"
+                        aria-orientation="vertical"
+                        aria-label="Resize the agent's browser"
+                        aria-valuemin={BROWSER_SIDE_MIN}
+                        aria-valuemax={browserSideMax}
+                        aria-valuenow={browserSideShownWidth ?? undefined}
+                        title="Drag to resize. Double-click to reset."
+                        tabIndex={0}
+                        onPointerDown={startBrowserResize}
+                        onPointerMove={moveBrowserResize}
+                        onPointerUp={endBrowserResize}
+                        onPointerCancel={endBrowserResize}
+                        onDoubleClick={resetBrowserSideWidth}
+                        onKeyDown={resizeBrowserByKey}
+                    />
+                    {renderBrowserPanel("side", false)}
+                </aside>
+            )}
+            {browserLayout === "side" && browserCollapsed && !browserExpanded && (
+                <button type="button" className={styles.browserSideTab} title="Show the agent's browser"
+                    aria-label="Show the agent's browser" onClick={toggleBrowserCollapsed}>
+                    <Globe size={14} aria-hidden="true" />
+                    <span>Browser</span>
+                </button>
+            )}
+        </div>
+    );
 
     return (
         <>
@@ -1623,14 +1675,9 @@ export function SolidAgentChat({
                     </div>
                 )}
 
-                <div ref={setChatBody} className={`${styles.chatBody} ${browserLayout === "side" ? styles.chatBodySide : ""} ${browserResizing ? styles.chatBodyResizing : ""}`}>
-                    {browserLayout === "stacked" && (
-                        <div className={styles.browserStacked}>{renderBrowserPanel("stacked", browserCollapsed || browserExpanded)}</div>
-                    )}
-                    <div className={styles.chatMain}>
-                        {isFullScreen ? (
-                            <div className={styles.fullScreenLayout} ref={fullScreenLayoutRef}>
-                                {sidebarOpen && (
+                {isFullScreen ? (
+                    <div className={styles.fullScreenLayout} ref={fullScreenLayoutRef}>
+                        {sidebarOpen && (
                                     <>
                                         <aside
                                             className={styles.fullScreenSidebar}
@@ -1642,74 +1689,74 @@ export function SolidAgentChat({
                                             }}
                                             aria-label="Conversation sidebar"
                                         >
-                                            <div className={styles.sidebarHeader}>
-                                                {providers.length <= 1 ? (
+                                        <div className={styles.sidebarHeader}>
+                                            {providers.length <= 1 ? (
+                                                <button
+                                                    type="button"
+                                                    className={styles.sidebarNewChatBtn}
+                                                    title="New chat"
+                                                    aria-label="New chat"
+                                                    disabled={isStartingNewChat || !!resumingSessionId}
+                                                    onClick={handleStartNewChat}
+                                                >
+                                                    <span className={styles.sidebarNewChatLabel}>
+                                                        {isStartingNewChat ? <SolidSpinner size={14} className={styles.inlineSolidSpinner} /> : <Plus size={15} />}
+                                                        <span>New chat</span>
+                                                    </span>
+                                                </button>
+                                            ) : (
+                                                <div className={styles.sidebarNewChatSplit} ref={providerMenuRef}>
                                                     <button
                                                         type="button"
-                                                        className={styles.sidebarNewChatBtn}
-                                                        title="New chat"
+                                                        className={styles.sidebarSplitActionBtn}
+                                                        title={`New chat (${formatProviderName(providers.find((p) => p.id === selectedProvider)?.name) || "Native"})`}
                                                         aria-label="New chat"
                                                         disabled={isStartingNewChat || !!resumingSessionId}
                                                         onClick={handleStartNewChat}
                                                     >
-                                                        <span className={styles.sidebarNewChatLabel}>
-                                                            {isStartingNewChat ? <SolidSpinner size={14} className={styles.inlineSolidSpinner} /> : <Plus size={15} />}
-                                                            <span>New chat</span>
-                                                        </span>
+                                                        {isStartingNewChat ? <SolidSpinner size={14} className={styles.inlineSolidSpinner} /> : <Plus size={15} />}
+                                                        <span>New chat</span>
                                                     </button>
-                                                ) : (
-                                                    <div className={styles.sidebarNewChatSplit} ref={providerMenuRef}>
-                                                        <button
-                                                            type="button"
-                                                            className={styles.sidebarSplitActionBtn}
-                                                            title={`New chat (${formatProviderName(providers.find((p) => p.id === selectedProvider)?.name) || "Native"})`}
-                                                            aria-label="New chat"
-                                                            disabled={isStartingNewChat || !!resumingSessionId}
-                                                            onClick={handleStartNewChat}
-                                                        >
-                                                            {isStartingNewChat ? <SolidSpinner size={14} className={styles.inlineSolidSpinner} /> : <Plus size={15} />}
-                                                            <span>New chat</span>
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            className={`${styles.sidebarSplitTriggerBtn} ${showProviderMenu ? styles.sidebarSplitTriggerActive : ""}`}
-                                                            title={loadingProviders || isSwitchingProvider ? "Loading AI execution providers..." : "Select AI execution provider"}
-                                                            aria-label="Select AI execution provider"
-                                                            aria-expanded={showProviderMenu}
-                                                            onClick={toggleProviderMenu}
-                                                        >
-                                                            {loadingProviders || isSwitchingProvider ? (
-                                                                <SolidSpinner size={12} className={styles.inlineSolidSpinner} />
-                                                            ) : (
-                                                                <ChevronDown size={13} className={`${styles.splitChevron} ${showProviderMenu ? styles.splitChevronOpen : ""}`} />
-                                                            )}
-                                                        </button>
-                                                        {providerDropdown}
-                                                    </div>
-                                                )}
-                                            </div>
-                                            {showSessionSearch && (
-                                                <div className={styles.sidebarSearchWrap}>
-                                                    {sessionSearch}
+                                                    <button
+                                                        type="button"
+                                                        className={`${styles.sidebarSplitTriggerBtn} ${showProviderMenu ? styles.sidebarSplitTriggerActive : ""}`}
+                                                        title={loadingProviders || isSwitchingProvider ? "Loading AI execution providers..." : "Select AI execution provider"}
+                                                        aria-label="Select AI execution provider"
+                                                        aria-expanded={showProviderMenu}
+                                                        onClick={toggleProviderMenu}
+                                                    >
+                                                        {loadingProviders || isSwitchingProvider ? (
+                                                            <SolidSpinner size={12} className={styles.inlineSolidSpinner} />
+                                                        ) : (
+                                                            <ChevronDown size={13} className={`${styles.splitChevron} ${showProviderMenu ? styles.splitChevronOpen : ""}`} />
+                                                        )}
+                                                    </button>
+                                                    {providerDropdown}
                                                 </div>
                                             )}
-                                            <AgentSessionList className={styles.sidebarSessions} sectionTitle="Recents" {...sessionListProps} />
-                                        </aside>
-                                        <div
-                                            className={`${styles.sidebarResizer} ${isDraggingSidebar ? styles.sidebarResizerActive : ""}`}
-                                            role="separator"
-                                            aria-orientation="vertical"
-                                            aria-label="Resize sidebar"
-                                            aria-valuenow={sidebarWidth}
-                                            aria-valuemin={MIN_SIDEBAR_WIDTH}
-                                            aria-valuemax={MAX_SIDEBAR_WIDTH}
-                                            tabIndex={0}
-                                            onPointerDown={handleSidebarResizeStart}
-                                            onKeyDown={handleSidebarResizeKeyDown}
-                                        />
-                                    </>
-                                )}
-                                <div className={styles.fullScreenMain}>
+                                        </div>
+                                        {showSessionSearch && (
+                                            <div className={styles.sidebarSearchWrap}>
+                                                {sessionSearch}
+                                            </div>
+                                        )}
+                                        <AgentSessionList className={styles.sidebarSessions} sectionTitle="Recents" {...sessionListProps} />
+                                    </aside>
+                                    <div
+                                        className={`${styles.sidebarResizer} ${isDraggingSidebar ? styles.sidebarResizerActive : ""}`}
+                                        role="separator"
+                                        aria-orientation="vertical"
+                                        aria-label="Resize sidebar"
+                                        aria-valuenow={sidebarWidth}
+                                        aria-valuemin={MIN_SIDEBAR_WIDTH}
+                                        aria-valuemax={MAX_SIDEBAR_WIDTH}
+                                        tabIndex={0}
+                                        onPointerDown={handleSidebarResizeStart}
+                                        onKeyDown={handleSidebarResizeKeyDown}
+                                    />
+                                </>
+                            )}
+                            <div className={styles.fullScreenMain}>
                                     <SolidTooltip delayDuration={150}>
                                         <SolidTooltipTrigger asChild>
                                             <button
@@ -1730,55 +1777,25 @@ export function SolidAgentChat({
                                             {sidebarOpen ? "Close sidebar" : "Open sidebar"}
                                         </SolidTooltipContent>
                                     </SolidTooltip>
-                                    {threadComponent}
-                                    {composerComponent}
+                                    {renderChatBody(<>
+                                        {threadComponent}
+                                        {composerComponent}
+                                    </>)}
                                 </div>
                             </div>
+                ) : (
+                    renderChatBody(<>
+                        {showHistory ? (
+                            <div className={styles.historyPanel} aria-label="Past conversations">
+                                {showSessionSearch && sessionSearch}
+                                <AgentSessionList className={styles.historyList} {...sessionListProps} />
+                            </div>
                         ) : (
-                            <>
-                                {showHistory ? (
-                                    <div className={styles.historyPanel} aria-label="Past conversations">
-                                        {showSessionSearch && sessionSearch}
-                                        <AgentSessionList className={styles.historyList} {...sessionListProps} />
-                                    </div>
-                                ) : (
-                                    threadComponent
-                                )}
-                                {composerComponent}
-                            </>
+                            threadComponent
                         )}
-                    </div>
-                    {browserLayout === "side" && !browserCollapsed && !browserExpanded && (
-                        <aside ref={browserSideRef} className={styles.browserSide}
-                            style={browserSideShownWidth === null ? undefined : { width: browserSideShownWidth }}>
-                            <div
-                                className={styles.browserResizer}
-                                role="separator"
-                                aria-orientation="vertical"
-                                aria-label="Resize the agent's browser"
-                                aria-valuemin={BROWSER_SIDE_MIN}
-                                aria-valuemax={browserSideMax}
-                                aria-valuenow={browserSideShownWidth ?? undefined}
-                                title="Drag to resize. Double-click to reset."
-                                tabIndex={0}
-                                onPointerDown={startBrowserResize}
-                                onPointerMove={moveBrowserResize}
-                                onPointerUp={endBrowserResize}
-                                onPointerCancel={endBrowserResize}
-                                onDoubleClick={resetBrowserSideWidth}
-                                onKeyDown={resizeBrowserByKey}
-                            />
-                            {renderBrowserPanel("side", false)}
-                        </aside>
-                    )}
-                    {browserLayout === "side" && browserCollapsed && !browserExpanded && (
-                        <button type="button" className={styles.browserSideTab} title="Show the agent's browser"
-                            aria-label="Show the agent's browser" onClick={toggleBrowserCollapsed}>
-                            <Globe size={14} aria-hidden="true" />
-                            <span>Browser</span>
-                        </button>
-                    )}
-                </div>
+                        {composerComponent}
+                    </>)
+                )}
                 {browserShown && (
                     <SolidDialog
                         open={browserExpanded}
