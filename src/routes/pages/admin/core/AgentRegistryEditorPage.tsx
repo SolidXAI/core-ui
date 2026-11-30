@@ -771,6 +771,8 @@ export function AgentRegistryEditorPage() {
       if (nextStatus === "active") {
         activationAttempted = true;
         await solidPost(`/agent-registry/${savedId}/activate`, versionDetails);
+        // Activation bypasses the entity API, so mark the agent lists (the chat's agent switcher included) stale.
+        dispatch(entityApi.util.invalidateTags([{ type: "agentRegistry", id: "LIST" }]));
       }
       if (!nextStatus || nextStatus === "draft") {
         const readyAt = Date.now() + ACTIVATION_WAIT_MS;

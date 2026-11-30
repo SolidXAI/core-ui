@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Sparkles } from "lucide-react";
@@ -10,7 +10,7 @@ import { useAdminInputContext } from "./useAdminInputContext";
 import { onBeforeUserMessageSend } from "./client/beforeUserMessageSend";
 import { onAgentPublicEvent } from "./client/agentPublicEvents";
 import { withAgent } from "./client/agentUrls";
-import { solidGet } from "../../../http/solidHttp";
+import { createSolidEntityApi } from "../../../redux/api/solidEntityApi";
 import type { AgentMessageContext, AgentMode, AgentRuntimeType } from "./types";
 import { buildAdminCustomPath, buildAdminDashboardPath, buildAdminModelViewPath, buildAdminRecordFormPath } from "../../../helpers/routePaths";
 import { requestAdminViewRefresh } from "../../../helpers/adminViewRefresh";
@@ -45,10 +45,11 @@ function writePrefs(prefs: Partial<WindowPrefs>) {
  * is on, `solidxAgentBackendUrl` is set and the user has agent:invoke. Ctrl/Cmd+J toggles the window,
  * Esc inside it minimizes back to the bubble.
  */
+// Used until the agent registry loads, or if it cannot: only the agent every project has.
 const DEFAULT_AGENTS = [
     { name: "solidx-native", title: "Solid Native Agent", isBuiltin: true },
-    { name: "testhub", title: "TestHub Quality Engineer", isBuiltin: true },
 ];
+const agentRegistryApi = createSolidEntityApi("agentRegistry");
 
 export default function SolidAgentHost() {
     const dispatch = useDispatch();
@@ -60,7 +61,6 @@ export default function SolidAgentHost() {
     inputContextRef.current = inputContext;
     const agent = useSelector((state: any) => state.solidAgent as AgentState | undefined);
     const [dockWidth, setDockWidth] = useState(() => readPrefs().dockWidth);
-    const [registeredAgents, setRegisteredAgents] = useState<Array<{ name: string; title: string; id?: number; isBuiltin?: boolean }>>(DEFAULT_AGENTS);
     const prefsHydrated = useRef(false);
     const skipNextPrefsWrite = useRef(false);
     const lastDispatch = useRef(dispatch);
@@ -94,31 +94,26 @@ export default function SolidAgentHost() {
         };
     }, []);
 
+    // Shares the agent registry's RTK Query cache with the Agent Registry screens, so saving, activating or drafting
+    // an agent there refreshes this list without a page reload.
+    const { data: registryData, refetch: refetchAgents } = agentRegistryApi.useGetSolidEntitiesQuery("limit=100");
+    const activeAgents = useMemo(() => (registryData?.records ?? [])
+        // Only active agents can be chatted with; draft and disabled ones are left out of the switcher.
+        .filter((r: any) => r && r.name && (r.status ?? "active") === "active")
+        .map((r: any) => ({ id: r.id, name: r.name, title: r.title || r.name, isBuiltin: r.isBuiltin ?? r.is_builtin })),
+    [registryData]);
+    const registryLoaded = activeAgents.length > 0;
+    const registeredAgents: Array<{ name: string; title: string; id?: number; isBuiltin?: boolean }> =
+        registryLoaded ? activeAgents : DEFAULT_AGENTS;
+
+    // Changes made in another tab, or by another admin, show up when the user comes back to this tab.
     useEffect(() => {
-        let alive = true;
-        solidGet("/agent-registry?limit=100")
-            .then((res: any) => {
-                if (!alive) return;
-                const records = Array.isArray(res?.data?.records)
-                    ? res.data.records
-                    : Array.isArray(res?.data?.data)
-                    ? res.data.data
-                    : Array.isArray(res?.data)
-                    ? res.data
-                    : [];
-                const validRecords = records.filter((r: any) => r && r.name && r.status !== "archived");
-                if (validRecords.length > 0) {
-                    setRegisteredAgents(validRecords.map((r: any) => ({
-                        id: r.id,
-                        name: r.name,
-                        title: r.title || r.name,
-                        isBuiltin: r.isBuiltin ?? r.is_builtin,
-                    })));
-                }
-            })
-            .catch(() => {});
-        return () => { alive = false; };
-    }, []);
+        const refreshWhenVisible = () => {
+            if (document.visibilityState === "visible") refetchAgents();
+        };
+        document.addEventListener("visibilitychange", refreshWhenVisible);
+        return () => document.removeEventListener("visibilitychange", refreshWhenVisible);
+    }, [refetchAgents]);
 
     useEffect(() => onBeforeUserMessageSend((_request, signal) => {
         if (signal.aborted) throw new Error("Message preparation was cancelled.");
@@ -287,8 +282,13 @@ export default function SolidAgentHost() {
 
     if (!available || !agentUrl) return null;
 
-    const defaultAgentName = isTestHub ? "testhub" : "solidx-native";
-    const activeAgentName = agent?.selectedAgentName || agent?.requestedAgentName || defaultAgentName;
+    // Inside Test Hub the chat is pinned to the Test Hub agent and the agent switcher is hidden. Elsewhere, an agent
+    // chosen earlier that is no longer active (moved back to draft, or disabled) falls back to Solid Native.
+    const chosenAgentName = agent?.selectedAgentName || agent?.requestedAgentName;
+    const chosenAgentIsActive = !registryLoaded || registeredAgents.some((a) => a.name === chosenAgentName);
+    const activeAgentName = isTestHub
+        ? "testhub"
+        : (chosenAgentIsActive && chosenAgentName) || "solidx-native";
     const activeAgentInfo = registeredAgents.find((a) => a.name === activeAgentName);
     const activeAgentTitle = activeAgentInfo?.title || (activeAgentName === "testhub" ? "TestHub Quality Engineer" : "Solid Native Agent");
 
@@ -324,7 +324,7 @@ export default function SolidAgentHost() {
                         agentRuntime={agentRuntime}
                         title={activeAgentTitle}
                         agents={registeredAgents}
-                        onSelectAgent={handleSelectAgent}
+                        onSelectAgent={isTestHub ? undefined : handleSelectAgent}
                     />
                 </div>
             ) : (
