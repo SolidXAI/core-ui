@@ -4783,7 +4783,7 @@ html.dark .solid-header-cog-trigger:not(.solid-btn):hover,
 
 html.dark .solid-list-table-area,
 [data-theme="dark"] .solid-list-table-area {
-  padding: 0 10px 10px;
+  padding: 0 10px;
 }
 
 html.dark .solid-data-table-viewport,
