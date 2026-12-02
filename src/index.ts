@@ -117,7 +117,7 @@ export { getFileTypeIconTone, SolidFileTypeIcon } from './helpers/fileTypeIcon';
 export { permissionExpression } from './helpers/permissions';
 export { revalidateTag } from './helpers/revalidate';
 export { hasAnyRole } from './helpers/rolesHelper';
-export { getExtensionComponent, registerExtensionComponent, registerExtensionFunction } from './helpers/registry';
+export { getAgentChatWidgetCatalog, getExtensionComponent, getExtensionComponentMetadata, getExtensionComponents, registerExtensionComponent, registerExtensionFunction } from './helpers/registry';
 export { QueueSlaHeatmapWidget } from './components/core/dashboard/widgets/QueueSlaHeatmapWidget';
 export {
     WorkflowFlowCanvas,
@@ -134,6 +134,9 @@ export {
 export {
     ExtensionComponentTypes,
     ExtensionFunctionTypes,
+    type AgentChatWidgetMetadata,
+    type ExtensionComponentAdditionalMetadata,
+    type ExtensionComponentMetadataProvider,
     type ExtensionComponentType,
     type ExtensionFunctionType,
 } from "./types/extension-registry";
@@ -589,11 +592,26 @@ export { SolidAgentMount } from './components/core/solid-agent/SolidAgentMount';
 export { SolidAgentMarkdown, SolidAgentCopyButton } from './components/core/solid-agent/SolidAgentMarkdown';
 export { SolidAgentChatItem, getDefaultChatWidgetName } from './components/core/solid-agent/thread/SolidAgentChatItem';
 export { getChatWidgetData } from './components/core/solid-agent/widgets/chatWidgetUtils';
+export { DefaultAgentUserTurnCompletionWidget } from './components/core/solid-agent/widgets/DefaultAgentUserTurnCompletionWidget';
 export { disposeAgentRuntime } from './components/core/solid-agent/client/agentRuntime';
 export { signInWithApiKey, clearAgentAuth, clearAllAgentAuth } from './components/core/solid-agent/client/agentAuth';
 export { default as agentReducer } from './redux/features/agentSlice';
+export { DefaultAgentBrowserPanelWidget } from './components/core/solid-agent/browser/DefaultAgentBrowserPanelWidget';
+export { AgentBrowserScreen } from './components/core/solid-agent/browser/AgentBrowserScreen';
+export { useAgentBrowser } from './components/core/solid-agent/browser/useAgentBrowser';
+export { AgentBrowserChannel, isBrowserActive } from './components/core/solid-agent/client/agentBrowser';
+export type {
+    AgentBrowserControl,
+    AgentBrowserError,
+    AgentBrowserFrame,
+    AgentBrowserState,
+    AgentBrowserTab,
+    AgentBrowserView,
+} from './components/core/solid-agent/client/agentBrowser';
 export { AgentEventTypes } from './components/core/solid-agent/types';
 export type {
+    AgentBrowserInputEvent,
+    AgentToolFile,
     AgentChatItem,
     AgentContext,
     AgentMode,
@@ -631,6 +649,11 @@ export type {
     SolidFormFieldWidgetProps,
     SolidChatterMessageWidgetProps,
     SolidChatWidgetProps,
+    SolidToolGroupWidgetProps,
+    SolidAgentTurnWidgetProps,
+    SolidAgentChatHeaderWidgetProps,
+    SolidAgentChatEmptyStateWidgetProps,
+    SolidAgentBrowserPanelWidgetProps,
     SolidKanbanCardWidgetProps,
     SolidChartRendererProps,
     SolidBeforeListDataLoad,

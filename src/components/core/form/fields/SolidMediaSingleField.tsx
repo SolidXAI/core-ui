@@ -411,9 +411,11 @@ export const DefaultMediaSingleFormEditWidget = ({ formik, fieldContext, setLigh
                         />
                     </div>
                     {isFormFieldValid(formik, fieldLayoutInfo.attrs.name) && (
-                        <div className="absolute mt-1">
-                            <SolidMessage severity="error" text={formik?.errors[fieldLayoutInfo.attrs.name]?.toString()} />
-                        </div>
+                        <SolidMessage
+                            severity="error"
+                            className={styles.fieldError}
+                            text={formik?.errors[fieldLayoutInfo.attrs.name]?.toString()}
+                        />
                     )}
                 </div>
                 {
@@ -422,7 +424,7 @@ export const DefaultMediaSingleFormEditWidget = ({ formik, fieldContext, setLigh
                 }
                 {fileDetails && (
                     <div className={`${styles.mediaAttachmentCard} mt-4`}>
-                        <div className={`${styles.mediaAttachmentRow} flex items-center md:gap-2`}>
+                        <div className={`${styles.mediaAttachmentRow} flex items-center gap-2`}>
                             <FileReaderExt fileDetails={fileDetails} />
                             <div className={`${styles.mediaAttachmentMeta} w-full`}>
                                 <div className="flex items-start justify-between gap-4">
@@ -481,10 +483,10 @@ export const DefaultMediaSingleFormEditWidget = ({ formik, fieldContext, setLigh
                     <p className="solid-shadcn-dialog-text">Are you sure you want to delete media?</p>
                 </SolidDialogBody>
                 <SolidDialogFooter className="solid-shadcn-dialog-actions">
-                    <SolidButton variant="destructive" size="sm" autoFocus onClick={handleCancelUpload}>
+                    <SolidButton variant="destructive" autoFocus onClick={handleCancelUpload}>
                         Delete
                     </SolidButton>
-                    <SolidButton variant="outline" size="sm" onClick={() => setDeleteImageDialogVisible(false)}>
+                    <SolidButton variant="outline" onClick={() => setDeleteImageDialogVisible(false)}>
                         Cancel
                     </SolidButton>
                 </SolidDialogFooter>
@@ -503,10 +505,10 @@ export const DefaultMediaSingleFormEditWidget = ({ formik, fieldContext, setLigh
                     <p className="solid-shadcn-dialog-text">A media file is already uploaded. Do you want to delete it and upload a new one?</p>
                 </SolidDialogBody>
                 <SolidDialogFooter className="solid-shadcn-dialog-actions">
-                    <SolidButton variant="destructive" size="sm" onClick={handleReplaceFile}>
+                    <SolidButton variant="destructive" onClick={handleReplaceFile}>
                         Replace
                     </SolidButton>
-                    <SolidButton variant="outline" size="sm" onClick={() => setReplaceImageDialogVisible(false)}>
+                    <SolidButton variant="outline" onClick={() => setReplaceImageDialogVisible(false)}>
                         Cancel
                     </SolidButton>
                 </SolidDialogFooter>
@@ -597,7 +599,7 @@ export const DefaultMediaSingleFormViewWidget = ({ formik, fieldContext, setLigh
 
             {fileDetails && (
                 <div className={`${styles.mediaAttachmentCard} ${styles.mediaAttachmentCardView} mt-4`}>
-                    <div className={`${styles.mediaAttachmentRow} flex items-center md:gap-2`}>
+                    <div className={`${styles.mediaAttachmentRow} flex items-center gap-2`}>
                         <FileReaderExt fileDetails={fileDetails} />
                         <div className={`${styles.mediaAttachmentMeta} w-full`}>
                             <div className="flex items-start justify-between gap-4">

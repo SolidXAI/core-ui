@@ -12,6 +12,7 @@ import { SolidFieldTooltip } from "../../../../components/common/SolidFieldToolt
 import { formikValuestoQueryString } from "../../../../helpers/helpers";
 import { ERROR_MESSAGES } from "../../../../constants/error-messages";
 import styles from "./solidFields.module.css";
+import { SolidMessage } from "../../../shad-cn-ui/SolidMessage";
 
 type AutoCompleteCompleteEvent = { query: string };
 
@@ -274,6 +275,8 @@ export const DefaultSelectionDynamicFormEditWidget = ({ formik, fieldContext }: 
                 className={`solid-standard-autocomplete ${isFormFieldValid(formik, fieldLayoutInfo.attrs.name) ? styles.fieldInvalidControl : ""}`}
                 value={formik.values[fieldLayoutInfo.attrs.name] || (isMultiSelect ? [] : null)}
                 dropdown
+                disabled={formDisabled || fieldDisabled}
+                readOnly={formReadonly || fieldReadonly || readOnlyPermission}
                 suggestions={selectionDynamicItems}
                 completeMethod={(e) => selectionDynamicSearch(e)}
                 emptyMessage="No records found"
@@ -290,11 +293,13 @@ export const DefaultSelectionDynamicFormEditWidget = ({ formik, fieldContext }: 
                 // }}
             />
             {isFormFieldValid(formik, fieldLayoutInfo.attrs.name) && (
-                <p className={styles.fieldError}>
-                    {typeof formik.errors[fieldLayoutInfo?.attrs?.name] === 'object'
+                <SolidMessage
+                    severity="error"
+                    className={styles.fieldError}
+                    text={typeof formik.errors[fieldLayoutInfo?.attrs?.name] === 'object'
                         ? formik.errors[fieldLayoutInfo?.attrs?.name]?.value?.toString()
                         : formik.errors[fieldLayoutInfo?.attrs?.name]?.toString()}
-                </p>
+                />
             )}
         </div>
     );

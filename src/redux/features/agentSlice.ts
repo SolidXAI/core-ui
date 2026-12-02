@@ -1,5 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { applyAgentEvent, createThreadState, nextItemId, type AgentThreadState } from "../../components/core/solid-agent/agentEvents";
+import { mergeToolFileMedia, type AgentToolFileMedia } from "../../components/core/solid-agent/toolFiles";
 import {
     AgentEventTypes,
     type AgentAttachmentMeta,
@@ -7,7 +8,9 @@ import {
     type AgentChatItem,
     type AgentConnection,
     type AgentContext,
+    type AgentMessageContext,
     type AgentMode,
+    type AgentUsageStats,
     type SolidAgentOpenOptions,
 } from "../../components/core/solid-agent/types";
 
@@ -17,7 +20,7 @@ import {
  * `agentEventReceived` and applied by the shared reducer in solid-agent/agentEvents.ts.
  */
 
-export type AgentPrefill = { prompt: string; context?: AgentContext; autoSend?: boolean; nonce: number };
+export type AgentPrefill = { prompt: string; context?: AgentContext; autoSend?: boolean; newSession?: boolean; nonce: number };
 
 export type AgentState = AgentThreadState & {
     open: boolean;
@@ -26,8 +29,13 @@ export type AgentState = AgentThreadState & {
     prefill: AgentPrefill | null;
     hasMoreHistory: boolean;
     historyPage: number;
+    loadingHistory: boolean;
     /** Context of the last prompt sent from outside the chat (e.g. a Test Hub button). */
     context: AgentContext | null;
+    requestedAgentName?: string | null;
+    requestedAgentId?: number | null;
+    selectedAgentName?: string | null;
+    selectedAgentId?: number | null;
 };
 
 const initialState: AgentState = {
@@ -38,7 +46,12 @@ const initialState: AgentState = {
     prefill: null,
     hasMoreHistory: false,
     historyPage: 1,
+    loadingHistory: false,
     context: null,
+    requestedAgentName: null,
+    requestedAgentId: null,
+    selectedAgentName: null,
+    selectedAgentId: null,
 };
 
 const agentSlice = createSlice({
@@ -50,13 +63,53 @@ const agentSlice = createSlice({
             state.open = true;
             state.mode = options.mode ?? (state.mode === "bubble" ? "compact" : state.mode);
             if (options.prompt) {
-                state.prefill = { prompt: options.prompt, context: options.context, autoSend: options.autoSend, nonce: Date.now() };
+                state.prefill = { prompt: options.prompt, context: options.context, autoSend: options.autoSend, newSession: options.newSession, nonce: Date.now() };
             }
             if (options.context) state.context = options.context;
+            if (options.agentName !== undefined) {
+                const agentChanged = state.selectedAgentName && state.selectedAgentName !== options.agentName;
+                state.requestedAgentName = options.agentName;
+                state.selectedAgentName = options.agentName;
+                if (agentChanged) {
+                    Object.assign(state, createThreadState(), {
+                        commands: state.commands,
+                        hasMoreHistory: false,
+                        historyPage: 1,
+                        historySessionId: null,
+                        loadingHistory: false,
+                    });
+                }
+            }
+            if (options.agentId !== undefined) {
+                state.requestedAgentId = options.agentId;
+                state.selectedAgentId = options.agentId;
+            }
+        },
+        agentSelected(state, action: PayloadAction<{ agentName: string; agentId?: number }>) {
+            const agentChanged = state.selectedAgentName && state.selectedAgentName !== action.payload.agentName;
+            state.selectedAgentName = action.payload.agentName;
+            state.requestedAgentName = action.payload.agentName;
+            if (action.payload.agentId !== undefined) {
+                state.selectedAgentId = action.payload.agentId;
+                state.requestedAgentId = action.payload.agentId;
+            }
+            if (agentChanged) {
+                Object.assign(state, createThreadState(), {
+                    commands: state.commands,
+                    hasMoreHistory: false,
+                    historyPage: 1,
+                    historySessionId: null,
+                    loadingHistory: false,
+                });
+            }
         },
         agentClosed(state) {
             state.open = false;
             state.mode = "bubble";
+            state.requestedAgentName = null;
+            state.requestedAgentId = null;
+            state.selectedAgentName = null;
+            state.selectedAgentId = null;
         },
         agentModeChanged(state, action: PayloadAction<AgentMode>) {
             state.mode = action.payload;
@@ -67,19 +120,24 @@ const agentSlice = createSlice({
         },
         agentConnectionChanged(state, action: PayloadAction<AgentConnection>) {
             state.connection = action.payload;
+            if (action.payload !== "open") state.reviewSubmitting = false;
             if (action.payload !== "open" && state.working) {
                 // A turn cannot finish on a dropped socket; unblock the composer.
                 state.working = false;
                 state.thinking = false;
             }
         },
-        agentUserMessageAdded(state, action: PayloadAction<{ text: string; attachments?: AgentAttachmentMeta[] }>) {
-            const { text, attachments } = action.payload;
+        agentUserMessageAdded(state, action: PayloadAction<{ text: string; attachments?: AgentAttachmentMeta[]; messageContext?: AgentMessageContext }>) {
+            const { text, attachments, messageContext } = action.payload;
             state.items.push({
                 id: nextItemId("u"),
                 at: Date.now(),
                 eventType: AgentEventTypes.userMessage,
-                eventData: attachments?.length ? { content: text, attachments } : { content: text },
+                eventData: {
+                    content: text,
+                    ...(attachments?.length ? { attachments } : {}),
+                    ...(messageContext ? { message_context: messageContext } : {}),
+                },
             });
             state.working = true;
             state.thinking = true;
@@ -88,32 +146,97 @@ const agentSlice = createSlice({
             state.liveToolId = null;
             state.authError = null;
         },
-        agentThreadReset(state) {
-            Object.assign(state, createThreadState(), { commands: state.commands, hasMoreHistory: false, historyPage: 1 });
+        agentThreadReset(state, action: PayloadAction<{ loadingHistory?: boolean; historySessionId?: string | null; working?: boolean } | undefined>) {
+            const isWorking = action?.payload?.working ?? false;
+            Object.assign(state, createThreadState(), {
+                commands: state.commands,
+                hasMoreHistory: false,
+                historyPage: 1,
+                historySessionId: action?.payload?.historySessionId ?? null,
+                loadingHistory: action?.payload?.loadingHistory ?? false,
+                working: isWorking,
+                thinking: isWorking,
+            });
         },
-        agentHistoryLoaded(state, action: PayloadAction<{ items: AgentChatItem[]; hasMore: boolean; page: number }>) {
-            const { items, hasMore, page } = action.payload;
+        agentHistoryLoadingStarted(state, action: PayloadAction<{ isOlder?: boolean } | undefined>) {
+            if (action?.payload?.isOlder) {
+                state.loadingOlder = true;
+                state.olderHistoryFailed = false;
+            } else {
+                state.loadingHistory = true;
+            }
+        },
+        agentOlderHistoryFailed(state) {
+            state.loadingOlder = false;
+            state.olderHistoryFailed = true;
+        },
+        agentHistoryLoadingChanged(state, action: PayloadAction<boolean>) {
+            state.loadingHistory = action.payload;
+            if (!action.payload) state.loadingOlder = false;
+        },
+        agentHistoryLoaded(state, action: PayloadAction<{ items: AgentChatItem[]; hasMore: boolean; page: number; usage?: AgentUsageStats | null; isRunning?: boolean }>) {
+            const { items, hasMore, page, usage, isRunning } = action.payload;
             // History is always older than anything already in the thread.
-            state.items = [...items, ...state.items];
+            const currentIds = new Set(state.items.map((item) => item.id));
+            state.items = [...items.filter((item) => !currentIds.has(item.id)), ...state.items];
             state.hasMoreHistory = hasMore;
             state.historyPage = page;
+            state.loadingHistory = false;
+            state.loadingOlder = false;
+            state.olderHistoryFailed = false;
+            if (isRunning !== undefined) {
+                state.working = isRunning;
+                if (isRunning && !state.liveToolId && !state.pendingReview) {
+                    state.thinking = true;
+                }
+            } else {
+                const lastItem = items[items.length - 1];
+                const hasUnfinishedTurn = lastItem && (
+                    lastItem.eventType === AgentEventTypes.userMessage ||
+                    lastItem.eventType === AgentEventTypes.toolCalling ||
+                    lastItem.eventType === AgentEventTypes.toolResult
+                );
+                if (hasUnfinishedTurn && state.working && !state.pendingReview) {
+                    state.thinking = true;
+                }
+            }
+            if (usage && (!state.usage || state.usage.totalTokens === 0)) {
+                state.usage = {
+                    ...usage,
+                    contextLimit: state.usage?.contextLimit || usage.contextLimit || 0,
+                };
+            }
         },
         agentEventReceived(state, action: PayloadAction<AgentChatEvent>) {
             applyAgentEvent(state, action.payload);
+        },
+        /** Stored URLs for the files a tool returned, fetched after its ToolResult arrived. */
+        agentToolFilesResolved(state, action: PayloadAction<{ agentEventId: string | number; media: AgentToolFileMedia[] }>) {
+            const { agentEventId, media } = action.payload;
+            state.items.forEach((item) => {
+                if (item.eventType !== AgentEventTypes.toolCalling || String(item.eventData.agentEventId) !== String(agentEventId)
+                    || !Array.isArray(item.eventData.files)) return;
+                item.eventData = { ...item.eventData, files: mergeToolFileMedia(item.eventData.files, media) };
+            });
         },
     },
 });
 
 export const {
     agentOpenRequested,
+    agentSelected,
     agentClosed,
     agentModeChanged,
     agentPrefillConsumed,
     agentConnectionChanged,
     agentUserMessageAdded,
     agentThreadReset,
+    agentHistoryLoadingStarted,
+    agentOlderHistoryFailed,
+    agentHistoryLoadingChanged,
     agentHistoryLoaded,
     agentEventReceived,
+    agentToolFilesResolved,
 } = agentSlice.actions;
 
 export default agentSlice.reducer;

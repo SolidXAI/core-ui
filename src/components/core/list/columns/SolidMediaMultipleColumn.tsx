@@ -67,11 +67,11 @@ const MediaPreview = ({
         if (previewKind === "audio") {
             return (
                 <div
-                    className="flex items-center justify-center rounded bg-gray-100 shadow-md"
-                    style={{ width: 40, height: 40 }}
+                    className="flex items-center justify-center rounded shadow-md"
+                    style={{ width: 40, height: 40, background: "color-mix(in srgb, var(--muted) 18%, var(--card) 82%)" }}
                     onClick={handleClick}
                 >
-                    <Volume2 size={18} className="text-gray-600" />
+                    <Volume2 size={18} style={{ color: "var(--muted-foreground)" }} />
                 </div>
             );
         }
@@ -157,6 +157,9 @@ export const DefaultMediaMultipleListWidget = ({ rowData, fieldMetadata, setLigh
         if (isArchivedRecord) return;
 
         if (isLightboxMediaKind(file?.previewKind)) {
+            const restoreMediaList = isShowAllFiles
+                ? () => setShowAllFiles(true)
+                : undefined;
             setShowAllFiles(false);
             setLightboxUrls?.([{
                 src: file.fileUrl,
@@ -164,7 +167,7 @@ export const DefaultMediaMultipleListWidget = ({ rowData, fieldMetadata, setLigh
                 type: file.previewKind === "video" ? "video" : undefined,
                 mimeType: file.mimeType,
             }]);
-            setOpenLightbox?.(true);
+            setOpenLightbox?.(true, restoreMediaList);
             return;
         }
 
@@ -173,7 +176,7 @@ export const DefaultMediaMultipleListWidget = ({ rowData, fieldMetadata, setLigh
 
     const renderMediaFileCard = (file: any, className = "") => (
         <div className={`${styles.mediaAttachmentCard} ${className}`.trim()}>
-            <div className={`${styles.mediaAttachmentRow} flex items-center md:gap-2`}>
+            <div className={`${styles.mediaAttachmentRow} flex items-center gap-2`}>
                 <FileReaderExt fileDetails={file} />
                 <div className={`${styles.mediaAttachmentMeta} w-full`}>
                     <div className="flex items-start justify-between gap-4">

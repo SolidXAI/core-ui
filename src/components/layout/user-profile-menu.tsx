@@ -11,6 +11,22 @@ import { SolidButton } from "../shad-cn-ui/SolidButton";
 import { SolidDialog } from "../shad-cn-ui/SolidDialog";
 import { SolidIcon, parseSolidIconMeta } from "../shad-cn-ui/SolidIcon";
 import { getSettingsMap } from "../../helpers/settingsPayload";
+import { getCurrentSolidEnvironmentLabel } from "../../helpers/buttonEnvironment";
+
+const SolidEnvironmentBadge = () => {
+  if (getCurrentSolidEnvironmentLabel() !== "dev") return null;
+
+  return (
+    <span
+      className="solid-user-menu-environment-badge"
+      title="Development environment"
+      aria-label="Development environment"
+    >
+      <span className="solid-user-menu-environment-badge-dot" aria-hidden="true" />
+      Dev Mode
+    </span>
+  );
+};
 
 const UserProfileMenu = () => {
   const dispatch = useDispatch();
@@ -71,14 +87,14 @@ const UserProfileMenu = () => {
   const value = userData?.data?.email;
   const initials = getInitials(value);
   const bgColor = getColorFromInitials(initials);
-  const roleLabel = userData?.data?.roles
-    ?.filter((role: any) => role.name !== "Internal User")
-    .map((role: any) => role.name)
-    .join(" | ");
-  const displayName = settingsMap?.enableUsername
+  const displayRoles = (userData?.data?.roles || []).filter(
+    (role: any) => role?.name && role.name !== "Internal User"
+  );
+  const mainRole = displayRoles[0]?.name || "User";
+  const additionalRoles = displayRoles.slice(1);
+  const displayName = userData?.data?.fullName || (settingsMap?.enableUsername
     ? userData?.data?.username
-    : userData?.data?.email;
-  const primaryRole = roleLabel?.split("|")?.[0]?.trim() || "User";
+    : userData?.data?.email);
 
   const UserProfileAvatar = ({ compact = false }: { compact?: boolean }) => {
     const imageUrl = userData?.data?._media?.profilePicture?.[0]?._full_url;
@@ -113,12 +129,18 @@ const UserProfileMenu = () => {
             <UserProfileAvatar compact />
             <span className="solid-user-menu-trigger-meta">
               <span className="solid-user-menu-trigger-name">{displayName || "User"}</span>
-              <span className="solid-user-menu-trigger-role">{primaryRole}</span>
+              <span className="solid-user-menu-trigger-role">
+                {mainRole}
+                {additionalRoles.length > 0 ? ` +${additionalRoles.length}` : ""}
+              </span>
             </span>
           </span>
-          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-            <path d="M7 5.83301L3.5 9.33301H10.5L7 5.83301Z" fill="currentColor" />
-          </svg>
+          <span className="solid-user-menu-trigger-actions">
+            <SolidEnvironmentBadge />
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+              <path d="M7 5.83301L3.5 9.33301H10.5L7 5.83301Z" fill="currentColor" />
+            </svg>
+          </span>
         </button>
 
         {menuOpen && (
@@ -127,7 +149,23 @@ const UserProfileMenu = () => {
               <UserProfileAvatar />
               <div className="solid-user-menu-meta">
                 <span className="solid-user-menu-title">{displayName || "User"}</span>
-                <span className="solid-user-menu-subtitle">{roleLabel || "User"}</span>
+                <div className="solid-user-menu-subtitle solid-user-menu-role-row">
+                  {mainRole}
+                  {additionalRoles.length > 0 ? (
+                    <span
+                      className="solid-user-menu-roles"
+                      tabIndex={0}
+                      aria-label={`${additionalRoles.length} additional ${additionalRoles.length === 1 ? "role" : "roles"}`}
+                    >
+                      <span className="solid-user-menu-role-count">+{additionalRoles.length}</span>
+                      <span className="solid-user-menu-roles-list">
+                        {additionalRoles.map((role: any, index: number) => (
+                          <span key={role.id ?? `${role.name}-${index}`}>{role.name}</span>
+                        ))}
+                      </span>
+                    </span>
+                  ) : null}
+                </div>
               </div>
             </div>
 
@@ -202,10 +240,10 @@ const UserProfileMenu = () => {
             <p className="solid-shadcn-dialog-text">Are you sure you want to log out?</p>
           </div>
           <div className="solid-shadcn-dialog-actions">
-            <SolidButton size="sm" variant="destructive" onClick={onLogout}>
+            <SolidButton variant="destructive" onClick={onLogout}>
               Logout
             </SolidButton>
-            <SolidButton size="sm" variant="outline" onClick={() => setConfirmLogout(false)}>
+            <SolidButton variant="outline" onClick={() => setConfirmLogout(false)}>
               Cancel
             </SolidButton>
           </div>

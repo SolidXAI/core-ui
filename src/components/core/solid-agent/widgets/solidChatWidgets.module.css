@@ -5,7 +5,7 @@
 .AiTurnGroup {
     display: flex;
     align-items: flex-start;
-    gap: 8px;
+    gap: 0;
     /* max-width: 800px; */
     width: 100%;
 }
@@ -13,7 +13,7 @@
 .AiTurnContent {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 10px;
     flex: 1;
     min-width: 0;
 }
@@ -22,6 +22,7 @@
 .ActivityGroup {
     width: 100%;
     min-width: 0;
+    margin: 0;
 }
 
 .ActivityTimerOnly {
@@ -29,39 +30,38 @@
 }
 
 .ActivitySummary {
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    gap: 8px;
-    width: 100%;
+    gap: 6px;
+    width: auto;
+    max-width: 100%;
     min-height: 24px;
-    padding: 2px 6px;
+    padding: 3px 6px;
+    margin-left: -6px;
     border: 0;
     background: transparent;
     color: var(--solid-agent-muted-fg);
     text-align: left;
     font: inherit;
     cursor: pointer;
-    border-radius: 5px;
+    border-radius: 6px;
     transition: background-color .15s ease, color .15s ease;
+    user-select: none;
 }
 
 .ActivitySummary:hover,
 .ActivitySummary:focus-visible {
     color: var(--solid-agent-fg);
-}
-
-.ActivitySummary:hover {
-    background: color-mix(in srgb, var(--solid-agent-primary) 6%, transparent);
+    background: color-mix(in srgb, var(--solid-agent-fg) 6%, transparent);
 }
 
 .ActivitySummary:focus-visible {
-    outline: 2px solid var(--solid-agent-primary);
-    outline-offset: 2px;
-    border-radius: 5px;
+    outline: 2px solid color-mix(in srgb, var(--solid-agent-fg) 25%, transparent);
+    outline-offset: 1px;
 }
 
 .ActivitySummaryText {
-    flex: 1;
+    flex: 0 1 auto;
     min-width: 0;
     color: inherit;
     font-size: 12px;
@@ -75,12 +75,12 @@
 }
 
 .ActivitySpinner {
-    color: var(--solid-agent-primary);
+    color: var(--solid-agent-muted-fg);
     animation: activitySpin .9s linear infinite;
 }
 
 .ActivityComplete {
-    color: var(--solid-agent-success, #16a34a);
+    color: var(--solid-agent-fg);
 }
 
 .ActivityChevron {
@@ -90,16 +90,16 @@
 }
 
 .ActivityChevronOpen {
-    transform: rotate(180deg);
+    transform: rotate(90deg);
 }
 
 .ActivityDetails {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    margin: 2px 0 3px 7px;
-    padding: 2px 0 2px 9px;
-    border-left: 1px solid var(--solid-agent-border);
+    gap: 1.5px;
+    margin: 4px 0 4px 6px;
+    padding: 2px 0 2px 10px;
+    border-left: 1.5px solid color-mix(in srgb, var(--solid-agent-border) 60%, transparent);
 }
 
 @keyframes activitySpin {
@@ -205,8 +205,14 @@
     animation: responseShimmer 2.8s ease-in-out infinite;
 }
 
+.BubbleStreaming .MarkdownRoot code,
+.BubbleStreaming .MarkdownRoot pre {
+    color: var(--solid-agent-fg);
+    -webkit-text-fill-color: var(--solid-agent-fg);
+}
+
 .UserText {
-    font-size: 13px;
+    font-size: var(--solid-font-size-body-small);
     margin: 0;
     white-space: pre-wrap;
 }
@@ -232,6 +238,10 @@
 
 .BubbleMetaAssistant {
     flex-direction: row;
+}
+
+.TurnMeta {
+    margin-top: 4px;
 }
 
 .Timestamp {
@@ -362,6 +372,9 @@
     border-collapse: collapse;
     font-size: 13px;
     margin: 0;
+    /* The bubble's break-word lets cells shrink mid-word; break at spaces and let the wrapper scroll instead. */
+    word-break: normal;
+    overflow-wrap: normal;
 }
 
 .MarkdownRoot th,
@@ -404,6 +417,7 @@
     font-size: 12.5px;
     font-family: "SF Mono", "Fira Code", "Cascadia Code", monospace;
     color: var(--solid-agent-fg);
+    -webkit-text-fill-color: var(--solid-agent-fg);
 }
 
 /* ── Code block ── */
@@ -466,37 +480,27 @@
 /* ── Tool card ── */
 .ToolCard {
     border: 0;
-    border-left: 2px solid transparent;
-    border-bottom: 1px solid color-mix(in srgb, var(--solid-agent-border) 65%, transparent);
-    border-radius: 0;
+    border-radius: 6px;
     overflow: visible;
     width: 100%;
     max-width: 100%;
-    transition: border-color 0.15s, background 0.15s, opacity 0.15s;
-    font-size: 13px;
+    transition: background 0.12s ease;
+    font-size: 12.5px;
 }
 
 .ToolCardRunning {
-    border-left-color: var(--solid-agent-primary);
     background: transparent;
 }
 
 .ToolCardDone {
     background: transparent;
-    opacity: 0.92;
-}
-
-.ToolCardDone:hover {
-    opacity: 1;
 }
 
 .ToolCardWarning {
-    border-left-color: rgb(245, 158, 11);
     background: transparent;
 }
 
 .ToolCardError {
-    border-left-color: rgb(239, 68, 68);
     background: transparent;
 }
 
@@ -504,8 +508,8 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 10px 12px;
-    font-size: 13px;
+    padding: 6px 8px;
+    font-size: 12px;
     flex-wrap: nowrap;
     min-width: 0;
 }
@@ -529,53 +533,33 @@
     color: rgb(239, 68, 68);
 }
 
-.ToolCardToolIcon {
-    font-size: 12px;
-    color: var(--solid-agent-muted-fg);
-    flex-shrink: 0;
-}
-
 .ToolCardName {
     font-family: inherit;
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--solid-agent-fg);
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--solid-agent-muted-fg);
+    flex-shrink: 0;
     white-space: nowrap;
-    flex: 0 1 auto;
 }
 
 .ToolCardDesc {
-    font-size: 12px;
+    font-size: 11.5px;
     color: var(--solid-agent-muted-fg);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     min-width: 0;
-    flex: 1;
-    max-width: 300px;
-}
-
-.ToolCardBadge {
-    font-size: 10px;
-    color: var(--solid-agent-muted-fg);
-    border: 1px solid var(--solid-agent-border);
-    border-radius: 4px;
-    padding: 1px 6px;
-    line-height: 17px;
-    white-space: nowrap;
-    flex-shrink: 0;
-    margin-left: auto;
+    flex: 1 1 0;
 }
 
 .ToolCardDuration {
     font-size: 11px;
     font-variant-numeric: tabular-nums;
-    color: var(--solid-agent-muted-fg);
+    color: var(--solid-agent-muted);
     white-space: nowrap;
     flex-shrink: 0;
+    margin-left: auto;
+    padding-left: 6px;
 }
 
 .ToolCardProgress {
@@ -665,8 +649,8 @@
 .ThinkingBubble {
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 2px 6px;
+    gap: 0;
+    padding: 2px 0;
     background: transparent;
     border: 0;
     width: fit-content;
@@ -790,28 +774,38 @@
     align-items: center;
     gap: 7px;
     width: 100%;
-    padding: 6px 8px;
-    font-size: 12px;
+    padding: 2px 6px;
+    font-size: var(--solid-font-size-ui-control);
     flex-wrap: nowrap;
     min-width: 0;
-    background: none;
-    border: none;
+    background: transparent;
+    border: 0;
+    border-radius: 6px;
     cursor: pointer;
     text-align: left;
     font-family: inherit;
     color: inherit;
+    transition: background 0.12s ease;
+}
+
+.ToolCardHeaderBtn:hover {
+    background: color-mix(in srgb, var(--solid-agent-fg) 5%, transparent);
 }
 
 .ToolCardHeaderBtn:not([data-expandable="true"]) {
     cursor: default;
 }
 
+.ToolCardHeaderBtn:not([data-expandable="true"]):hover {
+    background: transparent;
+}
+
 .ToolCardChevron {
     font-size: 11px;
-    color: var(--solid-agent-muted-fg);
-    transition: transform 0.2s;
+    color: var(--solid-agent-muted);
+    transition: transform 0.18s ease;
     flex-shrink: 0;
-    margin-left: 2px;
+    margin-left: auto;
 }
 
 .ToolCardChevronOpen {
@@ -819,8 +813,11 @@
 }
 
 .ToolCardExpandable {
-    border-top: 1px solid var(--solid-agent-border);
-    margin-left: 8px;
+    margin: 4px 0 6px 10px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--solid-agent-fg) 4%, transparent);
+    border: 1px solid color-mix(in srgb, var(--solid-agent-border) 40%, transparent);
 }
 
 /* ── Spinner (running tool / progress step) ── */
@@ -835,6 +832,45 @@
 }
 
 /* ── Attachments on a sent user message ── */
+.MessageContext {
+    align-self: flex-end;
+    max-width: min(88%, 680px);
+    color: var(--solid-agent-muted);
+    font-size: 11px;
+}
+
+.MessageContext summary {
+    cursor: pointer;
+    text-align: right;
+    user-select: none;
+}
+
+.MessageContextDetails {
+    margin-top: 4px;
+    padding: 8px 10px;
+    border: 1px solid var(--solid-agent-border);
+    border-radius: 8px;
+    background: var(--solid-agent-bg);
+    color: var(--solid-agent-fg);
+}
+
+.MessageContextDetails section + section {
+    margin-top: 6px;
+}
+
+.MessageContextDetails p {
+    margin: 2px 0 0;
+}
+
+.MessageContextDetails pre {
+    max-width: 100%;
+    max-height: 180px;
+    margin: 3px 0 0;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
 .MessageAttachments {
     list-style: none;
     margin: 0;
@@ -906,4 +942,70 @@
     max-width: 100%;
     max-height: 100%;
     border-radius: 8px;
+}
+
+/* Files a tool returned (screenshots, downloads) */
+.ToolFiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 0 2px 2px;
+}
+.ToolFileThumb {
+  width: 132px;
+  height: 84px;
+  padding: 0;
+  border: 1px solid var(--agent-border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--agent-page);
+  cursor: zoom-in;
+}
+.ToolFileThumb img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.ToolFileThumb:hover { border-color: var(--agent-primary); }
+.ToolFileChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 260px;
+  padding: 4px 9px;
+  border: 1px solid var(--agent-border);
+  border-radius: 7px;
+  background: var(--agent-bg);
+  color: var(--agent-fg);
+  font-size: 11.5px;
+  text-decoration: none;
+}
+a.ToolFileChip:hover { border-color: var(--agent-primary); color: var(--agent-primary); }
+.ToolFileName { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ToolFileSize { flex: 0 0 auto; color: var(--agent-muted); }
+
+/* AgentHub context compaction divider */
+.ContextCompacted {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+  color: var(--agent-muted);
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+.ContextCompactedLine {
+  flex: 1 1 auto;
+  min-width: 16px;
+  height: 1px;
+  background: var(--agent-border);
+}
+.ContextCompactedLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ContextCompactedSizes {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
 }

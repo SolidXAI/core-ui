@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import type { RouteObject } from "react-router-dom";
 import { Navigate } from "react-router-dom";
 import { AuthGuard } from "./guards/AuthGuard";
@@ -21,8 +22,11 @@ import { WorkflowDefinitionEditorPage } from "./pages/admin/core/WorkflowDefinit
 import { AgentSkillRegistryEditorPage } from "./pages/admin/core/AgentSkillRegistryEditorPage";
 import { AgentToolRegistryEditorPage } from "./pages/admin/core/AgentToolRegistryEditorPage";
 import { AgentRegistryEditorPage } from "./pages/admin/core/AgentRegistryEditorPage";
+import { AgentJobsInboxPage } from "./pages/admin/core/AgentJobsInboxPage";
+import { AgentConfigComparisonPage } from "./pages/admin/core/AgentConfigComparisonPage";
 import { WorkflowExecutionDetailPage } from "./pages/admin/core/WorkflowExecutionDetailPage";
 import { MediaUploadPage } from "./pages/admin/core/MediaUploadPage";
+import { ArchivedChatterMessagesPage } from "./pages/admin/core/ArchivedChatterMessagesPage";
 import { LoginPage } from "./pages/auth/LoginPage";
 import { RegisterPage } from "./pages/auth/RegisterPage";
 import { ForgotPasswordPage } from "./pages/auth/ForgotPasswordPage";
@@ -44,6 +48,9 @@ import { StudioLandingPage } from "./pages/studio/StudioLandingPage";
 import { _solidRegisterExtraRoutes } from "./SolidLayoutRegistry";
 import { SolidRouteMetadataBoundary } from "./SolidRouteMetadataBoundary";
 import { AgentEmbedPage } from "./pages/embed/AgentEmbedPage";
+import { AdminEmbedPage } from "./pages/embed/AdminEmbedPage";
+
+const AgentDashboardPage = lazy(() => import("./pages/admin/core/agent-dashboard/AgentDashboardPage"));
 
 export function getSolidRoutes(options: SolidRoutesOptions = {}): RouteObject[] {
   const {
@@ -98,10 +105,14 @@ export function getSolidRoutes(options: SolidRoutesOptions = {}): RouteObject[] 
     { path: "/admin/core/:moduleName/dashboard/:dashboardName", element: pick("dashboard", <DashboardPage />), handle: { title: "Dashboard", manageDocumentMeta: true } },
     { path: "/admin/core/:moduleName/:modelName/form/:id", element: pick("form", <FormPage />), handle: { title: "Form", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/media/upload", element: <MediaUploadPage />, handle: { title: "Upload Media", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/chatter/archived", element: <ArchivedChatterMessagesPage />, handle: { title: "Archived Messages", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/workflow-definition/editor/:id", element: <WorkflowDefinitionEditorPage />, handle: { title: "Workflow Definition Editor", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/agent-skill-registry/editor/:id", element: <AgentSkillRegistryEditorPage />, handle: { title: "Agent Skill Registry Editor", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/agent-tool-registry/editor/:id", element: <AgentToolRegistryEditorPage />, handle: { title: "Agent Tool Registry Editor", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/agent-registry/editor/:id", element: <AgentRegistryEditorPage />, handle: { title: "Agent Registry Editor", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/agent/dashboard", element: <Suspense fallback="Loading agent analytics…"><AgentDashboardPage /></Suspense>, handle: { title: "Agent dashboard", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/agent-session/inbox", element: <AgentJobsInboxPage />, handle: { title: "Jobs inbox", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/agent-registry/editor/compare-config", element: <AgentConfigComparisonPage />, handle: { title: "Compare Agent Config Versions", manageDocumentMeta: true } },
     { path: "/admin/core/settings", element: pick("settings", <SettingsPage />), handle: { title: "Settings", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/datasources", element: <DatasourcesPage />, handle: { title: "Datasources", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/modules/:moduleId/datasource-introspection", element: <DatasourceIntrospectionPage />, handle: { title: "Datasource Introspection", manageDocumentMeta: true } },
@@ -110,6 +121,7 @@ export function getSolidRoutes(options: SolidRoutesOptions = {}): RouteObject[] 
 
   return [
     { path: "/embed/agent/:agentId", element: <AgentEmbedPage /> },
+    { path: "/embed/admin", element: <AdminEmbedPage routes={adminChildren} authGuard={elementOverrides.authGuard} /> },
     { path: "/error", element: pick("error", <ErrorPage />) },
     { path: "/not-found", element: pick("notFound", <NotFoundPage />) },
     {

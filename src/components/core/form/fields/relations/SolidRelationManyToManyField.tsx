@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import * as Yup from 'yup';
 import { FormikObject, ISolidField, SolidFieldProps } from "../ISolidField";
 import { getExtensionComponent } from "../../../../../helpers/registry";
@@ -15,7 +16,6 @@ import { SolidFieldTooltip } from "../../../../../components/common/SolidFieldTo
 import qs from 'qs';
 import * as Handlebars from "handlebars";
 import { ERROR_MESSAGES } from "../../../../../constants/error-messages";
-import { useRouter } from "../../../../../hooks/useRouter";
 import { usePathname } from "../../../../../hooks/usePathname";
 import { camelCase, capitalize } from "lodash";
 import styles from "../solidFields.module.css";
@@ -227,6 +227,7 @@ export const DefaultRelationManyToManyAutoCompleteFormEditWidget = ({ formik, fi
                         onSelect={(e: { value: RelationItem }) => linkItem(e.value)}
                         onUnselect={(e: { value: RelationItem }) => unlinkItem(e.value)}
                         className="solid-standard-autocomplete w-full"
+                        portal={fieldContext.embeded === true}
                     />
                     {fieldContext.field.attrs.inlineCreate && (
                         <>
@@ -237,7 +238,6 @@ export const DefaultRelationManyToManyAutoCompleteFormEditWidget = ({ formik, fi
                                     variant="outline"
                                     aria-label="Filter"
                                     type="button"
-                                    size="sm"
                                     onClick={() => setVisibleCreateDialog(true)}
                                     className="custom-add-button"
                                     disabled={isUnsaved}
@@ -373,7 +373,6 @@ export const DefaultRelationManyToManyCheckBoxFormEditWidget = ({ formik, fieldC
                             variant="outline"
                             aria-label="Filter"
                             type="button"
-                            size="sm"
                             onClick={() => setVisibleCreateDialog(true)}
                             className="custom-add-button"
                             disabled={isUnsaved}
@@ -448,7 +447,7 @@ const buildRelationCustomFilter = ({
 
 export const DefaultRelationManyToManyListFormEditWidget = ({ formik, fieldContext }: SolidFormFieldWidgetProps) => {
     const fieldMetadata = fieldContext.fieldMetadata;
-    const router = useRouter();
+    const [searchParams, setSearchParams] = useSearchParams();
     const fieldLayoutInfo = fieldContext.field;
     const fieldLabel = fieldLayoutInfo.attrs.label ?? fieldMetadata.displayName;
     const solidFormViewMetaData = fieldContext.solidFormViewMetaData;
@@ -544,9 +543,11 @@ export const DefaultRelationManyToManyListFormEditWidget = ({ formik, fieldConte
 
     const handlePopupClose = () => {
         setvisibleCreateRelationEntity(false);
-        const currentUrl = new URL(window.location.href);
-        currentUrl.searchParams.delete('childEntity');
-        router.push(currentUrl.toString());
+        if (searchParams.has("childEntity")) {
+            const next = new URLSearchParams(searchParams);
+            next.delete("childEntity");
+            setSearchParams(next, { replace: true });
+        }
         setRefreshList((prev) => !prev);
         setListViewParams({
             moduleName: fieldContext.fieldMetadata.relationModelModuleName,
@@ -672,14 +673,12 @@ export const DefaultRelationManyToManyListFormEditWidget = ({ formik, fieldConte
                 <div className="solid-radix-dialog-footer flex gap-2 justify-end">
                     <SolidButton
                         label="Link"
-                        size="sm"
                         disabled={!selectedLinkItem || isLinking}
                         loading={isLinking}
                         onClick={handleLinkConfirm}
                     />
                     <SolidButton
                         label="Cancel"
-                        size="sm"
                         variant="outline"
                         className="bg-[var(--primary-color-text)]"
                         onClick={() => setVisibleLinkDialog(false)}
@@ -713,10 +712,9 @@ export const DefaultRelationManyToManyListFormEditWidget = ({ formik, fieldConte
                     </p>
                 </SolidDialogBody>
                 <div className="solid-radix-dialog-footer solid-field-confirm-actions">
-                    <SolidButton label="Save" size="sm" onClick={saveParentEntity} autoFocus />
+                    <SolidButton label="Save" onClick={saveParentEntity} autoFocus />
                     <SolidButton
                         label="Cancel"
-                        size="sm"
                         onClick={() => setShowSaveParentEntityConfirmationPopup(false)}
                         variant="outline"
                     />

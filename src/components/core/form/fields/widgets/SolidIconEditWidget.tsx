@@ -121,7 +121,6 @@ export const SolidIconEditWidget = ({ formik, fieldContext }: SolidFormFieldWidg
                     ) : (
                         <SolidButton
                             type="button"
-                            size="sm"
                             variant="outline"
                             onClick={() => setOpenIconDialog(true)}
                         >
@@ -177,7 +176,6 @@ export const SolidIconEditWidget = ({ formik, fieldContext }: SolidFormFieldWidg
                                             <SolidButton
                                                 type='button'
                                                 key={tab}
-                                                size="sm"
                                                 onClick={() => {
                                                     setSelectedCategory(tab);
                                                     setSearchIcon("");
@@ -197,7 +195,7 @@ export const SolidIconEditWidget = ({ formik, fieldContext }: SolidFormFieldWidg
                             </div>
                         </div>
 
-                        <div className="w-1/2 px-0 pt-0 flex lg:hidden">
+                        <div className="w-1/2 px-0 pt-0 flex solid-hide-from-lg">
                             <div className="p-4 lg:p-6">
                                 <p className="font-medium">Selected Icon</p>
                                 {selectedIcon && (
@@ -263,7 +261,7 @@ export const SolidIconEditWidget = ({ formik, fieldContext }: SolidFormFieldWidg
                             </div>
                         </div>
 
-                        <div className="w-1/4 px-0 pt-0 hidden lg:flex">
+                        <div className="w-1/4 px-0 pt-0 flex solid-hide-below-lg">
                             <div className="p-4 lg:p-6">
                                 <p className="font-medium">Selected Icon</p>
                                 {selectedIcon && (
@@ -287,10 +285,10 @@ export const SolidIconEditWidget = ({ formik, fieldContext }: SolidFormFieldWidg
                     </div>
                 </SolidDialogBody>
                 <SolidDialogFooter className="gap-4">
-                    <SolidButton type="button" size="sm" onClick={() => setOpenIconDialog(false)}>
+                    <SolidButton type="button" onClick={() => setOpenIconDialog(false)}>
                         Select
                     </SolidButton>
-                    <SolidButton type="button" size="sm" variant="outline" onClick={() => setOpenIconDialog(false)}>
+                    <SolidButton type="button" variant="outline" onClick={() => setOpenIconDialog(false)}>
                         Cancel
                     </SolidButton>
                 </SolidDialogFooter>

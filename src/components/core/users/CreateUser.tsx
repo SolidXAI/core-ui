@@ -52,7 +52,7 @@ const CreateUser = ({ data, params }: any) => {
     },
   ] = useUpdateUserMutation();
 
-  const [deleteUser, { isLoading: isUserDeleting, isSuccess: isDeleteUserSuccess }] = useDeleteUserMutation();
+  const [deleteUser, { isLoading: isUserDeleting, error: userDeleteError }] = useDeleteUserMutation();
 
   useEffect(() => {
     if (data?.roles) {
@@ -183,13 +183,17 @@ const CreateUser = ({ data, params }: any) => {
 
     if (userCreateError) handleError(userCreateError);
     if (userUpdateError) handleError(userUpdateError);
-  }, [dispatch, userCreateError, userUpdateError]);
+    if (userDeleteError) handleError(userDeleteError);
+  }, [dispatch, userCreateError, userUpdateError, userDeleteError]);
 
-  useEffect(() => {
-    if (isDeleteUserSuccess) {
+  const handleDeleteUser = async () => {
+    try {
+      await deleteUser(data.id).unwrap();
       router.back();
+    } catch {
+      // error shown via userDeleteError effect
     }
-  }, [isDeleteUserSuccess, router]);
+  };
 
   const isEditMode = params.id !== "new";
   const isSaving = isLoading || isUserUpdating;
@@ -233,22 +237,21 @@ const CreateUser = ({ data, params }: any) => {
             </div>
             <div className="flex gap-4 flex-wrap">
               {isEditMode && failedAttempts > 0 ? (
-                <SolidButton size="small" type="button" variant="outline" loading={isUserUpdating} onClick={handleUnblockUser}>
+                <SolidButton type="button" variant="outline" loading={isUserUpdating} onClick={handleUnblockUser}>
                   Unblock User
                 </SolidButton>
               ) : null}
               {formik.dirty ? (
-                <SolidButton size="small" type="submit" loading={isSaving}>
+                <SolidButton type="submit" loading={isSaving}>
                   Save
                 </SolidButton>
               ) : null}
               {data ? (
                 <SolidButton
-                  size="small"
                   type="button"
                   variant="destructive"
                   loading={isUserDeleting}
-                  onClick={() => deleteUser(data.id)}
+                  onClick={handleDeleteUser}
                 >
                   Delete
                 </SolidButton>

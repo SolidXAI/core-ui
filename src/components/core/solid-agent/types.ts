@@ -1,3 +1,5 @@
+import type { AgentChatWidgetMetadata } from "../../../types/extension-registry";
+
 /**
  * Shared types for the SolidX Agent chat (launcher, window, thread).
  *
@@ -17,6 +19,12 @@ export type AgentContext = {
     [key: string]: unknown;
 };
 
+export type AgentJson = null | boolean | number | string | AgentJson[] | { [key: string]: AgentJson };
+export type AgentMessageContext = {
+    schemaVersion: 1;
+    namespaces: Record<string, { context: AgentJson; revision: string; displaySummary?: string }>;
+};
+
 export type AgentMode = "bubble" | "compact" | "docked" | "maximized";
 
 /**
@@ -29,7 +37,65 @@ export type AgentModelAssignments = { reasoning: AgentModelAssignment; fast: Age
 /** @deprecated Use AgentRuntimeType. */
 export type AgentType = AgentRuntimeType;
 
+export type AgentProviderAuthStatus = "checking" | "authenticated" | "unauthenticated" | "error";
+
+export interface AgentProviderInfo {
+    id: string;
+    name: string;
+    installed: boolean;
+    authenticated?: boolean | null;
+    authStatus?: AgentProviderAuthStatus;
+    version?: string;
+    default_model?: string;
+}
+
+export interface ReasoningEffortInfo {
+    id: string;
+    name: string;
+    description?: string;
+}
+
+export interface SpeedTierInfo {
+    id: string;
+    name: string;
+    description?: string;
+}
+
+export interface ProviderModelInfo {
+    id: string;
+    name: string;
+    is_default?: boolean;
+    description?: string;
+    supports_vision?: boolean;
+    supports_image?: boolean;
+    supports_images?: boolean;
+    capabilities?: {
+        input?: {
+            image?: boolean;
+            [key: string]: any;
+        };
+        [key: string]: any;
+    };
+    reasoning_efforts?: ReasoningEffortInfo[];
+    default_reasoning?: string;
+    supports_thinking?: boolean;
+    speed_tiers?: SpeedTierInfo[];
+    default_speed?: string;
+    supports_fast?: boolean;
+}
+
 export type AgentConnection = "idle" | "connecting" | "open" | "reconnecting" | "offline";
+
+export interface AgentUsageStats {
+    totalCost: number;
+    totalInputTokens: number;
+    totalOutputTokens: number;
+    totalTokens: number;
+    contextTokens: number;
+    contextLimit: number;
+    /** Context size at which the runtime compacts automatically (AgentHub); null when it does not. */
+    compactAt?: number | null;
+}
 
 /** A slash command advertised by the agent in `session_started`. */
 export type AgentCommand = { name: string; description?: string };
@@ -59,8 +125,10 @@ export type AgentChatEvent = {
 export const AgentEventTypes = {
     sessionStarted: "session_started",
     sessionEnded: "session_ended",
+    sessionUpdated: "session_updated",
     userMessage: "UserMessage",
     agentStarted: "AgentStarted",
+    agentThinking: "AgentThinking",
     stepStarted: "StepStarted",
     stepComplete: "StepComplete",
     llmToken: "LlmToken",
@@ -75,6 +143,7 @@ export const AgentEventTypes = {
     executionCancelledLegacy: "execution_cancelled",
     agentError: "AgentError",
     error: "error",
+    contextCompacted: "ContextCompacted",
 } as const;
 
 // ── Outbound ──────────────────────────────────────────────────────────────────
@@ -105,20 +174,57 @@ export type AgentAttachmentMeta = {
 export type AgentAttachment = { payload: AgentAttachmentPayload; meta: AgentAttachmentMeta; file: File };
 export type AgentUploadedAttachment = { id: number; name: string; mimeType: string; size: number };
 
+export type AgentSessionOptions = {
+    thinking?: boolean;
+    fast?: boolean;
+    reasoning?: string;
+    speed?: string;
+};
+
 export type AgentAction =
-    | { action: "start_session" }
-    | { action: "resume_session"; session_id: string }
-    | {
+    | ({ action: "start_session"; widget_catalog?: AgentChatWidgetMetadata[]; provider?: string; model?: string; runtime?: AgentRuntimeType } & AgentSessionOptions)
+    | ({ action: "resume_session"; session_id: string; widget_catalog?: AgentChatWidgetMetadata[]; provider?: string; model?: string; runtime?: AgentRuntimeType } & AgentSessionOptions)
+    | ({ action: "update_session"; session_id: string; provider?: string; model?: string; runtime?: AgentRuntimeType } & AgentSessionOptions)
+    | ({
           action: "message";
           session_id: string;
           content: string;
+          source?: "composer" | "sdk" | "prefill" | "widget";
           context?: AgentContext;
+          message_context?: AgentMessageContext;
           inputs?: Record<string, unknown>;
           widget_reply?: WidgetReply | null;
           attachments?: AgentAttachmentPayload[] | AgentUploadedAttachment[];
-      }
+          provider?: string;
+          model?: string;
+      } & AgentSessionOptions)
+    | { action: "human_response"; session_id: string; request_id: number; choice: string; text: string }
     | { action: "cancel"; session_id: string }
-    | { action: "end_session"; session_id: string };
+    | { action: "end_session"; session_id: string }
+    /** `stream` numbers this subscription; the runtime echoes it on the frames it sends for it. */
+    | { action: "browser_preview_start"; session_id: string; stream: number }
+    | { action: "browser_preview_stop" | "browser_control_request"; session_id: string }
+    | { action: "browser_control_release"; session_id: string; note?: string | null }
+    | { action: "browser_input"; session_id: string; event: AgentBrowserInputEvent };
+
+/** Modifier bits of a live-view input event: Alt 1, Ctrl 2, Meta 4, Shift 8. */
+export type AgentBrowserInputEvent =
+    | { kind: "mouse"; type: "mousePressed" | "mouseReleased" | "mouseMoved"; x: number; y: number;
+        button: "none" | "left" | "middle" | "right"; clickCount?: number; modifiers: number }
+    | { kind: "wheel"; x: number; y: number; deltaX: number; deltaY: number; modifiers: number }
+    | { kind: "key"; type: "keyDown" | "keyUp" | "char"; key: string; code: string; keyCode: number; modifiers: number; text?: string }
+    | { kind: "navigation"; action: "back" | "forward" | "refresh" }
+    | { kind: "navigation"; url: string };
+
+/** A file a tool returned (a screenshot or a download), stored as SolidX media on the ToolResult event. */
+export type AgentToolFile = {
+    mediaId?: number;
+    name: string;
+    mimeType: string;
+    size?: number;
+    /** Fetchable URL, set once the stored media is resolved. */
+    url?: string;
+};
 
 // ── Thread items ──────────────────────────────────────────────────────────────
 
@@ -142,7 +248,13 @@ export type AgentChatItem = {
 /** Options for `solidAgent.open`. */
 export type SolidAgentOpenOptions = {
     prompt?: string;
+    /** Send the prompt without the user pressing Enter. Held until the user is signed in to the agent. */
     autoSend?: boolean;
+    /** Start a fresh chat session before placing the prompt (like the header's "New chat"). A reply
+     *  still streaming in the old session keeps running there and stays in its history. */
+    newSession?: boolean;
     context?: AgentContext;
     mode?: Exclude<AgentMode, "bubble">;
+    agentName?: string;
+    agentId?: number;
 };

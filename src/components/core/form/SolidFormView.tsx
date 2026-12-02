@@ -60,6 +60,8 @@ import {
     SolidDialogTitle
 } from "../../shad-cn-ui/SolidDialog";
 import { SolidHeaderRequestStatus } from "../../common/SolidHeaderRequestStatus";
+import { eventBus } from "../../../helpers/eventBus";
+import { ADMIN_VIEW_REFRESH_REQUESTED, isMatchingAdminViewRefresh, type AdminViewRefreshRequest } from "../../../helpers/adminViewRefresh";
 
 export type SolidFormViewProps = {
     moduleName: string;
@@ -323,7 +325,7 @@ const normalizeWorkflowFieldValueForFormData = (value: any, fieldMetadata: any) 
 }
 
 // solidFieldsMetadata={solidFieldsMetadata} solidView={solidView}
-const SolidField = ({ formik, field, fieldMetadata, initialEntityData, solidFormViewMetaData, modelName, readOnly, viewMode, onChange, onBlur, parentFieldName, parentData, setLightboxUrls, setOpenLightbox, onEmbeddedFormSave }: any) => {
+const SolidField = ({ formik, field, fieldMetadata, initialEntityData, solidFormViewMetaData, modelName, readOnly, viewMode, embeded, onChange, onBlur, parentFieldName, parentData, setLightboxUrls, setOpenLightbox, onEmbeddedFormSave }: any) => {
     const fieldContext: SolidFieldProps = {
         // field metadata - coming from the field-metadata table.
         fieldMetadata: fieldMetadata,
@@ -336,6 +338,7 @@ const SolidField = ({ formik, field, fieldMetadata, initialEntityData, solidForm
         modelName: modelName,
         readOnly: readOnly,
         viewMode: viewMode,
+        embeded: embeded === true,
         onChange: onChange,
         onBlur: onBlur,
         setLightboxUrls: setLightboxUrls,
@@ -689,16 +692,22 @@ const SolidFormView = (params: SolidFormViewProps) => {
 
     const op = useRef(null);
     const MIN_CHATTER_WIDTH = 320;
+    const MIN_CHATTER_RATIO = 0.35;
     const MIN_FORM_SECTION_WIDTH = 420;
+
+    const getMinChatterWidth = () => {
+        const wrapperWidth = solidFormWrapperRef.current?.getBoundingClientRect().width ?? window.innerWidth;
+        return Math.max(MIN_CHATTER_WIDTH, wrapperWidth * MIN_CHATTER_RATIO);
+    };
 
     const getMaxChatterWidth = () => {
         const wrapperWidth = solidFormWrapperRef.current?.getBoundingClientRect().width ?? window.innerWidth;
-        return Math.max(MIN_CHATTER_WIDTH, wrapperWidth - MIN_FORM_SECTION_WIDTH);
+        return Math.max(getMinChatterWidth(), wrapperWidth - MIN_FORM_SECTION_WIDTH);
     };
 
     const clampChatterWidth = (width: number) => {
         const maxWidth = getMaxChatterWidth();
-        return Math.max(MIN_CHATTER_WIDTH, Math.min(width, maxWidth));
+        return Math.max(getMinChatterWidth(), Math.min(width, maxWidth));
     };
 
     useEffect(() => {
@@ -707,7 +716,7 @@ const SolidFormView = (params: SolidFormViewProps) => {
             const parsed = parseInt(stored, 10);
             const clampedWidth = clampChatterWidth(parsed);
             setChatterLocaleWidth(clampedWidth);
-        }
+        } else setChatterLocaleWidth((current) => clampChatterWidth(current));
     }, []);
     useEffect(() => {
         const handleMouseMove = (e: MouseEvent) => {
@@ -1006,6 +1015,9 @@ const SolidFormView = (params: SolidFormViewProps) => {
             const solidWorkflowField = solidView?.layout?.attrs?.workflowField;
             const workflowFieldMetadata = solidFieldsMetadata?.[solidWorkflowField];
             if (params.id !== "new" && solidWorkflowField && workflowFieldMetadata && solidFormViewMetaData?.data?.solidFormViewWorkflowData) {
+                const workflowFieldValue = solidWorkflowFieldValue !== "" && solidWorkflowFieldValue !== null && solidWorkflowFieldValue !== undefined
+                    ? solidWorkflowFieldValue
+                    : initialEntityData[solidWorkflowField];
                 const workflowFieldContext: SolidFieldProps = {
                     fieldMetadata: workflowFieldMetadata,
                     field: layoutFieldsObj[solidWorkflowField] ?? { attrs: { name: solidWorkflowField } },
@@ -1018,7 +1030,7 @@ const SolidFormView = (params: SolidFormViewProps) => {
                     formData.delete(solidWorkflowField);
                     formData.delete(`${solidWorkflowField}Id`);
                     workflowSolidField.updateFormData(
-                        normalizeWorkflowFieldValueForFormData(solidWorkflowFieldValue, workflowFieldMetadata),
+                        normalizeWorkflowFieldValueForFormData(workflowFieldValue, workflowFieldMetadata),
                         formData
                     );
                 }
@@ -1066,6 +1078,10 @@ const SolidFormView = (params: SolidFormViewProps) => {
                 else {
                     // updateEntity({ id: +params.id, data: formData });
                     const result = await updateEntity({ id: +params.id, data: formData }).unwrap();
+                    // The audit event is produced by the entity update. Refresh the chatter
+                    // directly from this save path so the panel does not depend on mutation
+                    // status transitions to notice the new audit message.
+                    setRefreshChatterMessage(true);
                     // Keep the current screen in sync with the normalized payload returned by the API
                     // so toggling view/edit after save does not continue showing stale pre-save values.
                     if (result?.data) {
@@ -1154,7 +1170,7 @@ const SolidFormView = (params: SolidFormViewProps) => {
     const formViewDataQs = qs.stringify({ populate: toPopulate, populateMedia: toPopulateMedia }, {
         encodeValuesOnly: true,
     });
-    const [initialEntityData, setInitialEntityData] = useState({});
+    const [initialEntityData, setInitialEntityData] = useState<Record<string, any>>({});
     const {
         data: solidFormViewData,
         isLoading: solidFormViewDataIsLoading,
@@ -1162,6 +1178,17 @@ const SolidFormView = (params: SolidFormViewProps) => {
     } = useGetSolidEntityByIdQuery({ id: params.id, qs: formViewDataQs }, {
         skip: params.id === 'new'
     });
+    useEffect(() => eventBus.on<AdminViewRefreshRequest>(ADMIN_VIEW_REFRESH_REQUESTED, (request) => {
+        if (params.id === 'new') return;
+        if (isMatchingAdminViewRefresh(request, {
+            moduleName: params.moduleName,
+            modelName: params.modelName,
+            viewName: "form",
+            recordId: params.id,
+        })) {
+            void refetchSolidFormViewData();
+        }
+    }), [params.id, params.moduleName, params.modelName, refetchSolidFormViewData]);
     useEffect(() => {
         if (params.id !== 'new') {
             refetchSolidFormViewData()
@@ -1737,6 +1764,7 @@ const SolidFormView = (params: SolidFormViewProps) => {
                             modelName={params.modelName}
                             readOnly={readOnlyPermission || readOnlyArchivedVersion}
                             viewMode={viewMode}
+                            embeded={params.embeded === true}
                             onChange={formFieldOnXXX}
                             onBlur={formFieldOnXXX}
                             setLightboxUrls={setLightboxUrls}
@@ -2035,15 +2063,14 @@ const SolidFormView = (params: SolidFormViewProps) => {
                         {isShowChatter === true &&
                             <SolidButton
                                 icon="si si-angle-double-right"
+                                variant="surface"
                                 size="sm"
-                                text
-                                className="chatter-collapse-btn"
-                                style={{ width: 26, height: 26, aspectRatio: '1/1' }}
+                                className="chatter-collapse-btn solid-icon-button"
                                 onClick={() => setShowChatter(false)}
                             />
                         }
                         {isShowChatter === false ?
-                            <div className="flex flex-col gap-2 justify-center p-1">
+                            <div className="flex w-full flex-col items-center justify-center gap-2 p-0">
                                 {/*Show the info tab when workflow info or internationalisation is enabled. */}
                                 {showChatterInfo &&
                                     <div className="chatter-collapsed-content" onClick={() => handleChatterExpandClick('info')}>
@@ -2055,8 +2082,7 @@ const SolidFormView = (params: SolidFormViewProps) => {
                                 <SolidButton
                                     icon="si si-chevron-left"
                                     size="sm"
-                                    className="px-0"
-                                    style={{ width: 30 }}
+                                    className="solid-icon-button px-0"
                                     onClick={() => handleChatterExpandClick('chatter')}
                                 />
                             </div>

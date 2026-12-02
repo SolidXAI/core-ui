@@ -252,8 +252,8 @@ export const SolidKanbanView = forwardRef<SolidKanbanViewHandle, SolidKanbanView
   const {
     useDeleteMultipleSolidEntitiesMutation,
     useLazyGetSolidEntitiesQuery,
-    useLazyRecoverSolidEntityByIdQuery,
-    usePatchUpdateSolidEntityMutation
+    useRecoverSolidEntityByIdMutation,
+    usePatchUpdateSolidEntityWithoutListInvalidationMutation
   } = entityApi;
 
   const menuItemId = searchParams.get("menuItemId");
@@ -411,7 +411,11 @@ export const SolidKanbanView = forwardRef<SolidKanbanViewHandle, SolidKanbanView
   // Get the kanban view data.
   // const [triggerGetSolidEntitiesForKanban, { data: solidEntityKanbanViewData, isLoading, error }] = useLazyGetSolidKanbanEntitiesQuery();
   const [triggerGetSolidEntities] = useLazyGetSolidEntitiesQuery();
-  const [triggerRecoverSolidEntityById, { isLoading: isRecoveringRecord }] = useLazyRecoverSolidEntityByIdQuery();
+  const [
+    triggerLoadKanbanBoard,
+    { data: solidEntityKanbanViewData, isFetching: isKanbanFetching },
+  ] = useLazyGetSolidEntitiesQuery();
+  const [triggerRecoverSolidEntityById, { isLoading: isRecoveringRecord }] = useRecoverSolidEntityByIdMutation();
 
   // Delete mutation 
   const [
@@ -426,7 +430,7 @@ export const SolidKanbanView = forwardRef<SolidKanbanViewHandle, SolidKanbanView
     {
       isLoading: isPatchKanbanViewLoading,
     },
-  ] = usePatchUpdateSolidEntityMutation();
+  ] = usePatchUpdateSolidEntityWithoutListInvalidationMutation();
 
   const applyArchivedQueryState = (queryData: Record<string, any>) => {
     if (showArchived) {
@@ -690,15 +694,11 @@ export const SolidKanbanView = forwardRef<SolidKanbanViewHandle, SolidKanbanView
         },
       });
 
-      const response: any = await triggerGetSolidEntities(
+      await triggerLoadKanbanBoard(
         qs.stringify(queryData, {
           encodeValuesOnly: true
         })
       ).unwrap();
-
-      setServerSwimLaneCount(response?.meta?.totalRecords || 0);
-      setRawKanbanGroupRecords(response?.groupRecords || []);
-      setSelectedRecords([]);
     } catch (error: any) {
       dispatch(showToast({
         severity: "error",
@@ -712,6 +712,14 @@ export const SolidKanbanView = forwardRef<SolidKanbanViewHandle, SolidKanbanView
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!solidEntityKanbanViewData) return;
+
+    setServerSwimLaneCount(solidEntityKanbanViewData?.meta?.totalRecords || 0);
+    setRawKanbanGroupRecords(solidEntityKanbanViewData?.groupRecords || []);
+    setSelectedRecords([]);
+  }, [solidEntityKanbanViewData]);
 
   useEffect(() => {
     if (!queryDataLoaded || !solidKanbanViewMetaData || !groupByFieldName) return;
@@ -739,10 +747,29 @@ export const SolidKanbanView = forwardRef<SolidKanbanViewHandle, SolidKanbanView
   // clickable link allowing one to open the detail / form view.
 
   // handle bulk deletion
-  const deleteBulk = () => {
+  const deleteBulk = async () => {
     const deleteList = recordsToDelete.map((element: any) => element.id);
-    deleteManySolidEntities(deleteList);
-    setDialogVisible(false);
+    if (deleteList.length === 0) return;
+
+    try {
+      const response: any = await deleteManySolidEntities(deleteList).unwrap();
+      dispatch(showToast({
+        severity: "success",
+        summary: "Deleted",
+        detail: response?.data?.message || ERROR_MESSAGES.RECORD_DELETE,
+        life: 3000,
+      }));
+      setDialogVisible(false);
+      setRecordsToDelete([]);
+      await loadKanbanBoard(filters);
+    } catch (error: any) {
+      dispatch(showToast({
+        severity: "error",
+        summary: "Delete Failed",
+        detail: error?.data?.message || error?.message || ERROR_MESSAGES.SOMETHING_WRONG,
+        life: 4000,
+      }));
+    }
   };
 
   // handle closing of the delete dialog...
@@ -791,7 +818,6 @@ export const SolidKanbanView = forwardRef<SolidKanbanViewHandle, SolidKanbanView
         detail: response?.data?.message || "Record recovered successfully.",
         life: 3000,
       }));
-      await loadKanbanBoard(filters);
     } catch (error: any) {
       dispatch(showToast({
         severity: "error",
@@ -815,10 +841,14 @@ export const SolidKanbanView = forwardRef<SolidKanbanViewHandle, SolidKanbanView
         populateMedia: toPopulateMedia,
         populateGroup: true,
         filters: {
-          [groupByFieldName]: {
-            $in: [groupByField],
-          },
-          ...filters
+          $and: [
+            {
+              [groupByFieldName]: {
+                $in: [groupByField],
+              },
+            },
+            ...(filters?.$and ?? [filters]),
+          ],
         },
         sort: DEFAULT_RECORD_SORT,
       });
@@ -959,6 +989,7 @@ export const SolidKanbanView = forwardRef<SolidKanbanViewHandle, SolidKanbanView
       const kanbanUpdateResponse = await patchKanbanView({ id: +movedItem.id, data: formData }).unwrap();
 
       if (kanbanUpdateResponse?.statusCode === 200) {
+        await loadKanbanBoard(filters);
         setSelectedRecords((previousRecords) => previousRecords.map((record) =>
           String(record?.id) === String(updatedItem?.id) ? updatedItem : record
         ));
@@ -1156,7 +1187,7 @@ export const SolidKanbanView = forwardRef<SolidKanbanViewHandle, SolidKanbanView
 
   const kanbanViewTitle = solidKanbanViewMetaData?.data?.solidView?.displayName
   const entityDisplayName = solidKanbanViewMetaData?.data?.solidView?.model?.displayName || params.modelName;
-  const headerRequestStatusLabel = isDeleteSolidEntitiesLoading ? "Deleting..." : isPatchKanbanViewLoading ? "Updating..." : isRecoveringRecord ? "Recovering..." : loading || !queryDataLoaded ? "Loading..." : null;
+  const headerRequestStatusLabel = isDeleteSolidEntitiesLoading ? "Deleting..." : isPatchKanbanViewLoading ? "Updating..." : isRecoveringRecord ? "Recovering..." : loading || isKanbanFetching || !queryDataLoaded ? "Loading..." : null;
 
   const handleRefreshView = () => {
     if (hasAnyActiveFilters) {
@@ -1220,7 +1251,7 @@ export const SolidKanbanView = forwardRef<SolidKanbanViewHandle, SolidKanbanView
             <div className="flex w-full flex-col-reverse  lg:flex-row lg:items-center items-end">
               <div className="solid-list-toolbar-left flex w-full items-center gap-3 lg:min-w-0 lg:flex-1">
                 {/* {params.embeded !== true &&
-                  <div className="apps-icon block md:hidden cursor-pointer" onClick={toggleBothSidebars}>
+                  <div className="apps-icon block solid-hide-from-md cursor-pointer" onClick={toggleBothSidebars}>
                     <SolidIcon name="si-th-large" aria-hidden />
                   </div>
                 } 
@@ -1241,8 +1272,7 @@ export const SolidKanbanView = forwardRef<SolidKanbanViewHandle, SolidKanbanView
                  <div className="solid-list-search-toggle">
                   <SolidButton
                     type="button"
-                    variant="outline"
-                    size="sm"
+                    variant="surface"
                     className="solid-icon-button"
                     onClick={() => setShowGlobalSearchElement(!showGlobalSearchElement)}
                     aria-label="Toggle search"
@@ -1273,15 +1303,13 @@ export const SolidKanbanView = forwardRef<SolidKanbanViewHandle, SolidKanbanView
                 {enableCardSelection && actionsAllowed.includes(`${permissionExpression(params.modelName, 'delete')}`) && solidKanbanViewMetaData?.data?.solidView?.layout?.attrs.delete !== false && selectedRecords.length > 0 && <SolidButton
                   type="button"
                   variant="destructive"
-                  size="sm"
                   onClick={openBulkDeleteDialog}
                 >
                   Delete
                 </SolidButton>}
                 <SolidButton
                   type="button"
-                  variant="outline"
-                  size="sm"
+                  variant="surface"
                   className="solid-icon-button"
                   onClick={handleRefreshView}
                   aria-label="Refresh board"
@@ -1319,7 +1347,6 @@ export const SolidKanbanView = forwardRef<SolidKanbanViewHandle, SolidKanbanView
                     <SolidButton
                       type="button"
                       variant="ghost"
-                      size="sm"
                       onClick={() => setSelectedRecords([])}
                       aria-label="Clear selected cards"
                     >

@@ -194,10 +194,10 @@ export const SolidCardView = forwardRef<SolidCardViewHandle, SolidCardViewParams
     : [];
 
   const entityApi = createSolidEntityApi(params.modelName);
-  const { useDeleteSolidEntityMutation, useLazyGetSolidEntitiesQuery, useLazyRecoverSolidEntityByIdQuery } = entityApi;
+  const { useDeleteSolidEntityMutation, useLazyGetSolidEntitiesQuery, useRecoverSolidEntityByIdMutation } = entityApi;
   const [triggerGetSolidEntities, { data: solidEntityCardViewData }] = useLazyGetSolidEntitiesQuery();
   const [deleteSolidEntity, { isLoading: isDeletingRecord }] = useDeleteSolidEntityMutation();
-  const [triggerRecoverSolidEntityById, { isLoading: recoverByIdIsLoading }] = useLazyRecoverSolidEntityByIdQuery();
+  const [triggerRecoverSolidEntityById, { isLoading: recoverByIdIsLoading }] = useRecoverSolidEntityByIdMutation();
 
   const menuItemId = searchParams.get("menuItemId");
   const menuItemName = searchParams.get("menuItemName");
@@ -578,7 +578,7 @@ export const SolidCardView = forwardRef<SolidCardViewHandle, SolidCardViewParams
             <div className="flex w-full flex-col-reverse  lg:flex-row lg:items-center  items-end">
               <div className="flex gap-4 items-center w-full solid-list-toolbar-left lg:min-w-0 lg:flex-1">
                 {/* {params.embeded !== true && (
-                  <div className="apps-icon block md:hidden cursor-pointer" onClick={toggleBothSidebars}>
+                  <div className="apps-icon block solid-hide-from-md cursor-pointer" onClick={toggleBothSidebars}>
                     <SolidIcon name="si-th-large" aria-hidden />
                   </div>
                 )} */}
@@ -605,8 +605,7 @@ export const SolidCardView = forwardRef<SolidCardViewHandle, SolidCardViewParams
                 <div className="solid-list-search-toggle">
                   <SolidButton
                     type="button"
-                    variant="outline"
-                    size="sm"
+                    variant="surface"
                     className="solid-icon-button"
                     onClick={() => setShowGlobalSearchElement(!showGlobalSearchElement)}
                     aria-label="Toggle search"
@@ -641,8 +640,7 @@ export const SolidCardView = forwardRef<SolidCardViewHandle, SolidCardViewParams
 
                 <SolidButton
                   type="button"
-                  variant="outline"
-                  size="sm"
+                  variant="surface"
                   className="solid-icon-button"
                   onClick={() => handleFetchUpdatedRecords()}
                   aria-label="Refresh cards"

@@ -2,8 +2,10 @@
 import React from "react";
 import { useRouter } from "../../../hooks/useRouter";
 import { storeCurrentModelViewContext } from "../../../helpers/modelViewPersistence";
+import { getRecordActionQuery, getRecordUserKeyQuery } from "../../../helpers/routePaths";
 import { RotateCcw } from "lucide-react";
 import {
+  SolidButton,
   SolidDropdownMenu,
   SolidDropdownMenuContent,
   SolidDropdownMenuItem,
@@ -49,13 +51,23 @@ const CardItem: React.FC<CardItemProps> = ({
   const openRecord = () => {
     if (isArchivedRecord) return;
     storeCurrentModelViewContext();
-    router.push(`${editButtonUrl}/${data?.id}?viewMode=${recordClickAction}`);
+    const query = new URLSearchParams({ viewMode: recordClickAction });
+    const actionQuery = new URLSearchParams(getRecordActionQuery(solidCardViewMetaData));
+    actionQuery.forEach((value, key) => query.set(key, value));
+    const userKeyQuery = getRecordUserKeyQuery(data, solidCardViewMetaData);
+    new URLSearchParams(userKeyQuery).forEach((value, key) => query.set(key, value));
+    router.push(`${editButtonUrl}/${data?.id}?${query.toString()}`);
   };
 
   const openEdit = () => {
     if (isArchivedRecord) return;
     storeCurrentModelViewContext();
-    router.push(`${editButtonUrl}/${data?.id}?viewMode=edit`);
+    const query = new URLSearchParams({ viewMode: "edit" });
+    const actionQuery = new URLSearchParams(getRecordActionQuery(solidCardViewMetaData));
+    actionQuery.forEach((value, key) => query.set(key, value));
+    const userKeyQuery = getRecordUserKeyQuery(data, solidCardViewMetaData);
+    new URLSearchParams(userKeyQuery).forEach((value, key) => query.set(key, value));
+    router.push(`${editButtonUrl}/${data?.id}?${query.toString()}`);
   };
 
   const renderRecoverAction = () => {
@@ -87,13 +99,13 @@ const CardItem: React.FC<CardItemProps> = ({
           <div className="solid-kanban-action" onClick={(e) => e.stopPropagation()}>
             <SolidDropdownMenu>
               <SolidDropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  className="solid-header-cog-trigger solid-kanban-action-trigger"
+                <SolidButton
+                  size="xs"
+                  variant="surface"
+                  className="solid-kanban-action-trigger solid-icon-button"
+                  icon="si-ellipsis-v"
                   aria-label="Open card actions"
-                >
-                  <SolidIcon name="si-ellipsis-v" aria-hidden />
-                </button>
+                />
               </SolidDropdownMenuTrigger>
               <SolidDropdownMenuContent className="solid-custom-overlay" align="end">
                 <SolidDropdownMenuItem
@@ -103,7 +115,7 @@ const CardItem: React.FC<CardItemProps> = ({
                   <SolidIcon name="si-pencil" className="solid-header-action-button-icon" aria-hidden />
                   <span className="solid-header-action-button-label">Edit</span>
                 </SolidDropdownMenuItem>
-                {onDelete ? (
+                {onDelete && data?.isBuiltin !== true && data?.is_builtin !== true ? (
                   <SolidDropdownMenuItem
                     className="solid-header-dropdown-item solid-header-dropdown-item-danger"
                     onSelect={() => onDelete(data)}

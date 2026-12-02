@@ -1,5 +1,9 @@
 import { describeToolArgs, isLlmMetadata, parseToolResult } from "./agentFormat";
-import { AgentEventTypes, type AgentChatEvent, type AgentChatItem, type AgentCommand, type AgentWireFrame } from "./types";
+import { parseWidgetContent, isSameAssistantContent } from "./thread/inlineWidget";
+export { isSameAssistantContent };
+import { AgentEventTypes, type AgentChatEvent, type AgentChatItem, type AgentCommand, type AgentUsageStats, type AgentWireFrame } from "./types";
+import { humanReviewAnswerItem, humanReviewId, humanReviewItem, isHumanReviewKind, type HumanReview } from "./humanReview";
+import { normalizeToolFiles } from "./toolFiles";
 
 /**
  * Turns agent events into thread items. Used by agentSlice for live socket frames and by the
@@ -18,10 +22,17 @@ export type AgentThreadState = {
     commands: AgentCommand[];
     working: boolean;
     thinking: boolean;
+    loadingHistory: boolean;
+    loadingOlder: boolean;
+    olderHistoryFailed: boolean;
     authError: string | null;
     liveToolId: string | null;
     streamingId: string | null;
     turnStreamed: boolean;
+    usage: AgentUsageStats | null;
+    pendingReview: HumanReview | null;
+    reviewSubmitting: boolean;
+    reviewResuming: boolean;
 };
 
 export function createThreadState(): AgentThreadState {
@@ -32,10 +43,17 @@ export function createThreadState(): AgentThreadState {
         commands: [],
         working: false,
         thinking: false,
+        loadingHistory: false,
+        loadingOlder: false,
+        olderHistoryFailed: false,
         authError: null,
         liveToolId: null,
         streamingId: null,
         turnStreamed: false,
+        usage: null,
+        pendingReview: null,
+        reviewSubmitting: false,
+        reviewResuming: false,
     };
 }
 
@@ -73,6 +91,46 @@ function endTurn(state: AgentThreadState) {
     state.thinking = false;
 }
 
+function setPendingReview(state: AgentThreadState, data: Record<string, any> | null, at: number) {
+    const requestId = data?.request_id ?? data?.requestId;
+    if (state.pendingReview && state.pendingReview.requestId !== requestId) {
+        const previous = findItem(state, humanReviewId(state.pendingReview.requestId));
+        if (previous) previous.final = true;
+    }
+    state.pendingReview = null;
+    state.reviewSubmitting = false;
+    if (!data || !Number.isInteger(requestId) || typeof data.question !== "string" || !isHumanReviewKind(data.kind)) return;
+    const request: HumanReview = {
+        requestId, kind: data.kind, question: data.question, options: data.options,
+        context: data.context ?? null, toolName: data.tool_name ?? data.toolName ?? null,
+        toolArguments: data.tool_arguments ?? data.toolArguments ?? null,
+    };
+    const existing = findItem(state, humanReviewId(requestId));
+    const item = humanReviewItem(request, existing?.at ?? at, false);
+    if (existing) Object.assign(existing, item);
+    else state.items.push(item);
+    state.pendingReview = request;
+    state.reviewResuming = false;
+    endTurn(state);
+}
+
+/**
+ * Applies the context-window figures AgentHub sends on StepComplete and ContextCompacted, so the
+ * usage ring follows a long turn instead of updating only when it ends.
+ */
+function applyContextWindow(state: AgentThreadState, data: Record<string, any>, tokens?: unknown) {
+    const limit = data.context_limit ?? data.context_window;
+    if (typeof limit !== "number" || limit <= 0) return;
+    const used = tokens ?? data.context_tokens;
+    const compactAt = data.compaction_threshold !== undefined ? data.compaction_threshold : data.trigger_tokens;
+    state.usage = {
+        ...(state.usage ?? { totalCost: 0, totalInputTokens: 0, totalOutputTokens: 0, totalTokens: 0, contextTokens: 0, contextLimit: 0 }),
+        contextLimit: limit,
+        ...(typeof used === "number" && used >= 0 ? { contextTokens: used } : {}),
+        ...(compactAt !== undefined ? { compactAt: typeof compactAt === "number" && compactAt > 0 ? compactAt : null } : {}),
+    };
+}
+
 function lastAssistantText(state: AgentThreadState): string | undefined {
     for (let i = state.items.length - 1; i >= 0; i--) {
         const item = state.items[i];
@@ -81,6 +139,7 @@ function lastAssistantText(state: AgentThreadState): string | undefined {
     }
     return undefined;
 }
+
 
 function pushAssistantText(state: AgentThreadState, content: string, at: number) {
     freezeLiveTool(state);
@@ -137,6 +196,100 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
             state.historySessionId = frame.history_session_id ?? eventData.history_session_id ?? sessionId;
             const commands = frame.commands ?? eventData.commands;
             if (Array.isArray(commands)) state.commands = commands;
+            const limit = frame.context_limit ?? eventData.context_limit ?? 0;
+            if (limit > 0) {
+                const inTok = frame.total_input_tokens ?? eventData.total_input_tokens ?? 0;
+                const outTok = frame.total_output_tokens ?? eventData.total_output_tokens ?? 0;
+                state.usage = {
+                    totalCost: frame.total_cost ?? eventData.total_cost ?? 0,
+                    totalInputTokens: inTok,
+                    totalOutputTokens: outTok,
+                    totalTokens: frame.total_tokens ?? eventData.total_tokens ?? (inTok + outTok),
+                    contextTokens: frame.context_tokens ?? eventData.context_tokens ?? 0,
+                    contextLimit: limit,
+                    compactAt: frame.compaction_threshold ?? eventData.compaction_threshold ?? null,
+                };
+            }
+            state.authError = null;
+            const status = frame.status ?? eventData.status;
+            if (status === "running") {
+                state.working = true;
+                state.thinking = true;
+            } else if (status === "idle" || status === "active" || status === "completed" || status === "stopped") {
+                state.working = false;
+                state.thinking = false;
+            }
+            if ("pendingRequest" in frame || "pendingRequest" in eventData || "status" in frame || "status" in eventData) {
+                setPendingReview(state, frame.pendingRequest ?? eventData.pendingRequest ?? null, at);
+                if (status !== undefined) {
+                    state.working = status === "queued" || status === "running";
+                    state.reviewResuming = state.working && !state.pendingReview;
+                }
+            }
+            break;
+        }
+
+        case "human_request":
+        case "HumanReviewRequested":
+            setPendingReview(state, eventData, at);
+            break;
+
+        case "human_response_submitting":
+            state.reviewSubmitting = true;
+            break;
+
+        case "human_response_accepted":
+        case "HumanReviewAnswered": {
+            const id = eventData.request_id;
+            if (!Number.isInteger(id)) break;
+            const question = findItem(state, humanReviewId(id));
+            if (question) question.final = true;
+            if (state.pendingReview?.requestId === id) {
+                state.pendingReview = null;
+                state.reviewSubmitting = false;
+                state.working = !replay;
+                state.reviewResuming = !replay;
+            }
+            const answer = humanReviewAnswerItem(id, eventData.kind, eventData.choice, eventData.text, at);
+            if (!findItem(state, answer.id)) state.items.push(answer);
+            break;
+        }
+
+        case "human_resume_finished":
+            endTurn(state);
+            state.reviewResuming = false;
+            if (eventData.status === "failed") {
+                state.items.push({ id: nextItemId("err"), at, eventType: AgentEventTypes.agentError,
+                    eventData: { error: "The agent could not resume after your response." } });
+            }
+            break;
+
+        case AgentEventTypes.sessionUpdated: {
+            const sessionId = frame.session_id ?? eventData.session_id ?? null;
+            if (sessionId) state.sessionId = sessionId;
+            const status = frame.status ?? eventData.status;
+            if (status === "running") {
+                state.working = true;
+                state.thinking = true;
+            } else if (status === "idle" || status === "active" || status === "completed" || status === "stopped") {
+                state.working = false;
+                state.thinking = false;
+            }
+            const limit = frame.context_limit ?? eventData.context_limit ?? 0;
+            if (limit > 0) {
+                if (state.usage) {
+                    state.usage.contextLimit = limit;
+                } else {
+                    state.usage = {
+                        totalCost: 0,
+                        totalInputTokens: 0,
+                        totalOutputTokens: 0,
+                        totalTokens: 0,
+                        contextTokens: 0,
+                        contextLimit: limit,
+                    };
+                }
+            }
             state.authError = null;
             break;
         }
@@ -151,39 +304,77 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
                 const attachments = Array.isArray(eventData.attachments) ? eventData.attachments : [];
                 if (content || attachments.length) {
                     // agentEventId lets the UI fetch the stored attachment files (agentEvent media) later.
-                    const replayEventData = attachments.length
-                        ? { content, attachments, agentEventId: eventData.agentEventId ?? frame.id }
-                        : { content };
+                    const replayEventData = {
+                        content,
+                        ...(attachments.length ? { attachments, agentEventId: eventData.agentEventId ?? frame.id } : {}),
+                        ...(eventData.message_context ? { message_context: eventData.message_context } : {}),
+                    };
                     state.items.push({ id: nextItemId("u"), at, eventType, eventData: replayEventData });
                 }
                 state.liveToolId = null;
+                state.turnStreamed = false;
             }
             break;
 
         case AgentEventTypes.agentStarted:
         case AgentEventTypes.stepStarted:
+        case AgentEventTypes.agentThinking:
             if (!replay) {
                 state.working = true;
                 if (!state.liveToolId) state.thinking = true;
             }
+            if (eventType === AgentEventTypes.agentStarted) {
+                state.turnStreamed = false;
+            }
             break;
 
         case AgentEventTypes.stepComplete:
+            freezeLiveTool(state);
+            applyContextWindow(state, eventData);
+            break;
+
         case AgentEventTypes.agentComplete:
             freezeLiveTool(state);
+            break;
+
+        case AgentEventTypes.contextCompacted:
+            freezeLiveTool(state);
+            stopStreaming(state);
+            state.items.push({
+                id: nextItemId("compact"),
+                at,
+                eventType,
+                eventData: {
+                    strategy: eventData.strategy,
+                    trigger: eventData.trigger,
+                    tokens_before: eventData.tokens_before,
+                    tokens_after: eventData.tokens_after,
+                    archived_items: eventData.archived_items,
+                    context_window: eventData.context_window,
+                },
+            });
+            applyContextWindow(state, eventData, eventData.tokens_after);
             break;
 
         case AgentEventTypes.toolCalling: {
             freezeLiveTool(state);
             stopStreaming(state);
+            if (!replay) state.working = true;
             const toolName = eventData.tool_name ?? frame.tool_name ?? "tool";
             const args = eventData.arguments ?? {};
             const id = nextItemId("tool");
+            const stashedProgress = (state as any).pendingProgress ?? [];
+            (state as any).pendingProgress = [];
             state.items.push({
                 id,
                 at,
                 eventType,
-                eventData: { tool_name: toolName, arguments: args, summary: describeToolArgs(args, toolName) },
+                eventData: {
+                    tool_name: toolName,
+                    arguments: args,
+                    summary: describeToolArgs(args, toolName),
+                    ...(stashedProgress.length ? { progress: stashedProgress } : {}),
+                },
                 live: !replay,
             });
             state.liveToolId = id;
@@ -192,14 +383,27 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
         }
 
         case AgentEventTypes.toolProgress: {
-            const tool = findItem(state, state.liveToolId);
-            if (!tool) break;
+            let tool = findItem(state, state.liveToolId);
+            if (!tool) {
+                tool = [...state.items].reverse().find((it) => it.eventType === AgentEventTypes.toolCalling && it.live) ?? null;
+            }
             const label = eventData.label ?? "";
             const status = eventData.status === "success" || eventData.status === "done" ? "done" : "running";
+            const step = { label, status, duration_ms: eventData.duration_ms };
+
+            if (!tool) {
+                if (!(state as any).pendingProgress) (state as any).pendingProgress = [];
+                const pending: any[] = (state as any).pendingProgress;
+                const idx = pending.findIndex((s: any) => s.label === label);
+                if (idx >= 0) pending[idx] = step;
+                else pending.push(step);
+                break;
+            }
+
             const progress: any[] = tool.eventData.progress ?? [];
-            const index = progress.findIndex((step) => step.label === label);
-            const step = { label, status, duration_ms: eventData.duration_ms ?? progress[index]?.duration_ms };
-            tool.eventData = { ...tool.eventData, progress: index >= 0 ? progress.map((entry, i) => (i === index ? step : entry)) : [...progress, step] };
+            const index = progress.findIndex((s) => s.label === label);
+            const mergedStep = { label, status, duration_ms: eventData.duration_ms ?? progress[index]?.duration_ms };
+            tool.eventData = { ...tool.eventData, progress: index >= 0 ? progress.map((entry, i) => (i === index ? mergedStep : entry)) : [...progress, mergedStep] };
             break;
         }
 
@@ -208,14 +412,21 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
             if (tool) {
                 const output = eventData.output ?? frame.content ?? "";
                 const parsed = output ? parseToolResult(String(output)) : null;
+                const files = normalizeToolFiles(eventData.files);
+                // agentEventId lets the UI fetch the stored files (agentEvent media) later.
+                const agentEventId = eventData.agentEventId ?? frame.id;
                 tool.eventData = {
                     ...tool.eventData,
                     duration_ms: eventData.duration_ms ?? frame.duration_ms,
                     ...(parsed ? { status: parsed.status, output: parsed.text, output_raw: String(output) } : {}),
+                    ...(files.length ? { files, ...(agentEventId != null ? { agentEventId } : {}) } : {}),
                 };
             }
             freezeLiveTool(state);
-            if (!replay) state.thinking = true;
+            if (!replay) {
+                state.working = true;
+                state.thinking = true;
+            }
             break;
         }
 
@@ -225,6 +436,7 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
             freezeLiveTool(state);
             state.thinking = false;
             state.turnStreamed = true;
+            if (!replay) state.working = true;
             const streaming = findItem(state, state.streamingId);
             if (streaming) {
                 streaming.eventData = { ...streaming.eventData, content: `${streaming.eventData.content ?? ""}${delta}` };
@@ -241,19 +453,44 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
             const streamed = findItem(state, state.streamingId);
             stopStreaming(state);
             if (!content || isLlmMetadata(content)) break;
-            if (streamed) streamed.eventData = { ...streamed.eventData, content }; // authoritative final text
-            else if (lastAssistantText(state) !== content) pushAssistantText(state, content, at);
+            if (streamed) {
+                streamed.eventData = { ...streamed.eventData, content }; // authoritative final text
+            } else if (!isSameAssistantContent(lastAssistantText(state), content)) {
+                pushAssistantText(state, content, at);
+            }
             break;
         }
 
         case AgentEventTypes.turnComplete:
         case AgentEventTypes.turnCompleteLegacy: {
             const content: string = eventData.content ?? frame.content ?? "";
-            if (content && !state.turnStreamed && !isLlmMetadata(content) && lastAssistantText(state) !== content) {
+            const streamed = findItem(state, state.streamingId);
+            if (streamed && content && !isLlmMetadata(content)) {
+                streamed.eventData = { ...streamed.eventData, content };
+            } else if (content && !state.turnStreamed && !isLlmMetadata(content) && !isSameAssistantContent(lastAssistantText(state), content)) {
                 pushAssistantText(state, content, at);
             }
+            const limit = eventData.context_limit ?? frame.context_limit ?? state.usage?.contextLimit ?? 0;
+            if (limit > 0 || state.usage) {
+                const inTok = eventData.total_input_tokens ?? frame.total_input_tokens ?? state.usage?.totalInputTokens ?? 0;
+                const outTok = eventData.total_output_tokens ?? frame.total_output_tokens ?? state.usage?.totalOutputTokens ?? 0;
+                const prevCtx = state.usage?.contextTokens ?? 0;
+                const rawCtx = eventData.context_tokens ?? frame.context_tokens;
+                const ctxTok = (rawCtx !== undefined && rawCtx !== null && rawCtx > 0)
+                    ? rawCtx
+                    : (prevCtx > 0 ? prevCtx : inTok);
+                state.usage = {
+                    totalCost: eventData.total_cost ?? frame.total_cost ?? state.usage?.totalCost ?? 0,
+                    totalInputTokens: inTok,
+                    totalOutputTokens: outTok,
+                    totalTokens: eventData.total_tokens ?? frame.total_tokens ?? (inTok + outTok),
+                    contextTokens: ctxTok,
+                    contextLimit: limit,
+                    compactAt: eventData.compaction_threshold !== undefined ? eventData.compaction_threshold : state.usage?.compactAt ?? null,
+                };
+            }
             endTurn(state);
-            state.turnStreamed = false;
+            state.turnStreamed = true;
             break;
         }
 
@@ -267,6 +504,7 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
         case AgentEventTypes.error: {
             const message: string = eventData.error ?? frame.content ?? "Unknown error";
             endTurn(state);
+            state.reviewSubmitting = false;
             if (!replay && /unauthori[sz]ed|access token|lacks required permission/i.test(message)) state.authError = message;
             state.items.push({ id: nextItemId("err"), at, eventType: AgentEventTypes.agentError, eventData: { error: message } });
             break;
@@ -281,12 +519,33 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
 /** Rebuilds thread items from stored session events (`/api/agent/sessions/{id}/messages`). */
 export function historyToItems(rows: any[]): AgentChatItem[] {
     const state = createThreadState();
+    const ids = new Map<string, string>();
     for (const row of rows) {
         const frame: AgentWireFrame = { ...row, event_type: row.event_type ?? (row.role === "user" ? AgentEventTypes.userMessage : row.role === "assistant" ? AgentEventTypes.llmComplete : "") };
-        const at = row.timestamp ? new Date(row.timestamp).getTime() : Date.now();
-        applyAgentEvent(state, normalizeAgentFrame(frame), true, at);
+        const event = normalizeAgentFrame(frame);
+        // Runtime events carry Unix seconds. Core's createdAt can be shifted when
+        // its database driver interprets a timezone-less timestamp as local time.
+        const emittedAt = event.eventData.timestamp;
+        const rawTs = typeof row.timestamp === "string"
+            ? (row.timestamp.endsWith("Z") || /[+-]\d{2}:\d{2}$/.test(row.timestamp) ? row.timestamp : `${row.timestamp}Z`)
+            : row.timestamp;
+        const at = typeof emittedAt === "number" && Number.isFinite(emittedAt) && emittedAt > 0
+            ? emittedAt * 1000
+            : rawTs ? new Date(rawTs).getTime() : Date.now();
+        const start = state.items.length;
+        applyAgentEvent(state, event, true, at);
+        if (row.id != null) {
+            for (let index = start; index < state.items.length; index++) {
+                const id = state.items[index].id;
+                if (!id.startsWith("human-request-")) ids.set(id, `history-${row.id}-${index - start}`);
+            }
+        }
     }
     freezeLiveTool(state);
     stopStreaming(state);
-    return state.items;
+    if (state.pendingReview) {
+        const question = findItem(state, humanReviewId(state.pendingReview.requestId));
+        if (question) question.final = true;
+    }
+    return state.items.map((item) => ids.has(item.id) ? { ...item, id: ids.get(item.id)! } : item);
 }
