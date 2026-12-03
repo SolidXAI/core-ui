@@ -4,6 +4,33 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.1.23-beta.10] - 2026-12-03
+
+### Added
+
+- add readOnly support to LinkPicker for builtin agents
+- support multi-agent switching, workspace detection, and thread isolation
+- calculate and display step and total durations for multi-step agent threads
+- added fixes related to agenthub cli
+
+### Fixed
+
+- prevent transient none status from overriding starting state in agent browser
+- handle status updates correctly in agent events and pending review state
+- prevent duplicate sessions, auth flicker, and stale session reuse
+- preserve widget name and event-type defaults in chat widget fallback
+- hide delete on built-in cards/trees and display Built-in badge
+- worked for timer and effort hiding for non antigravity model
+- codex cli tool calling loader issue and ui fix
+
+### Other
+
+- (#325)
+- Refactor code structure for improved readability and maintainability
+- remove builtin row selection restrictions and field disabled states
+- Agent switcher: registry-driven, active agents only, pinned in Test Hub
+- Refactor code structure for improved readability and maintainability
+
 ## [0.1.23-beta.9] - 2026-11-30
 
 ### Added
