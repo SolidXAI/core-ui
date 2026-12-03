@@ -330,10 +330,32 @@ function OpenRun({ run, revision, onChange, hideHeader = false }: { run: Run; re
       onChange();
     }
   };
-  const sendText = (text: string) => {
-    if (!request) return;
-    const answer = humanReviewText(request, text);
-    return submit(answer.choice, answer.text);
+  const sendText = async (text: string): Promise<void> => {
+    if (request) {
+      const answer = humanReviewText(request, text);
+      await submit(answer.choice, answer.text);
+      return;
+    }
+    setAnswerError("");
+    setResuming(true);
+    try {
+      await solidAxios.post(`${path}/messages`, { text });
+      void read.current();
+      onChange();
+    } catch (error) {
+      setAnswerError(errorMessage(error, "Could not send your message."));
+      setResuming(false);
+      throw error;
+    }
+  };
+
+  const cancelRun = () => {
+    if (!hasJob || !["queued", "running"].includes(status)) return;
+    void solidAxios.post(`${path}/cancel`).then(() => {
+      setResuming(false);
+      void read.current();
+      onChange();
+    }).catch((error) => setAnswerError(errorMessage(error, "Could not stop the run.")));
   };
 
   const loadOlder = async () => {
@@ -376,7 +398,7 @@ function OpenRun({ run, revision, onChange, hideHeader = false }: { run: Run; re
     {answerError && <p className={styles.notice} role="alert">{answerError}</p>}
     <div className={`${chatStyles.root} ${styles.chat}`}>
       <AgentThread items={items} agentName={detail?.agentName ?? undefined}
-        thinking={resuming || status === "running" || status === "active"}
+        thinking={resuming || ["queued", "running", "active"].includes(status)}
         working={resuming || status === "running" || status === "active"}
         hasMore={hasOlder} loadingOlder={loadingOlder} onLoadOlder={() => void loadOlder()}
         emptyState={<p className={styles.listMessage}>No messages yet.</p>}
@@ -386,10 +408,11 @@ function OpenRun({ run, revision, onChange, hideHeader = false }: { run: Run; re
           if (humanReviewAllowsChoice(request, value)) void submit(value, request.kind === "approval" ? "" : value).catch(ignoreAction);
         }}
         onPrompt={ignoreAction} />
-      {request && <AgentComposer key={request.requestId}
-        working={false} disabled={submitting} canAttach={false} commands={[]}
-        placeholder={request.kind === "approval" ? "Type Approve or Reject…" : "Type your answer…"}
-        onSend={sendText} onStop={ignoreAction} />}
+      <AgentComposer key={request?.requestId ?? "message"}
+        working={resuming || ["queued", "running", "active"].includes(status)}
+        disabled={submitting || !hasJob || ["cancelled", "expired"].includes(status)} canAttach={false} commands={[]}
+        placeholder={request ? request.kind === "approval" ? "Type Approve or Reject…" : "Type your answer…" : "Send a message…"}
+        onSend={(text) => sendText(text)} onStop={cancelRun} />
     </div>
     </div>
   </section>;
