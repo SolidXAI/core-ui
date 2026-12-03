@@ -1,3 +1,4 @@
+import agentProcessDefaultReadyFilterOnBeforeListDataLoad from "../components/core/extension/solid-core/agentProcess/agentProcessDefaultReadyFilterOnBeforeListDataLoad";
 import hanldeEmailFormTypeChange from "../components/core/extension/solid-core/emailTemplate/emailFormTypeChangeHandler";
 import hanldeEmailFormTypeLoad from "../components/core/extension/solid-core/emailTemplate/emailFormTypeLoad";
 import { RolePermissionsManyToManyFieldWidget } from "../components/core/extension/solid-core/roleMetadata/RolePermissionsManyToManyFieldWidget";
@@ -587,6 +588,7 @@ registerExtensionFunction("scheduleFrequencyOnFieldChangeHandler", scheduleFrequ
 registerExtensionFunction("stopAgentHubProcessRowAction", stopAgentHubProcessRowAction, ExtensionFunctionTypes.onFieldChange);
 registerExtensionFunction("stopSelectedAgentHubProcesses", stopSelectedAgentHubProcesses, ExtensionFunctionTypes.onFieldChange);
 registerExtensionFunction("restartAgentHubProcessRowAction", restartAgentHubProcessRowAction, ExtensionFunctionTypes.onFieldChange);
+registerExtensionFunction("agentProcessDefaultReadyFilterOnBeforeListDataLoad", agentProcessDefaultReadyFilterOnBeforeListDataLoad, ExtensionFunctionTypes.onBeforeListDataLoad);
 
 // SolidX Agent chat widgets.
 // Defaults render an event by its event_type when event_data.widget is absent (see SolidAgentChatItem).
