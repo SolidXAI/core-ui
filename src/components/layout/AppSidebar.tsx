@@ -225,12 +225,12 @@ const SidebarMenuTree = ({
                             <span className="solid-sidebar-tree-label">{node.title}</span>
                         </button>
                     ) : node.path ? (
-                        <SolidLink href={resolvedPath} className="solid-sidebar-tree-link flex items-center gap-2">
+                        <SolidLink href={resolvedPath} className="solid-sidebar-tree-link flex items-center gap-1">
                             <SolidMenuItemIcon item={node} />
                             <span className="solid-sidebar-tree-label">{node.title}</span>
                         </SolidLink>
                     ) : (
-                        <span className="solid-sidebar-tree-link flex items-center gap-2">
+                        <span className="solid-sidebar-tree-link flex items-center gap-1">
                             <SolidMenuItemIcon item={node} />
                             <span className="solid-sidebar-tree-label">{node.title}</span>
                         </span>

@@ -701,7 +701,7 @@ textarea {
 
 .solid-sidebar-tree-label {
   font-size: var(--solid-font-size-body-small);
-  font-weight: 500;
+  font-weight: 400;
   line-height: 1.2;
 }
 
@@ -7349,7 +7349,7 @@ html.dark .solid-paginator-btn:hover:not(:disabled),
 }
 
 .solid-form-layout-label {
-  margin: 0 0 var(--solid-space-3);
+  margin: var(--solid-space-3) 0 0;
   display: flex;
   align-items: center;
   gap: var(--solid-space-3);
