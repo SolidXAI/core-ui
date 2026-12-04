@@ -89,9 +89,7 @@ export function AgentOldDataCleanupDialog({ agentId, open, onOpenChange, onDelet
     <SolidDialogBody className="agent-old-data-dialog__body">
       <div className="agent-old-data-dialog__content" aria-live="polite" aria-busy={loading || deleting}>
       <div className="agent-old-data-dialog__toolbar">
-        <p className="agent-old-data-dialog__intro">Permanently remove old execution data. Agent configuration, MCP audit logs, and user memories are not affected.</p>
         <section className="agent-old-data-dialog__retention" aria-label="Age limit">
-          <strong>Age limit</strong>
           <div className="agent-old-data-dialog__range">
           <label><input type="radio" name="agent-old-data-range" checked={range === "all"} onChange={() => setRange("all")} /> All Time</label>
           <label className="agent-old-data-dialog__days"><input type="radio" name="agent-old-data-range" checked={range === "days"} onChange={() => setRange("days")} /> Older than
