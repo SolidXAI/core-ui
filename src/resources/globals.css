@@ -3860,6 +3860,25 @@ li.header-li-px {
   gap: 4px;
 }
 
+@media (min-width: 768px) {
+  .solid-filter-rule-value .md\:flex-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 4px;
+    width: 100%;
+    align-items: start;
+  }
+
+  .solid-filter-rule-value .md\:w-1\/2 {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .solid-filter-rule-value .md\:pl-2 {
+    padding-left: 0;
+  }
+}
+
 .solid-filter-rule-actions {
   display: inline-flex;
   align-items: center;
