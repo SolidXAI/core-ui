@@ -658,6 +658,9 @@ textarea {
 }
 
 .solid-sidebar-tree-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -701,7 +704,7 @@ textarea {
 
 .solid-sidebar-tree-label {
   font-size: var(--solid-font-size-body-small);
-  font-weight: 400;
+  font-weight: 500;
   line-height: 1.2;
 }
 
@@ -7349,7 +7352,7 @@ html.dark .solid-paginator-btn:hover:not(:disabled),
 }
 
 .solid-form-layout-label {
-  margin: var(--solid-space-3) 0 0;
+  margin: var(--solid-space-1) 0 0;
   display: flex;
   align-items: center;
   gap: var(--solid-space-3);
