@@ -173,12 +173,15 @@ const transformRulesToFilters = (input: any, viewData: any) => {
 
     // Helper function to process individual rules
     const processRule = (rule: any) => {
-        if (rule.value !== undefined && rule.value !== null) {
+        // "Is null" / "Is not null" take no input, so their value stays null; without this they were
+        // dropped here and the list came back unfiltered. The API ignores the operand of these two.
+        const isNullCheck = rule.matchMode === '$null' || rule.matchMode === '$notNull';
+        if ((isNullCheck && rule.fieldName) || (rule.value !== undefined && rule.value !== null)) {
 
             // Ensure rule.value is always an array of primitive values.
             // Mixed arrays like ["failed", { label: "pending", value: "pending" }]
             // must be normalized before query serialization.
-            const rawValues = Array.isArray(rule?.value) ? rule.value : [rule?.value];
+            const rawValues = isNullCheck ? [true] : Array.isArray(rule?.value) ? rule.value : [rule?.value];
             let values = rawValues.map((item: any) => {
                 if (item && typeof item === "object") {
                     if (Object.prototype.hasOwnProperty.call(item, "value")) return item.value;
@@ -186,7 +189,7 @@ const transformRulesToFilters = (input: any, viewData: any) => {
                 }
                 return item;
             });
-            if (rule.matchMode !== '$in' && rule.matchMode !== '$notIn' && rule.matchMode !== '$between' && rule.matchMode !== '$null' && rule.matchMode !== '$notNull') {
+            if (rule.matchMode !== '$in' && rule.matchMode !== '$notIn' && rule.matchMode !== '$between') {
                 values = values[0];
             }
 
