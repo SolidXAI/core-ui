@@ -4,6 +4,103 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.1.23] - 2026-12-07
+
+### Added
+
+- add readOnly support to LinkPicker for builtin agents
+- enhance agent dashboard with Breakdown component and pagination styles
+- agent dashboard added
+- add webhook URL support in AgentRegistryEditorPage and update related styles
+- add error handling with toast notifications in useRelationEntityHandler (#320)
+- integrate SolidAgentMarkdown for rendering Markdown messages in SolidStatusChatWidget
+- add generation settings to AgentRegistryEditorPage and enhance row button handling in SolidListView
+- add onStartNewSession prop to chat components for session management
+- implement default empty state widget for agent chat and update registry
+- update default inbox sorting to started date
+- Enhance agent event handling with widget support and public event subscription
+- add navigation for diff changes in comparison dialog
+- enable dynamic field to respect disabled and readonly attributes (#313)
+- Display agent context compaction status
+- enhance agent configuration comparison with tools and general configuration sections
+- Show and control the AgentHub agent's browser in the chat
+- add sessionId filter to inbox functionality and update related components
+- add hostRefId to inbox filters and display in AgentJobsInboxPage
+- support multi-agent switching, workspace detection, and thread isolation
+- calculate and display step and total durations for multi-step agent threads
+- added fixes related to agenthub cli
+- lock name/module and prevent deletion of built-in agents
+- extract provider dropdown and session list components
+- add granular provider authentication status tracking and retry UI in SolidAgentChat
+- add asynchronous provider authentication status checking spinner
+- added unauthenticated icon in provider dropdown
+- add unauthenticated badge to provider list
+- implement infinite scroll pagination and server search Replace client-side page slicing with IntersectionObserver streaming and debounced search.
+- added pill for copilot
+- added pill for claude
+- added pill for antigravity
+
+### Fixed
+
+- update default session title from "New conversation" to "New session" in AgentSessionList and SolidAgentChat components
+- update default session title from "New conversation" to "New session" in SolidAgentChat and SolidAiChat components
+- alignment issue from start to center (#300)
+- make user role popover scrollable (#301)
+- preserve false relationCreateInverse in table mapping (#303)
+- show loading state when refreshing audit trail. (#304)
+- prevent transient none status from overriding starting state in agent browser
+- show live execution loader and accurate timer on session resume
+- handle status updates correctly in agent events and pending review state
+- prevent duplicate sessions, auth flicker, and stale session reuse
+- Drop live preview frames left over from an earlier subscription
+- Keep the agent's browser live and reachable across chat layouts
+- include isSwitchingProvider in loading states for chat history and provider dropdowns
+- preserve widget name and event-type defaults in chat widget fallback
+- hide delete on built-in cards/trees and display Built-in badge
+- worked for timer and effort hiding for non antigravity model
+- codex cli tool calling loader issue and ui fix
+- update unauthenticated provider tooltip messages in SolidAgentChat
+- hover animation issue
+- added SolidSpinner and improve history loading state handling
+- the flickering of auto loader in chat
+- persist selected model preferences and improve sorting for models and reasoning efforts
+- hovering issue in chat history
+- chat hover issue
+- enhance full-screen sidebar UX and layout
+
+### Changed
+
+- remove isBuiltin from detailFields in AgentRegistryEditorPage
+- remove builtin agent restrictions and row selection logic
+- remove unused imports and adjust styles in chat widgets
+- improve chat history row menu hover states and styling in SolidAgent component
+
+### Other
+
+- (#325)
+- Refactor code structure for improved readability and maintainability
+- remove builtin row selection restrictions and field disabled states
+- Agent switcher: registry-driven, active agents only, pinned in Test Hub
+- Refactor code structure for improved readability and maintainability
+- independent-scenarios: keep the agent browser panel up for a whole authoring turn (#323)
+- Refactor typography styles and variables for improved accessibility a… (#302)
+- removed isBuiltin
+- Fix/computed field blank screen (#298)
+- (#316)
+- Ft cli provider changes (#317)
+- Active filter order (#306)
+- Remote testrun preview (#312)
+- fix the tool call nooormalization of opencode
+- fix the poper css for the provider
+- fix the tool call normalization opencode latest version
+- fixed the input bar ui issues related to session history
+- added auto-loader for session chat messages
+- update sidebar resizer hover styles
+- fixed the gap of session history loading
+- redesign full screen mode of agent
+- added pagination support for agent
+- cleaned the session history with minimal ui changes and fixed the provider dropdown overflow
+
 ## [0.1.23-beta.10] - 2026-12-03
 
 ### Added
