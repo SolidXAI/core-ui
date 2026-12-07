@@ -31,6 +31,7 @@ export type AgentThreadState = {
     turnStreamed: boolean;
     usage: AgentUsageStats | null;
     pendingReview: HumanReview | null;
+    pendingReviews: Array<{ request: HumanReview; at: number }>;
     reviewSubmitting: boolean;
     reviewResuming: boolean;
 };
@@ -52,6 +53,7 @@ export function createThreadState(): AgentThreadState {
         turnStreamed: false,
         usage: null,
         pendingReview: null,
+        pendingReviews: [],
         reviewSubmitting: false,
         reviewResuming: false,
     };
@@ -92,27 +94,56 @@ function endTurn(state: AgentThreadState) {
     state.reviewResuming = false;
 }
 
-function setPendingReview(state: AgentThreadState, data: Record<string, any> | null, at: number) {
-    const requestId = data?.request_id ?? data?.requestId;
-    if (state.pendingReview && state.pendingReview.requestId !== requestId) {
-        const previous = findItem(state, humanReviewId(state.pendingReview.requestId));
-        if (previous) previous.final = true;
+function activatePendingReview(state: AgentThreadState, request: HumanReview, at: number) {
+    const existing = findItem(state, humanReviewId(request.requestId));
+    const item = humanReviewItem(request, existing?.at ?? at, false);
+    if (existing) Object.assign(existing, item);
+    else state.items.push(item);
+    state.pendingReview = request;
+    state.reviewSubmitting = false;
+    endTurn(state);
+}
+
+function advancePendingReview(state: AgentThreadState, resolvedId: number, fallbackAt: number, nextWorking: boolean) {
+    state.pendingReviews = state.pendingReviews.filter((entry) => entry.request.requestId !== resolvedId);
+    if (state.pendingReview?.requestId !== resolvedId) return;
+    const next = state.pendingReviews[0];
+    if (next) {
+        activatePendingReview(state, next.request, next.at || fallbackAt);
+        return;
     }
     state.pendingReview = null;
     state.reviewSubmitting = false;
-    if (!data || !Number.isInteger(requestId) || typeof data.question !== "string" || !isHumanReviewKind(data.kind)) return;
+    state.working = nextWorking;
+    state.reviewResuming = nextWorking;
+}
+
+function setPendingReview(state: AgentThreadState, data: Record<string, any> | null, at: number) {
+    const requestId = data?.request_id ?? data?.requestId;
+    if (!data || !Number.isInteger(requestId) || typeof data.question !== "string" || !isHumanReviewKind(data.kind)) {
+        if (state.pendingReview) {
+            const previous = findItem(state, humanReviewId(state.pendingReview.requestId));
+            if (previous) previous.final = true;
+        }
+        state.pendingReview = null;
+        state.pendingReviews = [];
+        state.reviewSubmitting = false;
+        return;
+    }
     const request: HumanReview = {
         requestId, kind: data.kind, question: data.question, options: data.options,
         context: data.context ?? null, toolName: data.tool_name ?? data.toolName ?? null,
         toolArguments: data.tool_arguments ?? data.toolArguments ?? null,
     };
-    const existing = findItem(state, humanReviewId(requestId));
-    const item = humanReviewItem(request, existing?.at ?? at, false);
-    if (existing) Object.assign(existing, item);
-    else state.items.push(item);
-    state.pendingReview = request;
-    state.reviewResuming = false;
-    endTurn(state);
+    const queuedIdx = state.pendingReviews.findIndex((entry) => entry.request.requestId === requestId);
+    if (queuedIdx >= 0) state.pendingReviews[queuedIdx] = { request, at: state.pendingReviews[queuedIdx].at };
+    else state.pendingReviews.push({ request, at });
+
+    // Only replace the active card if none is open (or updating the currently open card);
+    // concurrent approvals wait in pendingReviews so earlier cards aren't disabled before being answered.
+    if (!state.pendingReview || state.pendingReview.requestId === requestId) {
+        activatePendingReview(state, request, at);
+    }
 }
 
 /**
@@ -247,12 +278,8 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
                 question.final = true;
                 question.eventData.hint = "Permission request cancelled.";
             }
-            if (state.pendingReview?.requestId === id) {
-                state.pendingReview = null;
-                state.reviewSubmitting = false;
-                state.working = !replay;
-                state.reviewResuming = false;
-            }
+            advancePendingReview(state, id, at, !replay);
+            if (!state.pendingReview) state.reviewResuming = false;
             break;
         }
 
@@ -262,14 +289,9 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
             if (!Number.isInteger(id)) break;
             const question = findItem(state, humanReviewId(id));
             if (question) question.final = true;
-            if (state.pendingReview?.requestId === id) {
-                state.pendingReview = null;
-                state.reviewSubmitting = false;
-                state.working = !replay;
-                state.reviewResuming = !replay;
-            }
             const answer = humanReviewAnswerItem(id, eventData.kind, eventData.choice, eventData.text, at, eventData.choice_label);
             if (!findItem(state, answer.id)) state.items.push(answer);
+            advancePendingReview(state, id, at, !replay);
             break;
         }
 
