@@ -122,9 +122,27 @@ export function getStoredSpeed(provider: string): string | null {
     }
 }
 
+export function getStoredMode(provider: string): string | null {
+    try {
+        return localStorage.getItem(`solid-agent.mode.${provider}`);
+    } catch {
+        return null;
+    }
+}
+
+export function getStoredControls(provider: string): Record<string, string> {
+    try {
+        const raw = localStorage.getItem(`solid-agent.controls.${provider}`);
+        const parsed = raw ? JSON.parse(raw) : null;
+        return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+        return {};
+    }
+}
+
 export function setStoredSessionOptions(
     provider: string,
-    opts: { thinking?: boolean; reasoning?: string | null; fast?: boolean; speed?: string | null },
+    opts: { thinking?: boolean; reasoning?: string | null; fast?: boolean; speed?: string | null; mode?: string | null; controls?: Record<string, string> | null },
 ) {
     try {
         if (opts.thinking !== undefined) localStorage.setItem(`solid-agent.thinking.${provider}`, String(opts.thinking));
@@ -134,6 +152,14 @@ export function setStoredSessionOptions(
         if (opts.fast !== undefined) localStorage.setItem(`solid-agent.fast.${provider}`, String(opts.fast));
         if (opts.speed !== undefined) {
             opts.speed ? localStorage.setItem(`solid-agent.speed.${provider}`, opts.speed) : localStorage.removeItem(`solid-agent.speed.${provider}`);
+        }
+        if (opts.mode !== undefined) {
+            opts.mode ? localStorage.setItem(`solid-agent.mode.${provider}`, opts.mode) : localStorage.removeItem(`solid-agent.mode.${provider}`);
+        }
+        if (opts.controls !== undefined) {
+            opts.controls && Object.keys(opts.controls).length > 0
+                ? localStorage.setItem(`solid-agent.controls.${provider}`, JSON.stringify(opts.controls))
+                : localStorage.removeItem(`solid-agent.controls.${provider}`);
         }
     } catch {
         // Storage blocked

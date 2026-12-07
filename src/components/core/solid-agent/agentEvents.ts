@@ -264,9 +264,17 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
             }
             break;
 
+        case "commands_updated": {
+            const cmds = frame.commands ?? eventData.commands;
+            if (Array.isArray(cmds)) state.commands = cmds;
+            break;
+        }
+
         case AgentEventTypes.sessionUpdated: {
             const sessionId = frame.session_id ?? eventData.session_id ?? null;
             if (sessionId) state.sessionId = sessionId;
+            const commands = frame.commands ?? eventData.commands;
+            if (Array.isArray(commands)) state.commands = commands;
             const status = frame.status ?? eventData.status;
             if (status === "running") {
                 state.working = true;

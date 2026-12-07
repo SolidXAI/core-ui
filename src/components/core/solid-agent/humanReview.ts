@@ -13,7 +13,16 @@ export type HumanReview = {
     toolArguments?: Record<string, unknown> | null;
 };
 
-const approvalOptions = [{ label: "Approve", value: "approve" }, { label: "Reject", value: "reject" }];
+const defaultApprovalOptions = [{ label: "Approve", value: "approve" }, { label: "Reject", value: "reject" }];
+const sessionApprovalOptions = [
+    { label: "Approve", value: "approve" },
+    { label: "Approve for session", value: "approve_session" },
+    { label: "Reject", value: "reject" },
+];
+
+function approvalOptionsFor(request: Pick<HumanReview, "options">) {
+    return request.options?.includes("approve_session") ? sessionApprovalOptions : defaultApprovalOptions;
+}
 
 export const humanReviewId = (requestId: number) => `human-request-${requestId}`;
 
@@ -49,7 +58,7 @@ export function humanReviewItem(request: HumanReview, at: number, final: boolean
         eventType: "HumanRequestCreated",
         eventData: {
             question: request.kind === "approval" ? "Review this tool call before it runs." : request.question,
-            options: request.kind === "approval" ? approvalOptions : request.options,
+            options: request.kind === "approval" ? approvalOptionsFor(request) : request.options,
             hint: request.kind === "approval" && !final ? "Check the action and its arguments, then approve or reject." : undefined,
             reviewKind: request.kind,
             toolName: request.toolName,
@@ -65,21 +74,27 @@ export function humanReviewItem(request: HumanReview, at: number, final: boolean
 
 export function humanReviewAllowsChoice(request: HumanReview, choice: string) {
     if (request.kind === "browser_control") return false;
-    return request.kind === "approval" ? approvalOptions.some((option) => option.value === choice)
+    return request.kind === "approval" ? approvalOptionsFor(request).some((option) => option.value === choice)
         : request.options?.includes(choice) === true;
 }
 
 export function humanReviewText(request: HumanReview, text: string) {
     if (request.kind === "browser_control") throw new Error("Use the browser panel to give the browser back to the agent.");
     if (request.kind !== "approval") return { choice: "answer", text };
-    const decision = /^(approve|reject)(?:[\s:]+([\s\S]*))?$/i.exec(text);
+    const decision = /^(approve_session|approve|reject)(?:[\s:]+([\s\S]*))?$/i.exec(text);
     if (!decision) throw new Error("Type Approve or Reject, followed by an optional note.");
     return { choice: decision[1].toLowerCase(), text: decision[2]?.trim() ?? "" };
 }
 
 export function humanReviewAnswerItem(requestId: number, kind: string, choice: string | null | undefined,
     text: string | null | undefined, at: number): AgentChatItem {
-    const decision = choice === "approve" ? "Approved" : choice === "reject" ? "Rejected" : "";
+    const decision = choice === "approve"
+        ? "Approved"
+        : choice === "approve_session"
+            ? "Approved for session"
+            : choice === "reject"
+                ? "Rejected"
+                : "";
     // A browser release may also come from the handoff timing out, so the wording names no actor.
     const content = kind === "browser_control"
         ? ["Browser returned to the agent.", text].filter(Boolean).join("\n")

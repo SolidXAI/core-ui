@@ -61,6 +61,28 @@ export interface SpeedTierInfo {
     description?: string;
 }
 
+export interface AgentModeInfo {
+    id: string;
+    name: string;
+    description?: string;
+    is_default?: boolean;
+}
+
+export interface AdapterControlOption {
+    value: string;
+    name: string;
+    description?: string;
+}
+
+export interface AdapterControlInfo {
+    id: string;
+    name: string;
+    description?: string;
+    category?: string;
+    current_value: string;
+    options: AdapterControlOption[];
+}
+
 export interface ProviderModelInfo {
     id: string;
     name: string;
@@ -179,6 +201,8 @@ export type AgentSessionOptions = {
     fast?: boolean;
     reasoning?: string;
     speed?: string;
+    mode?: string;
+    controls?: Record<string, string>;
 };
 
 export type AgentAction =
