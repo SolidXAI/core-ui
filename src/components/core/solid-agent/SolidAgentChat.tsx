@@ -31,7 +31,7 @@ import {
 } from "./client/agentRuntime";
 import { AgentThread } from "./thread/AgentThread";
 import { AgentComposer } from "./composer/AgentComposer";
-import { humanReviewId, humanReviewText } from "./humanReview";
+import { humanReviewId, humanReviewText, isAcpApproval } from "./humanReview";
 import type { AdapterControlInfo, AgentAttachment, AgentMode, AgentModeInfo, AgentProviderInfo, AgentRuntimeType, ProviderModelInfo } from "./types";
 import type { AgentInputContext } from "./useAdminInputContext";
 import { useAgentChat } from "./useAgentChat";
@@ -212,6 +212,7 @@ export function SolidAgentChat({
     const { agent, dispatch, runtime } = useAgentChat(agentRuntime, agentUrl, externalEmbed, sessionOwnerKey, agentName, embedded);
     const review = agent.pendingReview;
     const reviewDisabled = agent.reviewSubmitting || agent.connection !== "open";
+    const acpApproval = isAcpApproval(review);
     const browserView = useAgentBrowser(runtime?.browser);
     // The agent handed over its browser (or the user took it mid-turn): answered from the browser panel.
     const browserHandoff = review?.kind === "browser_control" ? review : null;
@@ -1374,10 +1375,12 @@ export function SolidAgentChat({
         <AgentComposer
             key={review?.requestId ?? "chat"}
             working={agent.working}
-            disabled={!!agent.authError || agent.reviewResuming || !!browserHandoff || (review ? reviewDisabled : false) || isBusyTransitioning || isSelectedProviderCheckingAuth}
+            disabled={!!agent.authError || agent.reviewResuming || !!browserHandoff || acpApproval || (review ? reviewDisabled : false) || isBusyTransitioning || isSelectedProviderCheckingAuth}
             placeholder={
                 browserHandoff
                     ? "The agent is waiting for you in the browser"
+                    : acpApproval
+                    ? "Choose a permission option on the review card…"
                     : review?.kind === "approval"
                     ? "Type Approve or Reject…"
                     : review

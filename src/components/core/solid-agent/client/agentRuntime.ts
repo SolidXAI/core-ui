@@ -14,7 +14,7 @@ import {
 } from "../../../../redux/features/agentSlice";
 import { historyToItems, isSameAssistantContent, normalizeAgentFrame } from "../agentEvents";
 import { parseWidgetContent } from "../thread/inlineWidget";
-import { humanReviewAllowsChoice, humanReviewId } from "../humanReview";
+import { humanReviewAllowsChoice, humanReviewId, isAcpApproval } from "../humanReview";
 import { SOLID_AGENT_EVENTS } from "../sdk/solidAgent";
 import { emitBeforeUserMessageSend, type BeforeUserMessageSendContribution } from "./beforeUserMessageSend";
 import { emitAgentPublicEvent, type AgentPublicEventName, type AgentPublicEventPayloads } from "./agentPublicEvents";
@@ -354,8 +354,13 @@ export class AgentRuntime {
         if (!state || !review || state.reviewSubmitting || !sessionId || state.connection !== "open") {
             throw new Error("The review is not ready to accept a response.");
         }
+        const acp = isAcpApproval(review);
+        if (acp && !humanReviewAllowsChoice(review, choice)) {
+            throw new Error("Choose a permission option on the review card.");
+        }
         this.dispatch(agentEventReceived(normalizeAgentFrame({ type: "human_response_submitting" })));
-        this.socket.send({ action: "human_response", session_id: sessionId, request_id: review.requestId, choice, text });
+        this.socket.send({ action: "human_response", session_id: sessionId, request_id: review.requestId,
+            ...(acp ? { option_id: choice } : { choice }), text });
     }
 
     cancel() {

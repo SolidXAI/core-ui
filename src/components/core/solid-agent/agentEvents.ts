@@ -250,7 +250,7 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
                 state.working = !replay;
                 state.reviewResuming = !replay;
             }
-            const answer = humanReviewAnswerItem(id, eventData.kind, eventData.choice, eventData.text, at);
+            const answer = humanReviewAnswerItem(id, eventData.kind, eventData.choice, eventData.text, at, eventData.choice_label);
             if (!findItem(state, answer.id)) state.items.push(answer);
             break;
         }

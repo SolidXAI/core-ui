@@ -222,7 +222,7 @@ export type AgentAction =
           provider?: string;
           model?: string;
       } & AgentSessionOptions)
-    | { action: "human_response"; session_id: string; request_id: number; choice: string; text: string }
+    | ({ action: "human_response"; session_id: string; request_id: number; text: string } & ({ choice: string } | { option_id: string }))
     | { action: "cancel"; session_id: string }
     | { action: "end_session"; session_id: string }
     /** `stream` numbers this subscription; the runtime echoes it on the frames it sends for it. */
