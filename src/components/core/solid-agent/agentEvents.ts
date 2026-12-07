@@ -89,6 +89,7 @@ function endTurn(state: AgentThreadState) {
     stopStreaming(state);
     state.working = false;
     state.thinking = false;
+    state.reviewResuming = false;
 }
 
 function setPendingReview(state: AgentThreadState, data: Record<string, any> | null, at: number) {
@@ -237,6 +238,23 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
         case "human_response_submitting":
             state.reviewSubmitting = true;
             break;
+
+        case "HumanReviewCancelled": {
+            const id = eventData.request_id;
+            if (!Number.isInteger(id)) break;
+            const question = findItem(state, humanReviewId(id));
+            if (question) {
+                question.final = true;
+                question.eventData.hint = "Permission request cancelled.";
+            }
+            if (state.pendingReview?.requestId === id) {
+                state.pendingReview = null;
+                state.reviewSubmitting = false;
+                state.working = !replay;
+                state.reviewResuming = false;
+            }
+            break;
+        }
 
         case "human_response_accepted":
         case "HumanReviewAnswered": {

@@ -1374,7 +1374,7 @@ export function SolidAgentChat({
     const composerComponent = (
         <AgentComposer
             key={review?.requestId ?? "chat"}
-            working={agent.working}
+            working={agent.working || acpApproval}
             disabled={!!agent.authError || agent.reviewResuming || !!browserHandoff || acpApproval || (review ? reviewDisabled : false) || isBusyTransitioning || isSelectedProviderCheckingAuth}
             placeholder={
                 browserHandoff
