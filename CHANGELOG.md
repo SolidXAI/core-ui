@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.1.24-beta.0] - 2026-12-07
+
+### Added
+
+- refactor session rename functionality to use div instead of form and update event handling
+- enhance AgentSessionExpireSelectedHeaderAction with improved UI and functionality
+- add AgentSessionExpireSelectedHeaderAction component and register it
+- update AgentOldDataCleanupDialog styles and remove intro text for improved layout
+- enhance AgentOldDataCleanupDialog with linked and orphan records display
+- add AgentOldDataCleanupDialog component and integrate into AgentRegistryEditorPage
+- add agentProcessDefaultReadyFilterOnBeforeListDataLoad function and register it
+
+### Fixed
+
+- handle null checks in transformRulesToFilters to prevent unfiltered results
+
 ## [0.1.23] - 2026-12-07
 
 ### Added
