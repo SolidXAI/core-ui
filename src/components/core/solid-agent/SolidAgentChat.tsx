@@ -882,6 +882,8 @@ export function SolidAgentChat({
                 if (targetModels.length > 0) {
                     setModels(targetModels);
                 }
+                setModes(res?.modes || []);
+                setAdapterControls(res?.controls || []);
             }
 
             const resolvedModel = targetModel || targetModels[0]?.id || "";
@@ -889,21 +891,8 @@ export function SolidAgentChat({
                 setSelectedModel(resolvedModel);
             }
 
-            const nextThinking = getStoredThinking(targetProvider);
-            const nextReasoning = getStoredReasoning(targetProvider) ?? undefined;
-            const nextFast = getStoredFast(targetProvider);
-            const nextSpeed = getStoredSpeed(targetProvider) ?? undefined;
-            setIsThinking(nextThinking);
-            setSelectedReasoning(nextReasoning ?? "");
-            setIsFast(nextFast);
-            setSelectedSpeed(nextSpeed ?? "standard");
-
-            runtime?.resume(session.session_id, targetProvider, resolvedModel, {
-                thinking: nextThinking,
-                reasoning: nextReasoning,
-                fast: nextFast,
-                speed: nextSpeed,
-            }, isRunning);
+            // Resume strictly by session_id; session_started hydrates the stored provider, model, mode, reasoning, speed, and controls.
+            runtime?.resume(session.session_id, undefined, undefined, undefined, isRunning);
         } catch (err) {
             console.error("Failed to resume session:", err);
             setResumingSessionId(null);
@@ -921,13 +910,7 @@ export function SolidAgentChat({
 
     const handleModelChange = (modelId: string) => {
         setSelectedModel(modelId);
-        setStoredProviderAndModel(selectedProvider, modelId);
-        runtime?.updateModel(modelId, selectedProvider, {
-            thinking: isThinking,
-            reasoning: selectedReasoning,
-            fast: isFast,
-            speed: selectedSpeed,
-        });
+        runtime?.updateModel(modelId, selectedProvider);
     };
 
     const handleReasoningChange = (newReasoning: string) => {
@@ -936,24 +919,18 @@ export function SolidAgentChat({
         const thinkingBool = !isOff;
         setSelectedReasoning(newReasoning);
         setIsThinking(thinkingBool);
-        setStoredSessionOptions(selectedProvider, { reasoning: newReasoning, thinking: thinkingBool });
         runtime?.updateSessionOptions({
             reasoning: newReasoning,
             thinking: thinkingBool,
-            speed: selectedSpeed,
-            fast: isFast,
         });
     };
 
     const handleThinkingToggle = () => {
         const nextThinking = !isThinking;
         setIsThinking(nextThinking);
-        setStoredSessionOptions(selectedProvider, { thinking: nextThinking });
         runtime?.updateSessionOptions({
             thinking: nextThinking,
-            reasoning: nextThinking ? (selectedReasoning || undefined) : undefined,
-            speed: selectedSpeed,
-            fast: isFast,
+            reasoning: nextThinking ? (selectedReasoning || undefined) : "none",
         });
     };
 
@@ -961,7 +938,6 @@ export function SolidAgentChat({
         const fastBool = newSpeed === "fast";
         setSelectedSpeed(newSpeed);
         setIsFast(fastBool);
-        setStoredSessionOptions(selectedProvider, { speed: newSpeed, fast: fastBool });
 
         let targetModel = selectedModel;
         if (selectedProvider === "cursor" && models.length > 0) {
@@ -975,13 +951,15 @@ export function SolidAgentChat({
         }
 
         if (targetModel !== selectedModel) {
-            handleModelChange(targetModel);
+            setSelectedModel(targetModel);
+            runtime?.updateModel(targetModel, selectedProvider, {
+                speed: newSpeed,
+                fast: fastBool,
+            });
         } else {
             runtime?.updateSessionOptions({
                 speed: newSpeed,
                 fast: fastBool,
-                thinking: isThinking,
-                reasoning: selectedReasoning,
             });
         }
     };
@@ -993,28 +971,13 @@ export function SolidAgentChat({
 
     const handleModeSelect = (nextMode: string) => {
         setSelectedMode(nextMode);
-        setStoredSessionOptions(selectedProvider, { mode: nextMode });
-        runtime?.updateSessionOptions({
-            mode: nextMode,
-            thinking: isThinking,
-            reasoning: selectedReasoning,
-            speed: selectedSpeed,
-            fast: isFast,
-        });
+        runtime?.updateSessionOptions({ mode: nextMode });
     };
 
     const handleControlSelect = (controlId: string, value: string) => {
         const nextControls = { ...selectedControls, [controlId]: value };
         setSelectedControls(nextControls);
-        setStoredSessionOptions(selectedProvider, { controls: nextControls });
-        runtime?.updateSessionOptions({
-            controls: nextControls,
-            thinking: isThinking,
-            reasoning: selectedReasoning,
-            speed: selectedSpeed,
-            fast: isFast,
-            mode: selectedMode || undefined,
-        });
+        runtime?.updateSessionOptions({ controls: { [controlId]: value } });
     };
 
     useEffect(() => {
@@ -1195,26 +1158,66 @@ export function SolidAgentChat({
         return eventBus.on(SOLID_AGENT_EVENTS.sessionChanged, (payload) => {
             if (payload.agentType && payload.agentType !== agentRuntime) return;
             if (!payload) return;
+            const applySnapshotOptions = () => {
+                if (typeof payload.mode === "string") setSelectedMode(payload.mode);
+                else if (payload.mode === null) setSelectedMode("");
+                if (typeof payload.reasoning === "string") {
+                    setSelectedReasoning(payload.reasoning);
+                    const val = payload.reasoning.toLowerCase().trim();
+                    setIsThinking(!["none", "off", "disabled", "false", "0"].includes(val));
+                }
+                if (typeof payload.speed === "string") {
+                    setSelectedSpeed(payload.speed);
+                    setIsFast(payload.speed === "fast");
+                }
+                if (payload.controls && typeof payload.controls === "object") {
+                    setSelectedControls({ ...payload.controls });
+                }
+            };
             if (payload.provider && payload.provider !== selectedProvider) {
-                setSelectedProvider(payload.provider);
-                fetchProviderModels(agentUrl, payload.provider).then((res) => {
+                const nextProvider = payload.provider;
+                skipProviderEffectRef.current = nextProvider;
+                setSelectedProvider(nextProvider);
+                applySnapshotOptions();
+                fetchProviderModels(agentUrl, nextProvider).then((res) => {
                     const nextModels = res?.models || [];
                     if (nextModels.length > 0) setModels(nextModels);
+                    const nextModes = res?.modes || [];
+                    setModes(nextModes);
+                    const nextControls = res?.controls || [];
+                    setAdapterControls(nextControls);
+                    if (typeof payload.mode !== "string") {
+                        const savedMode = getStoredMode(nextProvider);
+                        const matchedMode = nextModes.find((m) => m.id === savedMode);
+                        setSelectedMode(matchedMode ? matchedMode.id : (res?.default_mode || nextModes.find((m) => m.is_default)?.id || nextModes[0]?.id || ""));
+                    }
+                    if (!payload.controls || Object.keys(payload.controls).length === 0) {
+                        const savedCtrls = getStoredControls(nextProvider);
+                        const mergedCtrls: Record<string, string> = {};
+                        for (const ctrl of nextControls) {
+                            const cand = savedCtrls[ctrl.id];
+                            mergedCtrls[ctrl.id] = ctrl.options.some((o) => o.value === cand) ? cand : ctrl.current_value;
+                        }
+                        setSelectedControls(mergedCtrls);
+                    }
                     if (payload.model) {
                         setSelectedModel(payload.model);
-                        setStoredProviderAndModel(payload.provider, payload.model);
+                        setStoredProviderAndModel(nextProvider, payload.model);
                     } else {
-                        const saved = getStoredModel(payload.provider);
+                        const saved = getStoredModel(nextProvider);
                         const matched = nextModels.find((m) => m.id === saved);
                         const fallback = matched ? matched.id : (res?.default_model || nextModels[0]?.id || "");
                         if (fallback) setSelectedModel(fallback);
                     }
                 });
-            } else if (payload.model && payload.model !== selectedModel) {
-                setSelectedModel(payload.model);
+            } else {
+                if (payload.model && payload.model !== selectedModel) {
+                    setSelectedModel(payload.model);
+                }
+                if (selectedProvider) applySnapshotOptions();
             }
         });
-    }, [agentUrl, selectedProvider, selectedModel]);
+    }, [agentUrl, selectedProvider, selectedModel, agentRuntime]);
 
     const activeProviderObj = providers.find((p) => p.id === selectedProvider);
     const providerDisplayName = formatProviderName(activeProviderObj?.name) || (selectedProvider ? formatProviderName(selectedProvider) : "");

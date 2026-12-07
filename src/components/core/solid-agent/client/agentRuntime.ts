@@ -397,18 +397,14 @@ export class AgentRuntime {
 
     updateModel(model: string, provider?: string, opts?: AgentSessionOptions) {
         const activeProvider = provider ?? this.socket.currentProvider ?? getStoredProvider();
-        setStoredProviderAndModel(activeProvider, model);
-        if (opts) setStoredSessionOptions(activeProvider, opts);
         this.socket.updateSession({ provider: activeProvider, model, ...(opts || {}) });
     }
 
     updateSessionOptions(opts: AgentSessionOptions) {
-        const activeProvider = this.socket.currentProvider ?? getStoredProvider();
-        setStoredSessionOptions(activeProvider, opts);
         this.socket.updateSession(opts);
     }
 
-    resume(sessionId: string, provider?: string, model?: string, opts?: AgentSessionOptions, isRunning?: boolean) {
+    resume(sessionId: string, _provider?: string, _model?: string, _opts?: AgentSessionOptions, isRunning?: boolean) {
         if (this.frame != null) {
             cancelAnimationFrame(this.frame);
             this.frame = null;
@@ -419,13 +415,11 @@ export class AgentRuntime {
         this.resetHistoryLoads();
         this.historySessionId = sessionId;
         if (this.persistSession) writeSessionId(this.sessionKey, sessionId);
-        if (provider) setStoredProviderAndModel(provider, model);
-        if (provider && opts) setStoredSessionOptions(provider, opts);
         this.browser.reset();
         const shouldBeWorking = isRunning ?? this.getState()?.working ?? false;
         this.dispatch(agentThreadReset({ loadingHistory: true, historySessionId: sessionId, working: shouldBeWorking }));
         this.dispatch(agentHistoryLoadingChanged(true));
-        this.socket.resume(sessionId, { ...(provider ? { provider, model } : {}), ...(opts || {}) });
+        this.socket.resume(sessionId);
         void this.loadHistory(sessionId, 1);
     }
 
@@ -600,11 +594,32 @@ export class AgentRuntime {
             this.turnCompletionPublished = false;
         } else if (event.eventType === AgentEventTypes.sessionStarted || event.eventType === AgentEventTypes.sessionUpdated) {
             const sessionId = event.frame.session_id ?? event.eventData.session_id ?? null;
-            const provider = event.frame.provider ?? event.eventData.provider ?? this.socket.currentProvider;
-            const model = event.frame.model ?? event.eventData.model ?? this.socket.currentModel;
+            const provider = event.frame.provider ?? event.eventData.provider ?? this.socket.currentProvider ?? undefined;
+            const model = event.frame.model ?? event.eventData.model ?? this.socket.currentModel ?? null;
+            const mode = event.frame.mode ?? event.eventData.mode ?? null;
+            const reasoning = event.frame.reasoning ?? event.eventData.reasoning ?? null;
+            const speed = event.frame.speed ?? event.eventData.speed ?? null;
+            const rawControls = event.frame.controls ?? event.eventData.controls;
+            const controls = rawControls && typeof rawControls === "object" ? { ...rawControls } : null;
             if (this.persistSession && sessionId) writeSessionId(this.sessionKey, sessionId);
-            if (provider) setStoredProviderAndModel(provider, model ?? undefined);
-            eventBus.emit(SOLID_AGENT_EVENTS.sessionChanged, { sessionId, agentType: this.agentRuntime, provider, model });
+            if (provider) {
+                setStoredProviderAndModel(provider, model ?? undefined);
+                const optsToStore: AgentSessionOptions = {};
+                if (typeof mode === "string") optsToStore.mode = mode;
+                if (typeof reasoning === "string") {
+                    optsToStore.reasoning = reasoning;
+                    optsToStore.thinking = !["none", "off", "disabled", "false", "0"].includes(reasoning.toLowerCase().trim());
+                }
+                if (typeof speed === "string") {
+                    optsToStore.speed = speed;
+                    optsToStore.fast = speed === "fast";
+                }
+                if (controls) optsToStore.controls = controls;
+                if (Object.keys(optsToStore).length > 0) setStoredSessionOptions(provider, optsToStore);
+            }
+            eventBus.emit(SOLID_AGENT_EVENTS.sessionChanged, {
+                sessionId, agentType: this.agentRuntime, provider, model, mode, reasoning, speed, controls,
+            });
             const state = this.getState();
             const historyId = event.frame.history_session_id ?? event.eventData.history_session_id ?? sessionId;
             if (historyId !== this.historySessionId) {

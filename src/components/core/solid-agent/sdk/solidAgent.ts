@@ -21,7 +21,16 @@ export type SolidAgentEventName = keyof typeof SOLID_AGENT_EVENTS;
 export type SolidAgentEventPayloads = {
     turnComplete: { sessionId: string | null; content?: string };
     widgetAction: { widgetId: string; widget: string; value: unknown };
-    sessionChanged: { sessionId: string | null; agentType?: AgentRuntimeType; provider?: string; model?: string | null };
+    sessionChanged: {
+        sessionId: string | null;
+        agentType?: AgentRuntimeType;
+        provider?: string;
+        model?: string | null;
+        mode?: string | null;
+        reasoning?: string | null;
+        speed?: string | null;
+        controls?: Record<string, string> | null;
+    };
 };
 
 function dispatch(action: any) {

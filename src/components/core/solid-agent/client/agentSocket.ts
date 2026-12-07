@@ -74,7 +74,7 @@ export class AgentSocket {
         const runtime = this.runtime;
         void this.sendRaw(
             this.sessionId
-                ? { action: "resume_session", session_id: this.sessionId, provider, model, runtime, widget_catalog: this.widgetCatalog, ...this.sessionOptions }
+                ? { action: "resume_session", session_id: this.sessionId, runtime, widget_catalog: this.widgetCatalog }
                 : { action: "start_session", provider, model, runtime, widget_catalog: this.widgetCatalog, ...this.sessionOptions }
         );
     }
@@ -171,6 +171,20 @@ export class AgentSocket {
                 if (p) this.provider = p;
                 const m = frame.model ?? payload?.model;
                 if (m) this.model = m;
+                const mode = frame.mode ?? payload?.mode;
+                const reasoning = frame.reasoning ?? payload?.reasoning;
+                const speed = frame.speed ?? payload?.speed;
+                const controls = frame.controls ?? payload?.controls;
+                const nextOptions: AgentSessionOptions = { ...this.sessionOptions };
+                if (typeof mode === "string") nextOptions.mode = mode;
+                else if ("mode" in frame || (payload && "mode" in payload)) delete nextOptions.mode;
+                if (typeof reasoning === "string") nextOptions.reasoning = reasoning;
+                else if ("reasoning" in frame || (payload && "reasoning" in payload)) delete nextOptions.reasoning;
+                if (typeof speed === "string") nextOptions.speed = speed;
+                else if ("speed" in frame || (payload && "speed" in payload)) delete nextOptions.speed;
+                if (controls && typeof controls === "object") nextOptions.controls = { ...controls };
+                else if ("controls" in frame || (payload && "controls" in payload)) delete nextOptions.controls;
+                this.sessionOptions = nextOptions;
                 if (eventType === "session_started") {
                     this.sessionReady = true;
                     if (this.pendingSessionUpdate && this.sessionId) {
@@ -289,9 +303,12 @@ export class AgentSocket {
     newSession(opts?: { provider?: string; model?: string } & AgentSessionOptions) {
         if (opts?.provider) this.provider = opts.provider;
         if (opts?.model !== undefined) this.model = opts.model;
+        else if (opts?.provider) this.model = null;
         if (opts) {
             const { provider: _p, model: _m, ...rest } = opts;
-            this.sessionOptions = { ...this.sessionOptions, ...rest };
+            this.sessionOptions = { ...rest };
+        } else {
+            this.sessionOptions = {};
         }
         this.unacknowledgedMessage = null;
         this.sessionId = null;
@@ -330,14 +347,11 @@ export class AgentSocket {
         }
     }
 
-    /** Switches to an existing conversation. */
+    /** Switches to an existing conversation. Backend restores authoritative provider and options. */
     resume(sessionId: string, opts?: { provider?: string; model?: string } & AgentSessionOptions) {
-        if (opts?.provider) this.provider = opts.provider;
-        if (opts?.model !== undefined) this.model = opts.model;
-        if (opts) {
-            const { provider: _p, model: _m, ...rest } = opts;
-            this.sessionOptions = { ...this.sessionOptions, ...rest };
-        }
+        this.provider = opts?.provider ?? null;
+        this.model = opts?.model ?? null;
+        this.sessionOptions = {};
         this.sessionId = sessionId;
         this.sessionReady = false;
         this.pendingSessionUpdate = false;
@@ -345,11 +359,8 @@ export class AgentSocket {
             void this.sendRaw({
                 action: "resume_session",
                 session_id: sessionId,
-                provider: this.provider ?? undefined,
-                model: this.model ?? undefined,
                 runtime: this.runtime,
                 widget_catalog: this.widgetCatalog,
-                ...this.sessionOptions,
             });
         } else {
             this.connect();
