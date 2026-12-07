@@ -28,7 +28,7 @@ export default function AgentSessionExpireSelectedHeaderAction({ selectedRecords
     ? selectedRecords
     : solidListViewMetaData?.selectedRows ?? [];
   const eligibleIds = sessions
-    .filter((session) => session.status === "awaiting_input" && Number.isSafeInteger(Number(session.id)) && Number(session.id) > 0)
+    .filter((session) => ["awaiting_input", "queued"].includes(session.status ?? "") && Number.isSafeInteger(Number(session.id)) && Number(session.id) > 0)
     .map((session) => Number(session.id));
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [result, setResult] = React.useState<{ cancelled: number; skipped: number } | null>(null);
@@ -72,12 +72,12 @@ export default function AgentSessionExpireSelectedHeaderAction({ selectedRecords
           {result ? (
             <div className="space-y-2 text-sm">
               <p>{result.cancelled} session{result.cancelled === 1 ? "" : "s"} cancelled.</p>
-              {result.skipped > 0 && <p className="text-muted-foreground">{result.skipped} selected row(s) were skipped because they were no longer awaiting input.</p>}
+              {result.skipped > 0 && <p className="text-muted-foreground">{result.skipped} selected row(s) were skipped because they were no longer queued or awaiting input.</p>}
               <p className="text-muted-foreground">Refreshing this page to clear the selected rows…</p>
             </div>
           ) : (
             <div className="space-y-2 text-sm">
-              <p>Cancel {eligibleIds.length} selected awaiting input session{eligibleIds.length === 1 ? "" : "s"}? Pending human requests will also be cancelled.</p>
+              <p>Cancel {eligibleIds.length} selected queued or awaiting input session{eligibleIds.length === 1 ? "" : "s"}? Pending human requests will also be cancelled.</p>
               {sessions.length !== eligibleIds.length && (
                 <p className="text-muted-foreground">{sessions.length - eligibleIds.length} selected session{sessions.length - eligibleIds.length === 1 ? "" : "s"} will be skipped.</p>
               )}
