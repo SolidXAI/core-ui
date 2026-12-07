@@ -153,12 +153,10 @@ export function AgentSessionList({
                 className={`${styles.historyRow} ${isCurrentSession ? styles.historyRowActive : ""} ${isMenuOpen ? styles.historyRowMenuOpen : ""}`}
             >
                 {editingSessionId === session.session_id ? (
-                    <form
+                    <div
                         className={styles.historyRenameForm}
-                        onSubmit={(e) => {
-                            e.preventDefault();
-                            saveRename(session.session_id);
-                        }}
+                        role="group"
+                        aria-label="Rename conversation"
                     >
                         <input
                             type="text"
@@ -168,14 +166,20 @@ export function AgentSessionList({
                             autoFocus
                             onFocus={(e) => e.target.select()}
                             onKeyDown={(e) => {
-                                if (e.key === "Escape") {
+                                if (e.key === "Enter") {
+                                    e.stopPropagation();
+                                    if (e.nativeEvent.isComposing) return;
+                                    e.preventDefault();
+                                    saveRename(session.session_id);
+                                } else if (e.key === "Escape") {
+                                    e.preventDefault();
                                     e.stopPropagation();
                                     setEditingSessionId(null);
                                 }
                             }}
                             aria-label="Rename conversation"
                         />
-                        <button type="submit" className={styles.iconBtn} aria-label="Save title" title="Save">
+                        <button type="button" className={styles.iconBtn} aria-label="Save title" title="Save" onClick={() => saveRename(session.session_id)}>
                             <Check size={14} />
                         </button>
                         <button
@@ -187,7 +191,7 @@ export function AgentSessionList({
                         >
                             <X size={14} />
                         </button>
-                    </form>
+                    </div>
                 ) : (
                     <>
                         <button
