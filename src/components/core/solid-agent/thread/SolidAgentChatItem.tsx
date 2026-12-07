@@ -4,7 +4,7 @@ import { ExtensionComponentTypes } from "../../../../types/extension-registry";
 import { SolidChatWidgetProps } from "../../../../types/solid-core";
 import styles from "../SolidAgent.module.css";
 import { AgentEventTypes, type AgentChatItem, type AgentContext } from "../types";
-import { classifyWidgetContent } from "./inlineWidget";
+import { classifyWidgetContent, resolveChatWidgetFallback } from "./inlineWidget";
 
 export { classifyWidgetContent, parseWidgetContent, type InlineChatWidget, type InlineChatWidgetState } from "./inlineWidget";
 
@@ -26,6 +26,8 @@ export const getDefaultChatWidgetName = (eventType: string): string => {
         case AgentEventTypes.executionCancelled:
         case AgentEventTypes.executionCancelledLegacy:
             return "DefaultNoticeChatWidget";
+        case AgentEventTypes.contextCompacted:
+            return "DefaultContextCompactedChatWidget";
         case AgentEventTypes.agentStarted:
         case AgentEventTypes.stepStarted:
         case AgentEventTypes.agentThinking:
@@ -81,6 +83,7 @@ type SolidAgentChatItemProps = {
     showMessageMeta?: boolean;
     onReply: (widgetId: string, widget: string, value: unknown) => void;
     onPrompt: (text: string) => void;
+    onStartNewSession?: () => void | Promise<void>;
 };
 
 /**
@@ -91,7 +94,7 @@ type SolidAgentChatItemProps = {
  * through the extension registry, so a UI module can register new chat widgets or override a
  * default by registering the same name.
  */
-export const SolidAgentChatItem = ({ item, agentName, agentContext, showMessageMeta, onReply, onPrompt }: SolidAgentChatItemProps) => {
+export const SolidAgentChatItem = ({ item, agentName, agentContext, showMessageMeta, onReply, onPrompt, onStartNewSession }: SolidAgentChatItemProps) => {
     const isText = !item.widget && TEXT_EVENT_TYPES.has(item.eventType);
     const content = item.eventData?.content;
     const inlineState = useMemo(
@@ -110,24 +113,30 @@ export const SolidAgentChatItem = ({ item, agentName, agentContext, showMessageM
     const userWidgetName = item.eventType === AgentEventTypes.userMessage
         ? getUserMessageChatWidgetName(agentName)
         : null;
-    const widgetName = item.widget ?? inline?.widget ?? toolWidgetName ?? userWidgetName ?? getDefaultChatWidgetName(item.eventType);
+    const defaultWidgetName = getDefaultChatWidgetName(item.eventType);
+    const widgetName = item.widget ?? inline?.widget ?? toolWidgetName ?? userWidgetName ?? defaultWidgetName;
     const widgetType = item.eventType === AgentEventTypes.toolCalling
         ? ExtensionComponentTypes.agentToolCallWidget
         : item.eventType === AgentEventTypes.userMessage
             ? ExtensionComponentTypes.agentUserTurnCompletionWidget
             : ExtensionComponentTypes.agentTurnCompletionWidget;
-    const fallbackWidgetName = item.eventType === AgentEventTypes.toolCalling
-        ? "DefaultAgentToolCallWidget"
-        : item.eventType === AgentEventTypes.userMessage
-            ? "DefaultAgentUserTurnCompletionWidget"
-            : "DefaultUnknownChatWidget";
     const selectedWidget = (widgetType === ExtensionComponentTypes.agentToolCallWidget || isAgentWidgetAvailable(widgetName, agentName))
         ? getExtensionComponent(widgetName, widgetType)
         : null;
-    const resolvedWidgetName = selectedWidget ? widgetName : fallbackWidgetName;
-    const DynamicWidget = selectedWidget ?? getExtensionComponent(fallbackWidgetName, widgetType);
+    const fallback = selectedWidget
+        ? null
+        : resolveChatWidgetFallback({
+            requestedWidget: widgetType === ExtensionComponentTypes.agentTurnCompletionWidget
+                ? (item.widget ?? inline?.widget)
+                : null,
+            defaultWidgetName,
+            inline,
+            rawEventData: item.eventData,
+        });
+    const resolvedWidgetName = selectedWidget ? widgetName : fallback!.widgetName;
+    const DynamicWidget = selectedWidget ?? getExtensionComponent(resolvedWidgetName, widgetType);
     const widgetId = item.widgetId ?? item.id;
-    const eventData = inline ? inline.data : item.eventData;
+    const eventData = fallback ? fallback.eventData : (inline ? inline.data : item.eventData);
 
     const widgetProps: SolidChatWidgetProps = {
         eventType: item.eventType,
@@ -139,6 +148,7 @@ export const SolidAgentChatItem = ({ item, agentName, agentContext, showMessageM
         showMessageMeta,
         reply: (value: unknown) => onReply(widgetId, resolvedWidgetName, value),
         sendPrompt: onPrompt,
+        startNewSession: item.live ? undefined : onStartNewSession,
         agentContext,
     };
 

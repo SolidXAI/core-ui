@@ -12,18 +12,22 @@ import { SolidDialog } from "../shad-cn-ui/SolidDialog";
 import { SolidIcon, parseSolidIconMeta } from "../shad-cn-ui/SolidIcon";
 import { getSettingsMap } from "../../helpers/settingsPayload";
 import { getCurrentSolidEnvironmentLabel } from "../../helpers/buttonEnvironment";
-
+import {CodeXmlIcon} from "lucide-react"
+ 
 const SolidEnvironmentBadge = () => {
   if (getCurrentSolidEnvironmentLabel() !== "dev") return null;
 
   return (
-    <span
-      className="solid-user-menu-environment-badge"
-      title="Development environment"
+    <div
+      className="solid-dev-mode-banner"
       aria-label="Development environment"
     >
-      DEV
-    </span>
+      <span className="solid-dev-mode-banner-icon" aria-hidden="true">
+        <CodeXmlIcon size={16}/>
+      </span>
+      <span>Development Mode</span>
+      <span className="solid-dev-mode-banner-dot" aria-hidden="true" />
+    </div>
   );
 };
 
@@ -115,6 +119,7 @@ const UserProfileMenu = () => {
 
   return (
     <div className="userProfile">
+      <SolidEnvironmentBadge />
       <div className="solid-user-menu" ref={menuRef}>
         <button
           type="button"
@@ -134,12 +139,9 @@ const UserProfileMenu = () => {
               </span>
             </span>
           </span>
-          <span className="solid-user-menu-trigger-actions">
-            <SolidEnvironmentBadge />
-            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-              <path d="M7 5.83301L3.5 9.33301H10.5L7 5.83301Z" fill="currentColor" />
-            </svg>
-          </span>
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+            <path d="M7 5.83301L3.5 9.33301H10.5L7 5.83301Z" fill="currentColor" />
+          </svg>
         </button>
 
         {menuOpen && (
@@ -239,10 +241,10 @@ const UserProfileMenu = () => {
             <p className="solid-shadcn-dialog-text">Are you sure you want to log out?</p>
           </div>
           <div className="solid-shadcn-dialog-actions">
-            <SolidButton size="sm" variant="destructive" onClick={onLogout}>
+            <SolidButton variant="destructive" onClick={onLogout}>
               Logout
             </SolidButton>
-            <SolidButton size="sm" variant="outline" onClick={() => setConfirmLogout(false)}>
+            <SolidButton variant="outline" onClick={() => setConfirmLogout(false)}>
               Cancel
             </SolidButton>
           </div>

@@ -108,6 +108,7 @@ export type SolidListViewHandle = {
     saved_filter_predicate?: any;
     saved_filter_items?: any[];
     predefined_search_predicate?: any;
+    chip_order?: string[];
   }) => void;
   /**
    * Returns the saved filters currently available in the list view, including
@@ -876,6 +877,7 @@ export const SolidListView = forwardRef<SolidListViewHandle, SolidListViewParams
       fileterTobeStored.saved_filter_items = latestFilterPredicatesRef.current.saved_filter_items || [];
       fileterTobeStored.predefined_search_predicate = latestFilterPredicatesRef.current.predefined_search_predicate || null;
       fileterTobeStored.predefined_search_chip = latestFilterPredicatesRef.current.predefined_search_chip || null;
+      fileterTobeStored.chip_order = latestFilterPredicatesRef.current.chip_order || [];
       setFilterObjectToLocalStorage(fileterTobeStored);
     }
     triggerGetSolidEntities(queryString);
@@ -1437,6 +1439,68 @@ export const SolidListView = forwardRef<SolidListViewHandle, SolidListViewParams
     showRowActionsAsIconOnly || solidListViewLayout?.attrs?.showRowEditAsIconOnly === true;
   const showRowDeleteAsIconOnly =
     showRowActionsAsIconOnly || solidListViewLayout?.attrs?.showRowDeleteAsIconOnly === true;
+  // Row actions default to the right; layouts can place them before the data columns.
+  const rowButtonColumns = (
+    solidListViewLayout?.attrs?.rowButtons &&
+    solidListViewLayout?.attrs?.rowButtons
+      .filter((rb: any) => {
+        const roles = rb?.attrs?.roles || [];
+        const isInContextMenu =
+          rb.attrs.actionInContextMenu === true;
+
+        // Only check hasAnyRole if roles are provided
+        const isAllowed =
+          roles.length === 0 ||
+          hasAnyRole(user?.roles, roles);
+
+        const isVisible = rb?.attrs?.visible !== false;
+        const isVisibleInCurrentEnv = isButtonVisibleInCurrentEnv(rb?.attrs);
+
+        return !isInContextMenu && isAllowed && isVisible && isVisibleInCurrentEnv;
+      })
+      .map((button: any, index: number) => {
+
+        return (
+          <Column
+            key={index}
+            header={button.attrs.label}
+            body={(rowData) => {
+              return (
+                (() => {
+                  const allowedRowStates = button?.attrs?.visibleWhenFieldIn;
+                  const currentRowState = rowData?.[button?.attrs?.visibleWhenField];
+                  if (Array.isArray(allowedRowStates) && allowedRowStates.length > 0 &&
+                    currentRowState !== undefined && currentRowState !== null && currentRowState !== "" &&
+                    !allowedRowStates.includes(String(currentRowState))) return null;
+                  const presentation = resolveButtonPresentation(button?.attrs);
+                  if (!presentation.showIcon && !presentation.showLabel) return null;
+                  return (
+                    <SolidButton
+                      type="button"
+                      icon={presentation.icon}
+                      iconPos={presentation.iconPos}
+                      label={presentation.label}
+                      tooltip={presentation.tooltip}
+                      aria-label={presentation.isIconOnly ? (presentation.tooltip ?? button?.attrs?.action ?? "Action") : undefined}
+                      className={[
+                        "solid-inline-row-button w-full text-left gap-2",
+                        presentation.isIconOnly ? "solid-icon-button" : "",
+                        presentation.buttonClassName ? presentation.buttonClassName : ""
+                      ].filter(Boolean).join(" ")}
+                      variant="ghost"
+                      onClick={() => {
+                        handleRowActionClick(button, rowData);
+                      }}
+                    />
+                  );
+                })()
+              );
+            }}
+          />
+        );
+      })
+  );
+
   // const toggleBothSidebars = () => {
   //   if (visibleNavbar) {
   //     dispatch(toggleNavbar());   // close both
@@ -1496,8 +1560,7 @@ export const SolidListView = forwardRef<SolidListViewHandle, SolidListViewParams
                     <div className="solid-list-search-toggle">
                       <SolidButton
                         type="button"
-                        size="small"
-                        variant="outline"
+                        variant="surface"
                         className="solid-icon-button"
                         onClick={() => setShowGlobalSearchElement(!showGlobalSearchElement)}
                         leftIcon={<Search size={14} />}
@@ -1544,7 +1607,6 @@ export const SolidListView = forwardRef<SolidListViewHandle, SolidListViewParams
                         icon={solidListViewLayout?.attrs?.addButtonIcon}
                         leftIcon={!solidListViewLayout?.attrs?.addButtonIcon ? <Plus size={14} /> : undefined}
                         className={`${solidListViewLayout?.attrs?.addButtonClassName}`}
-                        size="small"
                         onClick={() => params.handleAddClickForEmbeddedView("new")}
                       >
                         {solidListViewLayout?.attrs?.addButtonTitle ? solidListViewLayout?.attrs?.addButtonTitle : "Add"}
@@ -1554,8 +1616,7 @@ export const SolidListView = forwardRef<SolidListViewHandle, SolidListViewParams
                   {params.embeded !== true && (
                     <SolidButton
                       type="button"
-                      size="small"
-                      variant="outline"
+                      variant="surface"
                       className="solid-icon-button "
                       onClick={() => {
                         setQueryString();
@@ -1566,7 +1627,6 @@ export const SolidListView = forwardRef<SolidListViewHandle, SolidListViewParams
                   {showArchived && selectedRecoverRecords.length > 0 && (
                     <SolidButton
                       type="button"
-                      size="small"
                       variant="secondary"
                       className="flex solid-hide-below-lg"
                       onClick={() => setRecoverDialogVisible(true)}
@@ -1714,66 +1774,9 @@ export const SolidListView = forwardRef<SolidListViewHandle, SolidListViewParams
                         headerStyle={{ width: "3em" }}
                       />
                     )}
+                    {solidListViewLayout?.attrs?.rowButtonsPosition === "left" && rowButtonColumns}
                     {solidListViewMetaData && solidListViewLayout && renderColumnsDynamically(solidListViewMetaData, solidListViewLayout)}
-                    {solidListViewLayout?.attrs?.rowButtons &&
-                      solidListViewLayout?.attrs?.rowButtons
-                        .filter((rb: any) => {
-                          const roles = rb?.attrs?.roles || [];
-                          const isInContextMenu =
-                            rb.attrs.actionInContextMenu === true;
-
-                          // Only check hasAnyRole if roles are provided
-                          const isAllowed =
-                            roles.length === 0 ||
-                            hasAnyRole(user?.roles, roles);
-
-                          const isVisible = rb?.attrs?.visible !== false;
-                          const isVisibleInCurrentEnv = isButtonVisibleInCurrentEnv(rb?.attrs);
-
-                          return !isInContextMenu && isAllowed && isVisible && isVisibleInCurrentEnv;
-                        })
-                        .map((button: any, index: number) => {
-
-                          return (
-                            <Column
-                              key={index}
-                              header={button.attrs.label}
-                              body={(rowData) => {
-                                return (
-                                  (() => {
-                                    const allowedRowStates = button?.attrs?.visibleWhenFieldIn;
-                                    const currentRowState = rowData?.[button?.attrs?.visibleWhenField];
-                                    if (Array.isArray(allowedRowStates) && allowedRowStates.length > 0 &&
-                                      currentRowState !== undefined && currentRowState !== null && currentRowState !== "" &&
-                                      !allowedRowStates.includes(String(currentRowState))) return null;
-                                    const presentation = resolveButtonPresentation(button?.attrs);
-                                    if (!presentation.showIcon && !presentation.showLabel) return null;
-                                    return (
-                                      <SolidButton
-                                        type="button"
-                                        icon={presentation.icon}
-                                        iconPos={presentation.iconPos}
-                                        label={presentation.label}
-                                        tooltip={presentation.tooltip}
-                                        aria-label={presentation.isIconOnly ? (presentation.tooltip ?? button?.attrs?.action ?? "Action") : undefined}
-                                        className={[
-                                          "solid-inline-row-button w-full text-left gap-2",
-                                          presentation.isIconOnly ? "solid-icon-button" : "",
-                                          presentation.buttonClassName ? presentation.buttonClassName : ""
-                                        ].filter(Boolean).join(" ")}
-                                        size="small"
-                                        variant="ghost"
-                                        onClick={() => {
-                                          handleRowActionClick(button, rowData);
-                                        }}
-                                      />
-                                    );
-                                  })()
-                                );
-                              }}
-                            />
-                          );
-                        })}
+                    {solidListViewLayout?.attrs?.rowButtonsPosition !== "left" && rowButtonColumns}
 
                     {actionsAllowed.includes(
                       `${permissionExpression(params.modelName, 'update')}`
@@ -1791,7 +1794,6 @@ export const SolidListView = forwardRef<SolidListViewHandle, SolidListViewParams
                                     type="button"
                                     variant="ghost"
                                     className="solid-inline-row-button solid-inline-row-button-icon"
-                                    size="small"
                                     leftIcon={showRowEditAsIconOnly ? <ArrowRight size={14} /> : <Pencil size={14} />}
                                     tooltip={showRowEditAsIconOnly ? "Edit" : undefined}
                                     aria-label="Edit"
@@ -1833,7 +1835,6 @@ export const SolidListView = forwardRef<SolidListViewHandle, SolidListViewParams
                                   <SolidButton
                                     type="button"
                                     className="solid-inline-row-button solid-inline-row-button-icon"
-                                    size="small"
                                     variant="ghost"
                                     leftIcon={<Trash2 size={14} />}
                                     tooltip={showRowDeleteAsIconOnly ? "Delete" : undefined}
@@ -1965,10 +1966,10 @@ export const SolidListView = forwardRef<SolidListViewHandle, SolidListViewParams
           <p className="solid-shadcn-dialog-text">Are you sure you want to recover all records?</p>
         </SolidDialogBody>
         <SolidDialogFooter className="solid-shadcn-dialog-actions">
-          <SolidButton variant="destructive" size="sm" autoFocus onClick={recoverAll}>
+          <SolidButton variant="destructive" autoFocus onClick={recoverAll}>
             Yes
           </SolidButton>
-          <SolidButton variant="outline" size="sm" onClick={() => setRecoverDialogVisible(false)}>
+          <SolidButton variant="outline" onClick={() => setRecoverDialogVisible(false)}>
             No
           </SolidButton>
         </SolidDialogFooter>

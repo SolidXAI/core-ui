@@ -48,7 +48,8 @@ import { SolidManyToOneRelationAvatarListWidget } from "../components/core/list/
 import { PillWidget } from "../components/core/list/widgets/PillWidget";
 import { SolidUserBlockedStatusListWidget } from "../components/core/list/widgets/SolidUserBlockedStatusListWidget";
 import { AgentProcessNeedsRestartListWidget } from "../components/core/list/widgets/AgentProcessNeedsRestartListWidget";
-import { restartAgentHubProcessRowAction, stopAgentHubProcessRowAction } from "../components/core/solid-agent/processes/agentHubProcessApi";
+import { restartAgentHubProcessRowAction, stopAgentHubProcessRowAction, stopSelectedAgentHubProcesses } from "../components/core/solid-agent/processes/agentHubProcessApi";
+import AgentProcessBulkStopHeaderAction from "../components/core/extension/solid-core/agentProcess/AgentProcessBulkStopHeaderAction";
 import { SolidShortTextFieldAvatarWidget } from "../components/core/form/fields/widgets/SolidShortTextFieldAvatarWidget";
 import DeleteModelRowAction from "../components/core/extension/solid-core/modelMetadata/list/DeleteModelRowAction";
 import { DefaultTimeFormEditWidget, DefaultTimeFormViewWidget } from "../components/core/form/fields/SolidTimeField";
@@ -104,9 +105,12 @@ import { DefaultAgentTurnCompletionWidget } from "../components/core/solid-agent
 import { DefaultAgentToolCallWidget } from "../components/core/solid-agent/widgets/DefaultAgentToolCallWidget";
 import { DefaultAgentToolGroupWidget } from "../components/core/solid-agent/widgets/DefaultAgentToolGroupWidget";
 import { DefaultAgentTurnCompletionWrapperWidget } from "../components/core/solid-agent/widgets/DefaultAgentTurnCompletionWrapperWidget";
+import { DefaultAgentChatEmptyStateWidget } from "../components/core/solid-agent/widgets/DefaultAgentChatEmptyStateWidget";
 import { DefaultAgentChatHeaderWidget } from "../components/core/solid-agent/widgets/DefaultAgentChatHeaderWidget";
+import { DefaultAgentBrowserPanelWidget } from "../components/core/solid-agent/browser/DefaultAgentBrowserPanelWidget";
 import { DefaultErrorChatWidget } from "../components/core/solid-agent/widgets/DefaultErrorChatWidget";
 import { DefaultNoticeChatWidget } from "../components/core/solid-agent/widgets/DefaultNoticeChatWidget";
+import { DefaultContextCompactedChatWidget } from "../components/core/solid-agent/widgets/DefaultContextCompactedChatWidget";
 import { DefaultUnknownChatWidget } from "../components/core/solid-agent/widgets/DefaultUnknownChatWidget";
 import { DefaultThinkingChatWidget } from "../components/core/solid-agent/widgets/DefaultThinkingChatWidget";
 import { SolidMarkdownChatWidget } from "../components/core/solid-agent/widgets/SolidMarkdownChatWidget";
@@ -244,6 +248,14 @@ export const getAgentTurnChatWidgetName = (agentName?: string): string | null =>
 /** Resolve a UI module's agent-chat header identity renderer. */
 export const getAgentChatHeaderWidgetName = (agentName?: string): string | null =>
     findAgentWidget(ExtensionComponentTypes.agentChatHeaderWidget, "agentChatHeader", agentName);
+
+/** Resolve a UI module's new-conversation screen; the built-in screen remains the fallback. */
+export const getAgentChatEmptyStateWidgetName = (agentName?: string): string | null =>
+    findAgentWidget(ExtensionComponentTypes.agentChatEmptyStateWidget, "agentChatEmptyState", agentName);
+
+/** Resolve a UI module's AgentHub browser panel; the built-in panel remains the fallback. */
+export const getAgentBrowserPanelWidgetName = (agentName?: string): string | null =>
+    findAgentWidget(ExtensionComponentTypes.agentBrowserPanelWidget, "agentBrowserPanel", agentName);
 
 /** Discover agent-facing metadata from chat widgets that opt in through their metadata hook. */
 export const getAgentChatWidgetCatalog = (agentName?: string): AgentChatWidgetMetadata[] => {
@@ -541,6 +553,7 @@ registerExtensionComponent("MqMessageKanbanCardWidget", MqMessageKanbanCardWidge
 registerExtensionComponent("MqMessageDetailsKanbanCardAction", MqMessageDetailsKanbanCardAction, ExtensionComponentTypes.kanbanCardAction);
 registerExtensionComponent("MqMessageKanbanQuickFilterHeaderAction", MqMessageKanbanQuickFilterHeaderAction, ExtensionComponentTypes.kanbanHeaderAction);
 registerExtensionComponent("MqMessageSelectedRecordsSummaryHeaderAction", MqMessageSelectedRecordsSummaryHeaderAction, ExtensionComponentTypes.listHeaderAction);
+registerExtensionComponent("AgentProcessBulkStopHeaderAction", AgentProcessBulkStopHeaderAction, ExtensionComponentTypes.listHeaderAction);
 registerExtensionComponent("MqMessageKanbanSelectedRecordsSummaryHeaderAction", MqMessageSelectedRecordsSummaryHeaderAction, ExtensionComponentTypes.kanbanHeaderAction);
 registerExtensionComponent("MediaCardWidget", MediaCardWidget, ExtensionComponentTypes.cardWidget);
 registerExtensionComponent("AgentRegistryCardWidget", AgentRegistryCardWidget, ExtensionComponentTypes.cardWidget);
@@ -572,6 +585,7 @@ registerExtensionFunction("mqMessageOnFormLoadHandler", mqMessageOnFormLoadHandl
 
 registerExtensionFunction("scheduleFrequencyOnFieldChangeHandler", scheduleFrequencyOnFieldChangeHandler, ExtensionFunctionTypes.onFieldChange);
 registerExtensionFunction("stopAgentHubProcessRowAction", stopAgentHubProcessRowAction, ExtensionFunctionTypes.onFieldChange);
+registerExtensionFunction("stopSelectedAgentHubProcesses", stopSelectedAgentHubProcesses, ExtensionFunctionTypes.onFieldChange);
 registerExtensionFunction("restartAgentHubProcessRowAction", restartAgentHubProcessRowAction, ExtensionFunctionTypes.onFieldChange);
 
 // SolidX Agent chat widgets.
@@ -581,9 +595,12 @@ registerExtensionComponent("DefaultAgentTurnCompletionWidget", DefaultAgentTurnC
 registerExtensionComponent("DefaultAgentToolCallWidget", DefaultAgentToolCallWidget, ExtensionComponentTypes.agentToolCallWidget);
 registerExtensionComponent("DefaultAgentToolGroupWidget", DefaultAgentToolGroupWidget, ExtensionComponentTypes.agentToolGroupWidget);
 registerExtensionComponent("DefaultAgentTurnCompletionWrapperWidget", DefaultAgentTurnCompletionWrapperWidget, ExtensionComponentTypes.agentTurnCompletionWrapperWidget);
+registerExtensionComponent("DefaultAgentChatEmptyStateWidget", DefaultAgentChatEmptyStateWidget, ExtensionComponentTypes.agentChatEmptyStateWidget);
 registerExtensionComponent("DefaultAgentChatHeaderWidget", DefaultAgentChatHeaderWidget, ExtensionComponentTypes.agentChatHeaderWidget);
+registerExtensionComponent("DefaultAgentBrowserPanelWidget", DefaultAgentBrowserPanelWidget, ExtensionComponentTypes.agentBrowserPanelWidget);
 registerExtensionComponent("DefaultErrorChatWidget", DefaultErrorChatWidget, ExtensionComponentTypes.agentTurnCompletionWidget, ["error"]);
 registerExtensionComponent("DefaultNoticeChatWidget", DefaultNoticeChatWidget, ExtensionComponentTypes.agentTurnCompletionWidget);
+registerExtensionComponent("DefaultContextCompactedChatWidget", DefaultContextCompactedChatWidget, ExtensionComponentTypes.agentTurnCompletionWidget);
 registerExtensionComponent("DefaultThinkingChatWidget", DefaultThinkingChatWidget, ExtensionComponentTypes.agentTurnCompletionWidget);
 registerExtensionComponent("DefaultUnknownChatWidget", DefaultUnknownChatWidget, ExtensionComponentTypes.agentTurnCompletionWidget);
 // Named widgets, chosen by event_data.widget (full name or the short alias).

@@ -2,7 +2,8 @@ import { describeToolArgs, isLlmMetadata, parseToolResult } from "./agentFormat"
 import { parseWidgetContent, isSameAssistantContent } from "./thread/inlineWidget";
 export { isSameAssistantContent };
 import { AgentEventTypes, type AgentChatEvent, type AgentChatItem, type AgentCommand, type AgentUsageStats, type AgentWireFrame } from "./types";
-import { humanReviewAnswerItem, humanReviewId, humanReviewItem, type HumanReview } from "./humanReview";
+import { humanReviewAnswerItem, humanReviewId, humanReviewItem, isHumanReviewKind, type HumanReview } from "./humanReview";
+import { normalizeToolFiles } from "./toolFiles";
 
 /**
  * Turns agent events into thread items. Used by agentSlice for live socket frames and by the
@@ -21,6 +22,9 @@ export type AgentThreadState = {
     commands: AgentCommand[];
     working: boolean;
     thinking: boolean;
+    loadingHistory: boolean;
+    loadingOlder: boolean;
+    olderHistoryFailed: boolean;
     authError: string | null;
     liveToolId: string | null;
     streamingId: string | null;
@@ -39,6 +43,9 @@ export function createThreadState(): AgentThreadState {
         commands: [],
         working: false,
         thinking: false,
+        loadingHistory: false,
+        loadingOlder: false,
+        olderHistoryFailed: false,
         authError: null,
         liveToolId: null,
         streamingId: null,
@@ -92,8 +99,7 @@ function setPendingReview(state: AgentThreadState, data: Record<string, any> | n
     }
     state.pendingReview = null;
     state.reviewSubmitting = false;
-    if (!data || !Number.isInteger(requestId) || typeof data.question !== "string"
-        || (data.kind !== "input" && data.kind !== "approval")) return;
+    if (!data || !Number.isInteger(requestId) || typeof data.question !== "string" || !isHumanReviewKind(data.kind)) return;
     const request: HumanReview = {
         requestId, kind: data.kind, question: data.question, options: data.options,
         context: data.context ?? null, toolName: data.tool_name ?? data.toolName ?? null,
@@ -106,6 +112,23 @@ function setPendingReview(state: AgentThreadState, data: Record<string, any> | n
     state.pendingReview = request;
     state.reviewResuming = false;
     endTurn(state);
+}
+
+/**
+ * Applies the context-window figures AgentHub sends on StepComplete and ContextCompacted, so the
+ * usage ring follows a long turn instead of updating only when it ends.
+ */
+function applyContextWindow(state: AgentThreadState, data: Record<string, any>, tokens?: unknown) {
+    const limit = data.context_limit ?? data.context_window;
+    if (typeof limit !== "number" || limit <= 0) return;
+    const used = tokens ?? data.context_tokens;
+    const compactAt = data.compaction_threshold !== undefined ? data.compaction_threshold : data.trigger_tokens;
+    state.usage = {
+        ...(state.usage ?? { totalCost: 0, totalInputTokens: 0, totalOutputTokens: 0, totalTokens: 0, contextTokens: 0, contextLimit: 0 }),
+        contextLimit: limit,
+        ...(typeof used === "number" && used >= 0 ? { contextTokens: used } : {}),
+        ...(compactAt !== undefined ? { compactAt: typeof compactAt === "number" && compactAt > 0 ? compactAt : null } : {}),
+    };
 }
 
 function lastAssistantText(state: AgentThreadState): string | undefined {
@@ -184,14 +207,24 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
                     totalTokens: frame.total_tokens ?? eventData.total_tokens ?? (inTok + outTok),
                     contextTokens: frame.context_tokens ?? eventData.context_tokens ?? 0,
                     contextLimit: limit,
+                    compactAt: frame.compaction_threshold ?? eventData.compaction_threshold ?? null,
                 };
             }
             state.authError = null;
-            if ("pendingRequest" in frame || "pendingRequest" in eventData) {
+            const status = frame.status ?? eventData.status;
+            if (status === "running") {
+                state.working = true;
+                state.thinking = true;
+            } else if (status === "idle" || status === "active" || status === "completed" || status === "stopped") {
+                state.working = false;
+                state.thinking = false;
+            }
+            if ("pendingRequest" in frame || "pendingRequest" in eventData || "status" in frame || "status" in eventData) {
                 setPendingReview(state, frame.pendingRequest ?? eventData.pendingRequest ?? null, at);
-                const status = frame.status ?? eventData.status;
-                state.working = status === "queued" || status === "running";
-                state.reviewResuming = state.working && !state.pendingReview;
+                if (status !== undefined) {
+                    state.working = status === "queued" || status === "running";
+                    state.reviewResuming = state.working && !state.pendingReview;
+                }
             }
             break;
         }
@@ -234,6 +267,14 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
         case AgentEventTypes.sessionUpdated: {
             const sessionId = frame.session_id ?? eventData.session_id ?? null;
             if (sessionId) state.sessionId = sessionId;
+            const status = frame.status ?? eventData.status;
+            if (status === "running") {
+                state.working = true;
+                state.thinking = true;
+            } else if (status === "idle" || status === "active" || status === "completed" || status === "stopped") {
+                state.working = false;
+                state.thinking = false;
+            }
             const limit = frame.context_limit ?? eventData.context_limit ?? 0;
             if (limit > 0) {
                 if (state.usage) {
@@ -288,13 +329,37 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
             break;
 
         case AgentEventTypes.stepComplete:
+            freezeLiveTool(state);
+            applyContextWindow(state, eventData);
+            break;
+
         case AgentEventTypes.agentComplete:
             freezeLiveTool(state);
+            break;
+
+        case AgentEventTypes.contextCompacted:
+            freezeLiveTool(state);
+            stopStreaming(state);
+            state.items.push({
+                id: nextItemId("compact"),
+                at,
+                eventType,
+                eventData: {
+                    strategy: eventData.strategy,
+                    trigger: eventData.trigger,
+                    tokens_before: eventData.tokens_before,
+                    tokens_after: eventData.tokens_after,
+                    archived_items: eventData.archived_items,
+                    context_window: eventData.context_window,
+                },
+            });
+            applyContextWindow(state, eventData, eventData.tokens_after);
             break;
 
         case AgentEventTypes.toolCalling: {
             freezeLiveTool(state);
             stopStreaming(state);
+            if (!replay) state.working = true;
             const toolName = eventData.tool_name ?? frame.tool_name ?? "tool";
             const args = eventData.arguments ?? {};
             const id = nextItemId("tool");
@@ -347,14 +412,21 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
             if (tool) {
                 const output = eventData.output ?? frame.content ?? "";
                 const parsed = output ? parseToolResult(String(output)) : null;
+                const files = normalizeToolFiles(eventData.files);
+                // agentEventId lets the UI fetch the stored files (agentEvent media) later.
+                const agentEventId = eventData.agentEventId ?? frame.id;
                 tool.eventData = {
                     ...tool.eventData,
                     duration_ms: eventData.duration_ms ?? frame.duration_ms,
                     ...(parsed ? { status: parsed.status, output: parsed.text, output_raw: String(output) } : {}),
+                    ...(files.length ? { files, ...(agentEventId != null ? { agentEventId } : {}) } : {}),
                 };
             }
             freezeLiveTool(state);
-            if (!replay) state.thinking = true;
+            if (!replay) {
+                state.working = true;
+                state.thinking = true;
+            }
             break;
         }
 
@@ -364,6 +436,7 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
             freezeLiveTool(state);
             state.thinking = false;
             state.turnStreamed = true;
+            if (!replay) state.working = true;
             const streaming = findItem(state, state.streamingId);
             if (streaming) {
                 streaming.eventData = { ...streaming.eventData, content: `${streaming.eventData.content ?? ""}${delta}` };
@@ -413,6 +486,7 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
                     totalTokens: eventData.total_tokens ?? frame.total_tokens ?? (inTok + outTok),
                     contextTokens: ctxTok,
                     contextLimit: limit,
+                    compactAt: eventData.compaction_threshold !== undefined ? eventData.compaction_threshold : state.usage?.compactAt ?? null,
                 };
             }
             endTurn(state);
@@ -452,9 +526,12 @@ export function historyToItems(rows: any[]): AgentChatItem[] {
         // Runtime events carry Unix seconds. Core's createdAt can be shifted when
         // its database driver interprets a timezone-less timestamp as local time.
         const emittedAt = event.eventData.timestamp;
+        const rawTs = typeof row.timestamp === "string"
+            ? (row.timestamp.endsWith("Z") || /[+-]\d{2}:\d{2}$/.test(row.timestamp) ? row.timestamp : `${row.timestamp}Z`)
+            : row.timestamp;
         const at = typeof emittedAt === "number" && Number.isFinite(emittedAt) && emittedAt > 0
             ? emittedAt * 1000
-            : row.timestamp ? new Date(row.timestamp).getTime() : Date.now();
+            : rawTs ? new Date(rawTs).getTime() : Date.now();
         const start = state.items.length;
         applyAgentEvent(state, event, true, at);
         if (row.id != null) {
