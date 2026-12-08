@@ -83,6 +83,7 @@ export function formatSelectedModelLabel(raw: string): string {
 }
 
 const EFFORT_RANK_ORDER: Record<string, number> = {
+    default: 0, // the CLI's own choice (Claude), listed first
     minimal: 10,
     min: 10,
     low: 20,
@@ -238,10 +239,10 @@ export function AgentModelIndicator({
         });
     }, [reasoningEfforts]);
 
+    // "Off" exists only when the provider reports an off level; otherwise thinking cannot be switched off.
     const isOffActive =
-        !isThinking ||
-        !selectedReasoning ||
-        isOffEffort({ id: selectedReasoning, name: selectedReasoning });
+        Boolean(providerOffEffort) &&
+        (!isThinking || !selectedReasoning || isOffEffort({ id: selectedReasoning, name: selectedReasoning }));
 
     const isAntigravity = activeProvider === "antigravity";
     const isGemini = (activeModel || activeModelInfo?.id || "").toLowerCase().includes("gemini");
@@ -393,20 +394,22 @@ export function AgentModelIndicator({
                                 <span className={styles.drilldownTitle}>Reasoning Effort</span>
                             </div>
                             <div className={styles.effortSelectList}>
-                                <button
-                                    type="button"
-                                    className={`${styles.modelSelectItem} ${isOffActive ? styles.modelSelectItemActive : ""}`}
-                                    onClick={() => {
-                                        onReasoningSelect?.(offEffortId);
-                                        setViewMode("models");
-                                        setModelOpen(false);
-                                        if (detailsRef.current) detailsRef.current.open = false;
-                                    }}
-                                    disabled={disabled}
-                                >
-                                    <span>Off</span>
-                                    {isOffActive && <Check size={14} className={styles.modelCheckIcon} />}
-                                </button>
+                                {providerOffEffort && (
+                                    <button
+                                        type="button"
+                                        className={`${styles.modelSelectItem} ${isOffActive ? styles.modelSelectItemActive : ""}`}
+                                        onClick={() => {
+                                            onReasoningSelect?.(offEffortId);
+                                            setViewMode("models");
+                                            setModelOpen(false);
+                                            if (detailsRef.current) detailsRef.current.open = false;
+                                        }}
+                                        disabled={disabled}
+                                    >
+                                        <span>Off</span>
+                                        {isOffActive && <Check size={14} className={styles.modelCheckIcon} />}
+                                    </button>
+                                )}
                                 {nonOffEfforts.map((r) => {
                                     const isSelected = !isOffActive && (selectedReasoning === r.id || (!selectedReasoning && r.id === activeModelInfo?.default_reasoning));
                                     return (
@@ -558,20 +561,22 @@ export function AgentModelIndicator({
                                                     <div className={styles.modelSubmenuHeading}>
                                                         <strong>Reasoning Effort</strong>
                                                     </div>
-                                                    <button
-                                                        type="button"
-                                                        className={`${styles.modelSelectItem} ${isOffActive ? styles.modelSelectItemActive : ""}`}
-                                                        onClick={() => {
-                                                            onReasoningSelect?.(offEffortId);
-                                                            setEffortSubmenuOpen(false);
-                                                            setModelOpen(false);
-                                                            if (detailsRef.current) detailsRef.current.open = false;
-                                                        }}
-                                                        disabled={disabled}
-                                                    >
-                                                        <span>Off</span>
-                                                        {isOffActive && <Check size={13} className={styles.modelCheckIcon} />}
-                                                    </button>
+                                                    {providerOffEffort && (
+                                                        <button
+                                                            type="button"
+                                                            className={`${styles.modelSelectItem} ${isOffActive ? styles.modelSelectItemActive : ""}`}
+                                                            onClick={() => {
+                                                                onReasoningSelect?.(offEffortId);
+                                                                setEffortSubmenuOpen(false);
+                                                                setModelOpen(false);
+                                                                if (detailsRef.current) detailsRef.current.open = false;
+                                                            }}
+                                                            disabled={disabled}
+                                                        >
+                                                            <span>Off</span>
+                                                            {isOffActive && <Check size={13} className={styles.modelCheckIcon} />}
+                                                        </button>
+                                                    )}
                                                     {nonOffEfforts.map((r) => {
                                                         const isSelected = !isOffActive && (selectedReasoning === r.id || (!selectedReasoning && r.id === activeModelInfo?.default_reasoning));
                                                         return (
