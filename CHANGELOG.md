@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.1.24-beta.1] - 2026-12-08
+
+### Added
+
+- enhance widget handling by supporting multiple widgets in replies and updating related parsing functions
+
+### Fixed
+
+- update filter logic to include 'queued' status and improve user feedback messages
+
 ## [0.1.24-beta.0] - 2026-12-07
 
 ### Added
