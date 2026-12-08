@@ -28,8 +28,6 @@ export type AgentModelIndicatorProps = {
     onSpeedSelect?: (speedId: string) => void;
 };
 
-const REASONING_PROVIDERS = new Set(["antigravity", "opencode", "claude", "copilot"]);
-
 const NON_VISION_TOKENS = ["big-pickle", "nemotron", "deepseek-r1", "o1-mini", "cohere-code", "inkling"];
 
 export const isVisionModel = (m?: ProviderModelInfo | string | null): boolean => {
@@ -255,7 +253,6 @@ export function AgentModelIndicator({
             ? isGemini && reasoningEfforts.length > 0
             : (reasoningEfforts.length > 0 ||
                 Boolean(activeModelInfo?.supports_thinking) ||
-                REASONING_PROVIDERS.has(activeProvider) ||
                 (activeModel?.includes("thinking") ?? false)));
 
     const speedTiers = activeModelInfo?.speed_tiers || [];
