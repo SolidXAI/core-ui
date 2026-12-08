@@ -4,6 +4,7 @@ import {
     classifyWidgetContent,
     isSameAssistantContent,
     parseWidgetContent,
+    parseWidgetListContent,
     resolveChatWidgetFallback,
 } from "../src/components/core/solid-agent/thread/inlineWidget.ts";
 
@@ -44,6 +45,37 @@ describe("Agent Thread Helper Tests", () => {
             const markdownEnvelope = JSON.stringify({ widgetName: "markdown", data: "Analysis complete." });
             assert.equal(isSameAssistantContent(markdownEnvelope, "Analysis complete."), true);
             assert.equal(isSameAssistantContent("Analysis complete.", markdownEnvelope), true);
+        });
+
+        it("compares every widget of a widget list", () => {
+            const table = { widgetName: "table", data: { rows: [] } };
+            const listA = JSON.stringify({ widgets: [table, { widgetName: "suggestions", data: { items: ["a"] } }] });
+            const listB = JSON.stringify({ widgets: [table, { widgetName: "suggestions", data: { items: ["b"] } }] });
+            assert.equal(isSameAssistantContent(listA, listA), true);
+            assert.equal(isSameAssistantContent(listA, listB), false);
+            assert.equal(isSameAssistantContent(listA, JSON.stringify(table)), false);
+        });
+    });
+
+    describe("parseWidgetListContent", () => {
+        it("returns every widget of a widget list in order", () => {
+            const raw = JSON.stringify({ widgets: [
+                { widgetName: "table", data: JSON.stringify({ rows: [{ id: 1 }] }) },
+                { widgetName: "Suggestions", data: { items: ["Next"] } },
+            ] });
+            assert.deepEqual(parseWidgetListContent(raw), [
+                { widget: "table", data: { rows: [{ id: 1 }] } },
+                { widget: "suggestions", data: { items: ["Next"] } },
+            ]);
+            assert.equal(parseWidgetContent(raw)?.widget, "table");
+        });
+
+        it("wraps a single envelope as a list of one and skips invalid list entries", () => {
+            const single = JSON.stringify({ widgetName: "status", data: { tone: "info" } });
+            assert.deepEqual(parseWidgetListContent(single), [{ widget: "status", data: { tone: "info" } }]);
+            const mixed = JSON.stringify({ widgets: ["bad", { widgetName: "status", data: { tone: "info" } }] });
+            assert.deepEqual(parseWidgetListContent(mixed), [{ widget: "status", data: { tone: "info" } }]);
+            assert.equal(parseWidgetListContent(JSON.stringify({ widgets: [] })), null);
         });
     });
 
@@ -136,6 +168,8 @@ describe("Agent Thread Helper Tests", () => {
                 '{ "widgetName"',
                 '{"widgetName":"table","data":"{\\"rows\\":[',
                 "```json\n{\"widgetName\":\"table\"",
+                '{"widg',
+                '{"widgets":[{"widgetName":"table"',
             ]) {
                 assert.deepEqual(classifyWidgetContent(partial), { state: "pending" });
             }
@@ -143,10 +177,18 @@ describe("Agent Thread Helper Tests", () => {
 
         it("recognizes a complete widget envelope", () => {
             const raw = JSON.stringify({ widgetName: "table", data: { rows: [{ id: 1 }] } });
-            assert.deepEqual(classifyWidgetContent(raw), {
-                state: "widget",
-                value: { widget: "table", data: { rows: [{ id: 1 }] } },
-            });
+            const widget = { widget: "table", data: { rows: [{ id: 1 }] } };
+            assert.deepEqual(classifyWidgetContent(raw), { state: "widget", value: widget, widgets: [widget] });
+        });
+
+        it("recognizes a complete widget list", () => {
+            const raw = JSON.stringify({ widgets: [
+                { widgetName: "table", data: { rows: [] } },
+                { widgetName: "suggestions", data: { items: ["a"] } },
+            ] });
+            const result = classifyWidgetContent(raw);
+            assert.equal(result.state, "widget");
+            assert.equal(result.state === "widget" && result.widgets.length, 2);
         });
 
         it("does not hide normal prose or unrelated JSON", () => {

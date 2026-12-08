@@ -17,7 +17,9 @@ export type AgentPublicEventPayloads = {
     onAgentTurnCompleted: {
         sessionId: string | null;
         outcome: "completed";
+        /** First widget of the reply; `widgets` lists all of them in order. */
         widget?: { name: string; data: Record<string, unknown> };
+        widgets?: Array<{ name: string; data: Record<string, unknown> }>;
     };
     onAgentNavigationRequested: {
         schemaVersion: 1;

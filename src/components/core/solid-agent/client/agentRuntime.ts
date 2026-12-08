@@ -13,7 +13,7 @@ import {
     type AgentState,
 } from "../../../../redux/features/agentSlice";
 import { historyToItems, isSameAssistantContent, normalizeAgentFrame } from "../agentEvents";
-import { parseWidgetContent } from "../thread/inlineWidget";
+import { parseWidgetListContent } from "../thread/inlineWidget";
 import { humanReviewAllowsChoice, humanReviewId } from "../humanReview";
 import { SOLID_AGENT_EVENTS } from "../sdk/solidAgent";
 import { emitBeforeUserMessageSend, type BeforeUserMessageSendContribution } from "./beforeUserMessageSend";
@@ -494,7 +494,7 @@ export class AgentRuntime {
         else if (event.eventType === AgentEventTypes.turnComplete || event.eventType === AgentEventTypes.turnCompleteLegacy) {
             this.publish("onAgentResponseCompleted", { sessionId: this.socket.currentSessionId });
             const completedContent = event.eventData.content ?? event.frame.content;
-            const inline = parseWidgetContent(completedContent);
+            const inline = parseWidgetListContent(completedContent)?.find((widget) => widget.widget === "navigation-intent");
             if (inline?.widget === "navigation-intent" && inline.data.schemaVersion === 1
                 && inline.data.kind === "navigation" && typeof inline.data.domain === "string"
                 && inline.data.payload && typeof inline.data.payload === "object" && !Array.isArray(inline.data.payload)) {
@@ -597,11 +597,11 @@ export class AgentRuntime {
             // Publish only for a new live completion, never while loading history.
             if (!this.turnCompletionPublished) {
                 this.turnCompletionPublished = true;
-                const widget = parseWidgetContent(content);
+                const widgets = parseWidgetListContent(content)?.map((widget) => ({ name: widget.widget, data: widget.data }));
                 this.publish("onAgentTurnCompleted", {
                     sessionId: this.socket.currentSessionId,
                     outcome: "completed",
-                    ...(widget ? { widget: { name: widget.widget, data: widget.data } } : {}),
+                    ...(widgets ? { widget: widgets[0], widgets } : {}),
                 });
             }
             eventBus.emit(SOLID_AGENT_EVENTS.turnComplete, {
