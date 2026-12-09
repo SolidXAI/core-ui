@@ -83,6 +83,7 @@ export function formatSelectedModelLabel(raw: string): string {
 
 const EFFORT_RANK_ORDER: Record<string, number> = {
     default: 0, // the CLI's own choice (Claude), listed first
+    dynamic: 0, // the model's own choice (Droid)
     minimal: 10,
     min: 10,
     low: 20,
@@ -252,7 +253,7 @@ export function AgentModelIndicator({
         !isAutoModel &&
         (isAntigravity
             ? isGemini && reasoningEfforts.length > 0
-            : (reasoningEfforts.length > 0 ||
+            : (nonOffEfforts.length > 0 ||
                 Boolean(activeModelInfo?.supports_thinking) ||
                 (activeModel?.includes("thinking") ?? false)));
 
