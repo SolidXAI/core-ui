@@ -43,7 +43,6 @@ export const isVisionModel = (m?: ProviderModelInfo | string | null): boolean =>
     if (typeof m.capabilities?.input?.image === "boolean") return m.capabilities.input.image;
     return !isNonVisionId((m.id || "").toLowerCase());
 };
-const SPEED_EXCLUDED_PROVIDERS = new Set(["antigravity"]);
 
 /**
  * Strips gateway (~), provider (/), and vendor prefixes for multi-provider agents (e.g. Pi, Droid, OpenRouter).
@@ -242,23 +241,17 @@ export function AgentModelIndicator({
         Boolean(providerOffEffort) &&
         (!isThinking || !selectedReasoning || isOffEffort({ id: selectedReasoning, name: selectedReasoning }));
 
-    const isAntigravity = activeProvider === "antigravity";
-    const isGemini = (activeModel || activeModelInfo?.id || "").toLowerCase().includes("gemini");
-
     const hasReasoningSupport =
         !isNativeProvider &&
         !isAutoModel &&
-        (isAntigravity
-            ? isGemini && reasoningEfforts.length > 0
-            : (nonOffEfforts.length > 0 ||
-                Boolean(activeModelInfo?.supports_thinking) ||
-                (activeModel?.includes("thinking") ?? false)));
+        (nonOffEfforts.length > 0 ||
+            Boolean(activeModelInfo?.supports_thinking) ||
+            (activeModel?.includes("thinking") ?? false));
 
     const speedTiers = activeModelInfo?.speed_tiers || [];
     const hasSpeedSupport =
         !isNativeProvider &&
         !isAutoModel &&
-        !SPEED_EXCLUDED_PROVIDERS.has(activeProvider) &&
         (speedTiers.length > 0 || Boolean(activeModelInfo?.supports_fast));
     const activeModeObj = modes.find((m) => m.id === selectedMode) || modes.find((m) => m.is_default) || modes[0];
     const hasModeSupport = !isNativeProvider && modes.length > 0;
