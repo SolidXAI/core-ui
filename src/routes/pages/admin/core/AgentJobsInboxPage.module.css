@@ -165,3 +165,43 @@
   .inbox .columns { flex: initial; min-height: initial; grid-template-columns: minmax(0, 1fr); align-items: start; }
   .inbox .columns > .panel:first-child { max-height: min(65dvh, 36rem); }
 }
+
+.inbox .toolbar :global(.solid-list-toolbar-actions) { flex-wrap: wrap; justify-content: flex-end; max-width: 100%; min-width: 0; }
+.inbox .selectionCount { color: var(--inbox-muted); font-size: .75rem; white-space: nowrap; }
+.inbox .selectPage { display: inline-flex; align-items: center; gap: .6rem; cursor: pointer; }
+.jobCheckbox { width: 15px; height: 15px; flex: 0 0 15px; margin: 0; accent-color: var(--primary-color, var(--primary)); cursor: pointer; }
+.jobCheckbox:focus-visible { outline: 2px solid var(--primary-color, var(--primary)); outline-offset: 3px; }
+.jobCheckbox:disabled { cursor: default; opacity: .5; }
+.inbox .selectableRow { display: flex; align-items: flex-start; padding-inline-start: .75rem; }
+.inbox .selectableRow + .selectableRow { border-top: 1px solid var(--inbox-border); }
+.inbox .selectableRow > .jobCheckbox { margin-top: .8rem; }
+.inbox .selectableRow[data-checked="true"] { background: color-mix(in srgb, var(--inbox-accent) 5%, var(--inbox-surface)); }
+.inbox .selectableRow > .row { flex: 1; min-width: 0; }
+.inbox .successNotice { display: flex; align-items: center; gap: .5rem; color: var(--success-color, #15803d); }
+.inbox .statusFilterCount { margin-inline-start: .35rem; display: inline-grid; place-items: center; min-width: 1.15rem; height: 1.15rem; border-radius: 999px; background: var(--inbox-accent); color: white; font-size: .65rem; }
+.statusMenu:global(.solid-dropdown-menu-content) { width: min(18rem, calc(100vw - 24px)); min-width: 16rem; padding: .4rem; border-radius: .7rem; }
+.statusMenuHint { margin: .15rem .6rem .5rem; color: var(--text-color-secondary, var(--muted-foreground)); font-size: .72rem; }
+.statusMenuOption { display: flex; align-items: center; gap: .55rem; font-size: .8rem; }
+.statusMenu :global(.solid-dropdown-menu-item) { min-height: 2.25rem; border-radius: .4rem; font-size: .8rem; }
+.statusMenu :global(.solid-dropdown-menu-checkbox-item[data-state="checked"]) { background: color-mix(in srgb, var(--primary-color, var(--primary)) 7%, transparent); }
+.cancelDialog { color: var(--text-color, var(--foreground)); }
+.cancelDialog .cancelSummary { display: flex; align-items: center; gap: .8rem; padding: 1rem; border: 1px solid var(--surface-border, var(--border)); border-radius: .65rem; background: var(--surface-ground, var(--background)); }
+.cancelDialog .cancelSummary > span { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: var(--surface-card, var(--card)); color: #64748b; }
+.cancelDialog .cancelSummary strong { font-size: .95rem; }
+.cancelDialog .cancelSummary p, .cancelDialog .cancelNote { margin: .4rem 0 0; font-size: .8rem; line-height: 1.55; color: var(--text-color-secondary, var(--muted-foreground)); }
+.cancelDialog .cancelNote { margin-top: 1rem; }
+.cancelDialog .cancelError { margin: .8rem 0 0; color: var(--danger-color, #b91c1c); font-size: .8rem; }
+
+.statusMenu :global(.solid-dropdown-menu-indicator) { flex: 0 0 18px; width: 18px; }
+.statusMenu :global(.solid-dropdown-menu-indicator) svg { width: 16px; height: 16px; }
+
+.inbox .inboxPaginator { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .75rem; padding: .65rem .75rem; border-top: 1px solid var(--inbox-border); }
+.inbox .inboxPaginator :global(.solid-paginator-meta),
+.inbox .inboxPaginator :global(.solid-paginator-actions) { display: flex; flex: 0 0 auto; align-items: center; gap: .5rem; margin: 0; }
+.inbox .inboxPaginator :global(.solid-paginator-report),
+.inbox .inboxPaginator :global(.solid-paginator-label),
+.inbox .inboxPaginator :global(.solid-paginator-btn) { white-space: nowrap; }
+.inbox .inboxPaginator :global(.solid-paginator-select) { flex: 0 0 auto; width: 4.5rem; }
+.inbox .inboxPaginator :global(.solid-paginator-select) :global(.solid-select-trigger) { width: 100%; padding-inline: .6rem 1.5rem; }
+
+.inbox .inboxPaginator :global(.solid-paginator-actions) { margin-left: auto; }

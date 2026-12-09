@@ -4,7 +4,7 @@ import { hasAnyRole } from "../../../helpers/rolesHelper";
 import { resolveButtonPresentation } from "../../../helpers/buttonPresentation";
 import { SolidButton } from "../../shad-cn-ui";
 
-export const SolidListViewHeaderButton = ({ button, params, solidListViewMetaData, handleCustomButtonClick, selectedRecords, filters }: any) => {
+export const SolidListViewHeaderButton = ({ button, params, solidListViewMetaData, handleCustomButtonClick, selectedRecords, filters, getListQuery }: any) => {
     const { data: session, status } = useSession();
     const user = session?.user;
 
@@ -32,6 +32,7 @@ export const SolidListViewHeaderButton = ({ button, params, solidListViewMetaDat
             onClick={() => {
                 const event = {
                     params,
+                    listQuery: structuredClone(getListQuery?.() ?? { filters }),
                     solidListViewMetaData: solidListViewMetaData.data,
                     selectedRecords: selectedRecords,
                     filters

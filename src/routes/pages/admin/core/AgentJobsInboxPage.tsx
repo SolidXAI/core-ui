@@ -1,5 +1,5 @@
 import React from "react";
-import { Filter, Inbox as InboxIcon, List, RefreshCw } from "lucide-react";
+import { Ban, CheckCircle2, Clock3, Filter, Inbox as InboxIcon, List, RefreshCw } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { SolidButton, SolidDialog, SolidDialogBody, SolidSelect } from "../../../../components/shad-cn-ui";
 import { Column, SolidDataTable } from "../../../../components/core/list/SolidDataTable";
@@ -13,6 +13,7 @@ import { AgentEventTypes, type AgentChatItem, type AgentWireFrame } from "../../
 import chatStyles from "../../../../components/core/solid-agent/SolidAgent.module.css";
 import { solidAxios } from "../../../../http/solidHttp";
 import styles from "./AgentJobsInboxPage.module.css";
+import { JobStatusFilter, readJobStatuses } from "./JobStatusFilter";
 
 type Run = {
   id: number;
@@ -26,6 +27,8 @@ type Run = {
   configVersion?: number;
   startedAt?: string;
   hasJob?: boolean;
+  jobId?: number | null;
+  jobStatus?: string | null;
   lastActiveAt: string;
   turnCount?: number;
   totalCost?: number;
@@ -49,7 +52,7 @@ type RunDetail = {
   pendingRequest: HumanReview | null;
 };
 type Inbox = { runs: Run[]; hasMore: boolean; total: number };
-type InboxFilters = { review: boolean; agent: string; hostRefId: string; sessionId: string; status: string; trigger: string; runtime: string; startedFrom: string; startedTo: string };
+type InboxFilters = { review: boolean; agent: string; hostRefId: string; sessionId: string; status: string; jobStatus: string; trigger: string; runtime: string; startedFrom: string; startedTo: string };
 type Message = AgentWireFrame & { id: string; timestamp: string };
 type HistoryPage = { messages: Message[]; has_more: boolean };
 
@@ -71,11 +74,11 @@ function requestItems(requests: RequestHistory[], pendingId: number | undefined,
 const inboxPath = "/agent-session/inbox";
 const initialPageSize = 25;
 const pageSizeOptions = [10, 25, 50, 100];
-const emptyFilters: InboxFilters = { review: false, agent: "", hostRefId: "", sessionId: "", status: "", trigger: "", runtime: "", startedFrom: "", startedTo: "" };
+const emptyFilters: InboxFilters = { review: false, agent: "", hostRefId: "", sessionId: "", status: "", jobStatus: "", trigger: "", runtime: "", startedFrom: "", startedTo: "" };
 const statuses = ["queued", "running", "active", "awaiting_input", "awaiting_approval", "completed", "failed", "cancelled", "expired"];
 const triggers = ["api", "webhook"];
 const runtimes = ["solidx", "agentHub"];
-const inboxFilterKeys = ["review", "agent", "hostRefId", "sessionId", "status", "trigger", "runtime", "startedFrom", "startedTo"] as const;
+const inboxFilterKeys = ["review", "agent", "hostRefId", "sessionId", "status", "jobStatus", "trigger", "runtime", "startedFrom", "startedTo"] as const;
 const sortOptions = [
   { label: "Recent activity", value: "last_active_desc" },
   { label: "Old activity", value: "last_active_asc" },
@@ -106,6 +109,7 @@ function readInboxFilters(search: string): InboxFilters {
     hostRefId: params.get("hostRefId")?.trim() ?? "",
     sessionId: params.get("sessionId")?.trim() ?? "",
     status: readOption("status", statuses),
+    jobStatus: readJobStatuses(params.get("jobStatus") ?? "").join(","),
     trigger: readOption("trigger", triggers),
     runtime: readOption("runtime", runtimes),
     startedFrom,
@@ -433,13 +437,38 @@ export function AgentJobsInboxPage() {
   const [pageSize, setPageSize] = React.useState(initialPageSize);
   const [inbox, setInbox] = React.useState<Inbox | null>(null);
   const [error, setError] = React.useState("");
+  const [checkedIds, setCheckedIds] = React.useState<Set<number>>(new Set());
+  const [loading, setLoading] = React.useState(false);
+  const [cancelOpen, setCancelOpen] = React.useState(false);
+  const [cancelling, setCancelling] = React.useState(false);
+  const cancelLock = React.useRef(false);
+  const [cancelError, setCancelError] = React.useState("");
+  const [cancelResult, setCancelResult] = React.useState("");
   const [revision, setRevision] = React.useState(0);
   const refresh = React.useCallback(() => setRevision((current) => current + 1), []);
   const selectedId = params.get("run");
   const [selected, setSelected] = React.useState<Run>();
   const [listSelected, setListSelected] = React.useState<Run | null>(null);
   const [selectionError, setSelectionError] = React.useState("");
-  const appliedFilterCount = Object.entries(filters).filter(([key, value]) => key !== "review" && Boolean(value)).length;
+  const appliedFilterCount = Object.entries(filters).filter(([key, value]) => key !== "review" && key !== "jobStatus" && Boolean(value)).length;
+  const pageRuns = inbox?.runs ?? [];
+  const checkedRuns = pageRuns.filter((run) => checkedIds.has(run.id));
+  const queuedRuns = checkedRuns.filter((run) => run.jobStatus === "queued" && run.status === "queued"
+    && run.runtime === "agentHub" && typeof run.jobId === "number");
+  const allChecked = pageRuns.length > 0 && pageRuns.every((run) => checkedIds.has(run.id));
+  const partiallyChecked = !allChecked && checkedRuns.length > 0;
+  React.useEffect(() => {
+    setCheckedIds(new Set());
+    setCancelResult("");
+  }, [filterSearch, querySearch, offset, pageSize]);
+  const toggleChecked = (id: number, checked: boolean) => setCheckedIds((current) => {
+    const next = new Set(current);
+    if (checked) next.add(id); else next.delete(id);
+    return next;
+  });
+  const selectPage = (checked: boolean) => setCheckedIds(new Set(checked ? pageRuns.map((run) => run.id) : []));
+  const selectAllCheckbox = <SelectionCheckbox label="Select all jobs on this page" checked={allChecked}
+    indeterminate={partiallyChecked} disabled={loading || cancelling || pageRuns.length === 0} onChange={selectPage} />;
   const visibleRun = inbox?.runs.find((run) => run.sessionId === selectedId);
   const open = visibleRun ?? (selected?.sessionId === selectedId ? selected : null);
   React.useEffect(() => {
@@ -473,6 +502,7 @@ export function AgentJobsInboxPage() {
   React.useEffect(() => {
     const abort = new AbortController();
     let reading = false;
+    setLoading(true);
     async function list() {
       if (reading) return;
       reading = true;
@@ -486,17 +516,24 @@ export function AgentJobsInboxPage() {
             ...(filters.hostRefId ? { hostRefId: filters.hostRefId } : {}),
             ...(filters.sessionId ? { sessionId: filters.sessionId } : {}),
             ...(filters.status ? { status: filters.status } : {}),
+            ...(filters.jobStatus ? { jobStatus: filters.jobStatus } : {}),
             ...(filters.trigger ? { trigger: filters.trigger } : {}),
             ...(filters.runtime ? { runtime: filters.runtime } : {}),
             ...(filters.startedFrom ? { startedFrom: filters.startedFrom } : {}),
             ...(filters.startedTo ? { startedTo: filters.startedTo } : {}),
           }, signal: abort.signal,
         });
-        if (!abort.signal.aborted) { setInbox(response.data.data); setError(""); }
+        if (!abort.signal.aborted) {
+          const next = response.data.data;
+          setInbox(next);
+          setError("");
+          if (offset > 0 && offset >= next.total) setOffset(Math.max(0, Math.ceil(next.total / pageSize) - 1) * pageSize);
+        }
       } catch (error) {
         if (!abort.signal.aborted) setError(errorMessage(error, "Could not load the jobs inbox."));
       } finally {
         reading = false;
+        if (!abort.signal.aborted) setLoading(false);
       }
     }
     void list();
@@ -513,6 +550,28 @@ export function AgentJobsInboxPage() {
     setParams(nextParams, { replace: true });
     setOffset(0);
     setFilterOpen(false);
+  };
+  const cancelSelectedJobs = async () => {
+    if (cancelLock.current || queuedRuns.length === 0) return;
+    cancelLock.current = true;
+    setCancelling(true);
+    setCancelError("");
+    const skipped = checkedRuns.length - queuedRuns.length;
+    try {
+      const { data } = await solidAxios.post<{ data: { cancelled: number; skipped: number } }>(`${inboxPath}/cancel-selected`,
+        { jobIds: queuedRuns.map((run) => run.jobId) });
+      const result = data.data;
+      const kept = skipped + result.skipped;
+      setCancelResult(`${result.cancelled} ${result.cancelled === 1 ? "job" : "jobs"} and associated sessions cancelled.${kept ? ` ${kept} selected ${kept === 1 ? "job was" : "jobs were"} skipped.` : ""}`);
+      setCheckedIds(new Set());
+      setCancelOpen(false);
+      refresh();
+    } catch (error) {
+      setCancelError(errorMessage(error, "Could not cancel the selected jobs."));
+    } finally {
+      cancelLock.current = false;
+      setCancelling(false);
+    }
   };
   const applyFilters = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -562,6 +621,12 @@ export function AgentJobsInboxPage() {
           placeholder="Search agent, session ID, or status" />
       </label>
       <div className="solid-list-toolbar-actions">
+        {checkedRuns.length > 0 && <span className={styles.selectionCount}>{checkedRuns.length} selected</span>}
+        <SolidButton variant="destructive" size="sm" leftIcon={<Ban size={16} />}
+          disabled={queuedRuns.length === 0 || cancelling || loading} onClick={() => { setCancelError(""); setCancelOpen(true); }}>
+          {queuedRuns.length ? `Cancel queued (${queuedRuns.length})` : "Cancel queued"}
+        </SolidButton>
+        <JobStatusFilter value={filters.jobStatus} onChange={(jobStatus) => updateFilters({ ...filters, jobStatus })} />
         <SolidButton variant="secondary" size="sm" leftIcon={<RefreshCw size={16} />} onClick={refresh} aria-label="Refresh inbox" title="Refresh inbox" />
         <span className={styles.filterAction}>
           <SolidButton variant="secondary" size="sm" leftIcon={<Filter size={16} />} onClick={() => { setFilterDraft(filters); setFilterOpen(true); }}
@@ -575,10 +640,11 @@ export function AgentJobsInboxPage() {
       </div>
     </header>
     {error && <p className={styles.notice} role="alert">{error}</p>}
+    {cancelResult && <p className={`${styles.notice} ${styles.successNotice}`} role="status"><CheckCircle2 size={16} aria-hidden="true" />{cancelResult}</p>}
     {layout === "inbox" ? <div className={styles.columns}>
       <section className={styles.panel} aria-label="Background runs">
         <div className={styles.listHeader}>
-          <div className={styles.listHeaderTitle}><strong>Runs</strong><span>{inbox?.total ?? 0}</span></div>
+          <div className={styles.listHeaderTitle}><label className={styles.selectPage}>{selectAllCheckbox}<strong>Select all</strong></label><span>{inbox?.total ?? 0} runs</span></div>
           <div className={styles.listHeaderControls}>
             <SolidButton size="sm" variant={filters.review ? "primary" : "secondary"} aria-pressed={filters.review}
               className={filters.review ? styles.reviewToggleActive : styles.reviewToggle} onClick={toggleReview}>Needs review</SolidButton>
@@ -589,15 +655,18 @@ export function AgentJobsInboxPage() {
         <div className={styles.listScroll}>
           {!inbox && !error && <p className={styles.listMessage} role="status">Loading runs…</p>}
           {inbox?.runs.length === 0 && <p className={styles.listMessage}>{filters.review ? "No runs need your review." : "No background runs match these filters."}</p>}
-          {inbox?.runs.map((run) => <button type="button" key={run.sessionId} aria-pressed={selectedId === run.sessionId}
+          {inbox?.runs.map((run) => <div key={run.sessionId} className={styles.selectableRow} data-checked={checkedIds.has(run.id)}>
+            <SelectionCheckbox label={`Select job for ${run.hostRefId || run.sessionId}`} checked={checkedIds.has(run.id)}
+              disabled={loading || cancelling} onChange={(checked) => toggleChecked(run.id, checked)} />
+            <button type="button" aria-pressed={selectedId === run.sessionId}
             className={styles.row} onClick={() => selectRun(run.sessionId)}>
             <span className={styles.rowHeading}><strong>{run.agentTitle ?? "Agent run"}</strong><span className={styles.runId}>Run #{run.id}</span></span>
             <span className={styles.runMeta}><RunStatus status={run.status} hasJob={run.hasJob} />
               {run.hostRefId && <span title="Host reference ID">Ref {run.hostRefId}</span>}
               <span>Last active <time dateTime={run.lastActiveAt}>{new Date(run.lastActiveAt).toLocaleString()}</time></span></span>
-          </button>)}
+          </button></div>)}
         </div>
-        <div className="solid-table-paginator solid-table-paginator-align-end flex items-center justify-end gap-3 text-sm rounded-md border border-border/60 px-2 sm:px-3 py-1.5 bg-background">
+        <div className={`${styles.inboxPaginator} solid-table-paginator solid-table-paginator-align-end`}>
           <div className="solid-paginator-meta flex items-center gap-2 sm:ml-auto"><span className="solid-paginator-label">Rows</span>
             <SolidSelect value={pageSize} onChange={(event) => handlePage({ first: 0, rows: Number(event.value) })}
               className="solid-paginator-select" options={pageSizeOptions.map((rows) => ({ label: String(rows), value: rows }))} native={false} menuPlacement="top" />
@@ -629,8 +698,10 @@ export function AgentJobsInboxPage() {
         <SolidDataTable value={inbox?.runs ?? []} dataKey="sessionId" rows={pageSize}
           first={offset} totalRecords={inbox?.total ?? 0} rowsPerPageOptions={pageSizeOptions}
           onPage={handlePage} onRowClick={({ data }) => setListSelected(data)}
-          rowClassName={() => styles.tableRow}
+          rowClassName={() => styles.tableRow} selectionMode="checkbox" selection={checkedRuns}
+          onSelectionChange={({ value }) => { if (!loading && !cancelling) setCheckedIds(new Set(value.map((run: Run) => run.id))); }}
           emptyMessage={error || (filters.review ? "No runs need your review." : "No background runs match these filters.")}>
+          <Column selectionMode="multiple" style={{ width: "2.5rem" }} />
           <Column field="agentTitle" header="Agent" />
           <Column field="hostRefId" header="Host Ref ID" body={(run: Run) => run.hostRefId || "—"} />
           <Column field="status" header="Status" body={(run: Run) => <RunStatus status={run.status} hasJob={run.hasJob} />} />
@@ -643,6 +714,20 @@ export function AgentJobsInboxPage() {
         </SolidDataTable>
       </div>
     </section>}
+    <SolidDialog open={cancelOpen} onOpenChange={(open) => { if (!cancelLock.current) setCancelOpen(open); }}
+      header="Cancel queued jobs" dismissible={!cancelling} className={styles.cancelDialog} style={{ width: "min(28rem, 94vw)" }}
+      footer={<><SolidButton variant="outline" disabled={cancelling} onClick={() => setCancelOpen(false)}>Keep jobs</SolidButton>
+        <SolidButton variant="destructive" leftIcon={<Ban size={16} />} loading={cancelling}
+          disabled={cancelling || queuedRuns.length === 0} onClick={() => void cancelSelectedJobs()}>
+          Cancel {queuedRuns.length} {queuedRuns.length === 1 ? "job" : "jobs"}
+        </SolidButton></>}>
+      <SolidDialogBody>
+        <div className={styles.cancelSummary}><span><Clock3 size={22} aria-hidden="true" /></span><div><strong>{queuedRuns.length} queued {queuedRuns.length === 1 ? "job" : "jobs"}</strong><p>Their associated sessions will also be cancelled.</p></div></div>
+        <p className={styles.cancelNote}>Only jobs still queued will be cancelled. Jobs that start running before confirmation will be skipped.</p>
+        {checkedRuns.length > queuedRuns.length && <p className={styles.cancelNote}>{checkedRuns.length - queuedRuns.length} selected jobs cannot be cancelled here and will be left unchanged.</p>}
+        {cancelError && <p className={styles.cancelError} role="alert">{cancelError}</p>}
+      </SolidDialogBody>
+    </SolidDialog>
     <SolidDialog className={styles.filterDialog} open={filterOpen} onOpenChange={setFilterOpen} header="Filter runs"
       style={{ width: "min(30rem, 94vw)" }} footer={<>
         <SolidButton variant="ghost" onClick={clearFilters}>Clear filters</SolidButton>
@@ -653,7 +738,7 @@ export function AgentJobsInboxPage() {
           <label>Agent name<input value={filterDraft.agent} onChange={(event) => setFilterDraft((value) => ({ ...value, agent: event.currentTarget.value }))} placeholder="Search agent" /></label>
           <label>Host ref ID<input value={filterDraft.hostRefId} onChange={(event) => setFilterDraft((value) => ({ ...value, hostRefId: event.currentTarget.value }))} placeholder="Exact host reference" /></label>
           <label>Session ID<input value={filterDraft.sessionId} onChange={(event) => setFilterDraft((value) => ({ ...value, sessionId: event.currentTarget.value }))} placeholder="Exact session ID" /></label>
-          <label>Status<SelectFilter value={filterDraft.status} onChange={(status) => setFilterDraft((value) => ({ ...value, status }))}
+          <label>Session status<SelectFilter value={filterDraft.status} onChange={(status) => setFilterDraft((value) => ({ ...value, status }))}
             options={statuses} /></label>
           <label>Trigger<SelectFilter value={filterDraft.trigger} onChange={(trigger) => setFilterDraft((value) => ({ ...value, trigger }))} options={triggers} /></label>
           <label>Runtime<SelectFilter value={filterDraft.runtime} onChange={(runtime) => setFilterDraft((value) => ({ ...value, runtime }))} options={runtimes} /></label>
@@ -678,4 +763,13 @@ export function AgentJobsInboxPage() {
 function SelectFilter({ value, options, onChange }: { value: string; options: string[]; onChange: (value: string) => void }) {
   return <SolidSelect value={value} onChange={(event) => onChange(event.value)}
     options={[{ label: "All", value: "" }, ...options.map((option) => ({ label: option.replaceAll("_", " "), value: option }))]} />;
+}
+
+function SelectionCheckbox({ checked, indeterminate = false, disabled, label, onChange }: {
+  checked: boolean; indeterminate?: boolean; disabled?: boolean; label: string; onChange: (checked: boolean) => void;
+}) {
+  return <input type="checkbox" className={styles.jobCheckbox} aria-label={label} checked={checked} disabled={disabled}
+    ref={(input) => { if (input) input.indeterminate = indeterminate; }}
+    onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}
+    onChange={(event) => onChange(event.currentTarget.checked)} />;
 }

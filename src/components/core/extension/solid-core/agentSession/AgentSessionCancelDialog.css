@@ -24,3 +24,11 @@
 .agent-session-cancel .is-amber { color: #b45309; }
 .agent-session-cancel .is-purple { color: #7c3aed; }
 .agent-session-cancel .is-slate { color: #667085; }
+
+.agent-session-cancel__scope { display: flex; flex-wrap: wrap; gap: .75rem; margin: 0; padding: 0; border: 0; }
+.agent-session-cancel__scope legend { margin-bottom: .65rem; font-size: 13px; font-weight: 600; }
+.agent-session-cancel__scope label { display: flex; flex: 1; align-items: center; gap: .5rem; padding: .7rem .8rem; border: 1px solid var(--surface-border, var(--border)); border-radius: 10px; font-size: 13px; cursor: pointer; }
+.agent-session-cancel__scope label:has(input:checked) { border-color: var(--primary-color, var(--primary)); background: color-mix(in srgb, var(--primary-color, var(--primary)) 6%, var(--surface-card, var(--card))); }
+.agent-session-cancel__scope label[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+.agent-session-cancel__scope input { margin: 0; accent-color: var(--primary-color, var(--primary)); }
+.agent-session-cancel__scope span { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--text-color-secondary, var(--muted-foreground)); }

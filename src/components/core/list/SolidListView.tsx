@@ -701,6 +701,7 @@ export const SolidListView = forwardRef<SolidListViewHandle, SolidListViewParams
 
   // Create a ref that always has the latest filters
   const latestFiltersRef = useRef<any>(filters);
+  const effectiveListQueryRef = useRef<any>(null);
   const latestFilterPredicatesRef = useRef<any>(filterPredicates);
   const latestSortFieldRef = useRef<string>(sortField);
   const latestSortOrderRef = useRef<1 | -1 | 0>(sortOrder);
@@ -861,6 +862,7 @@ export const SolidListView = forwardRef<SolidListViewHandle, SolidListViewParams
       }
     }
 
+    effectiveListQueryRef.current = structuredClone(queryData);
     const queryString = qs.stringify(queryData, { encodeValuesOnly: true });
 
     if (latestFilterPredicatesRef.current) {
@@ -1580,6 +1582,7 @@ export const SolidListView = forwardRef<SolidListViewHandle, SolidListViewParams
                           handleCustomButtonClick={handleCustomButtonClick}
                           selectedRecords={selectedRecords}
                           filters={filters}
+                          getListQuery={() => effectiveListQueryRef.current}
                         />
                       ))}
                   </div>
@@ -1654,6 +1657,7 @@ export const SolidListView = forwardRef<SolidListViewHandle, SolidListViewParams
                         setDialogVisible={setDialogVisible}
                         setShowSaveFilterPopup={setShowSaveFilterPopup}
                         filters={filters}
+                        getListQuery={() => effectiveListQueryRef.current}
                         hasAnyActiveFilters={hasAnyActiveFilters}
                         handleFetchUpdatedRecords={handleFetchUpdatedRecords}
                         setRecoverDialogVisible={setRecoverDialogVisible}
