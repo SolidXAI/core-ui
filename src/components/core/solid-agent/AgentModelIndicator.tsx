@@ -46,7 +46,6 @@ export const isVisionModel = (m?: ProviderModelInfo | string | null): boolean =>
     }
     return true;
 };
-const SPEED_PROVIDERS = new Set(["cursor"]);
 const SPEED_EXCLUDED_PROVIDERS = new Set(["antigravity"]);
 
 /**
@@ -262,9 +261,7 @@ export function AgentModelIndicator({
         !isNativeProvider &&
         !isAutoModel &&
         !SPEED_EXCLUDED_PROVIDERS.has(activeProvider) &&
-        (speedTiers.length > 0 ||
-            Boolean(activeModelInfo?.supports_fast) ||
-            SPEED_PROVIDERS.has(activeProvider));
+        (speedTiers.length > 0 || Boolean(activeModelInfo?.supports_fast));
     const activeModeObj = modes.find((m) => m.id === selectedMode) || modes.find((m) => m.is_default) || modes[0];
     const hasModeSupport = !isNativeProvider && modes.length > 0;
     const hasControlsSupport = !isNativeProvider && controls.length > 0;

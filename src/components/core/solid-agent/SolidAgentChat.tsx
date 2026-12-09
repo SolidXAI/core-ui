@@ -440,18 +440,12 @@ export function SolidAgentChat({
             setIsThinking(thinkActive);
         }
 
-        const isCursor = selectedProvider === "cursor";
-        const validSpeedTiers = (activeModelInfo.speed_tiers && activeModelInfo.speed_tiers.length > 0)
-            ? activeModelInfo.speed_tiers
-            : (isCursor ? [{ id: "standard", name: "Standard" }, { id: "fast", name: "Fast" }] : []);
+        const validSpeedTiers = activeModelInfo.speed_tiers || [];
 
         if (validSpeedTiers.length > 0) {
             const savedSpeed = getStoredSpeed(selectedProvider);
             const matchedSpeed = validSpeedTiers.find((s) => s.id === savedSpeed);
-            let nextSpeed = matchedSpeed ? matchedSpeed.id : (activeModelInfo.default_speed || "standard");
-            if (selectedProvider === "cursor" && activeModelInfo.id.endsWith("-fast")) {
-                nextSpeed = "fast";
-            }
+            const nextSpeed = matchedSpeed ? matchedSpeed.id : (activeModelInfo.default_speed || "standard");
             setSelectedSpeed(nextSpeed);
             const fastActive = nextSpeed === "fast";
             setIsFast(fastActive);
@@ -931,29 +925,10 @@ export function SolidAgentChat({
         setSelectedSpeed(newSpeed);
         setIsFast(fastBool);
 
-        let targetModel = selectedModel;
-        if (selectedProvider === "cursor" && models.length > 0) {
-            if (fastBool && !selectedModel.endsWith("-fast")) {
-                const cand = `${selectedModel}-fast`;
-                if (models.some((m) => m.id === cand)) targetModel = cand;
-            } else if (!fastBool && selectedModel.endsWith("-fast")) {
-                const cand = selectedModel.slice(0, -5);
-                if (models.some((m) => m.id === cand)) targetModel = cand;
-            }
-        }
-
-        if (targetModel !== selectedModel) {
-            setSelectedModel(targetModel);
-            runtime?.updateModel(targetModel, selectedProvider, {
-                speed: newSpeed,
-                fast: fastBool,
-            });
-        } else {
-            runtime?.updateSessionOptions({
-                speed: newSpeed,
-                fast: fastBool,
-            });
-        }
+        runtime?.updateSessionOptions({
+            speed: newSpeed,
+            fast: fastBool,
+        });
     };
 
     const handleFastToggle = () => {
