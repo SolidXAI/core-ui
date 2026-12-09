@@ -578,7 +578,14 @@ type RelationCache = Map<string, { label: string; value: number }>;
 
 
 
-export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handleApplyCustomFilter, showSaveFilterPopup, setShowSaveFilterPopup, filterPredicates, allowMultipleSavedFilters = false }: any, ref) => {
+export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handleApplyCustomFilter, showSaveFilterPopup, setShowSaveFilterPopup, filterPredicates, allowMultipleSavedFilters = false, disablePersistence = false }: any, ref) => {
+    const readPersistedFilter = () => disablePersistence ? null : getFilterObjectFromLocalStorage();
+    const writePersistedFilter = (filter: any) => {
+        if (!disablePersistence) setFilterObjectToLocalStorage(filter);
+    };
+    const clearPersistedFilter = () => {
+        if (!disablePersistence) clearFilterObjectFromLocalStorage();
+    };
     const dispatch = useDispatch();
     type OverlayOption =
         | { id: string; kind: "field"; field: any }
@@ -1003,7 +1010,7 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
         setShowOverlay(false);
         setShowChipManager(false);
         setInputValue("");
-        clearFilterObjectFromLocalStorage();
+        clearPersistedFilter();
 
         setHasSearched(true);
         setRefreshKey((prev) => prev + 1);
@@ -1037,13 +1044,13 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
 
     useEffect(() => {
         if (!viewData?.data?.solidView?.id) return;
-        void syncFilterUiStateFromSharedSource(getFilterObjectFromLocalStorage());
+        void syncFilterUiStateFromSharedSource(readPersistedFilter());
     }, [syncFilterUiStateFromSharedSource, viewData?.data?.solidView?.id]);
 
     useEffect(() => {
         const fn = async () => {
             if (savedFiltersLoaded) {
-                const queryObject = getFilterObjectFromLocalStorage();
+                const queryObject = readPersistedFilter();
                 await syncFilterUiStateFromSharedSource(queryObject);
 
                 setRefreshKey((prev) => prev + 1)
@@ -1474,7 +1481,7 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
     const persistActiveSavedFilters = (items: any[]) => {
         const first = items[0];
         const persistedFilter = {
-            ...(getFilterObjectFromLocalStorage() || {}),
+            ...(readPersistedFilter() || {}),
             saved_filter_items: items.map((item) => ({
                 id: item.data?.id ?? null,
                 systemKey: item.data?.systemKey ?? null,
@@ -1489,7 +1496,7 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
             saved_filter_name: items.length === 1 ? first.data?.name ?? null : null,
         };
         delete persistedFilter.finalFullFilter;
-        setFilterObjectToLocalStorage(persistedFilter);
+        writePersistedFilter(persistedFilter);
     };
 
     const persistActiveSavedFilter = (savedFilter: any, filterJson: any, variables: Record<string, any>) => {
@@ -1498,7 +1505,7 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
             return;
         }
         const persistedFilter = {
-            ...(getFilterObjectFromLocalStorage() || {}),
+            ...(readPersistedFilter() || {}),
             custom_filter_predicate: null,
             search_predicate: null,
             predefined_search_predicate: null,
@@ -1511,7 +1518,7 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
             chip_order: [getSavedFilterChipId(savedFilter)],
         };
         delete persistedFilter.finalFullFilter;
-        setFilterObjectToLocalStorage(persistedFilter);
+        writePersistedFilter(persistedFilter);
     };
 
     const clearActiveSavedFilter = () => {
@@ -1522,7 +1529,7 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
         setShowSavedFilterComponent(false);
 
         const persistedFilter = {
-            ...(getFilterObjectFromLocalStorage() || {}),
+            ...(readPersistedFilter() || {}),
             saved_filter_items: [],
             saved_filter_predicate: null,
             saved_filter_variables: {},
@@ -1532,7 +1539,7 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
             chip_order: chipOrder.filter((id) => !id.startsWith("saved-filter:")),
         };
         delete persistedFilter.finalFullFilter;
-        setFilterObjectToLocalStorage(persistedFilter);
+        writePersistedFilter(persistedFilter);
 
         setHasSearched(true);
         setRefreshKey((prev) => prev + 1);

@@ -75,6 +75,7 @@ type SolidListViewParams = {
   handleAddClickForEmbeddedView?: any;
   handleEditClickForEmbeddedView?: any;
   embeded?: boolean;
+  enableEmbeddedSearch?: boolean;
   embededFieldRelationType?: string;
   customLayout?: any;
   customFilter?: any;
@@ -863,7 +864,7 @@ export const SolidListView = forwardRef<SolidListViewHandle, SolidListViewParams
 
     const queryString = qs.stringify(queryData, { encodeValuesOnly: true });
 
-    if (latestFilterPredicatesRef.current) {
+    if (latestFilterPredicatesRef.current && params.embeded !== true) {
       const fileterTobeStored = structuredClone(queryData);
       fileterTobeStored.finalFullFilter = fileterTobeStored.filters;
       delete fileterTobeStored.filters;
@@ -1528,7 +1529,7 @@ export const SolidListView = forwardRef<SolidListViewHandle, SolidListViewParams
                       {solidListViewMetaData?.data?.solidView?.action?.displayName || solidListViewMetaData?.data?.solidView?.displayName}
                     </p>
                   </div> */}
-                  {params.embeded === false && (
+                  {(params.embeded === false || (params.embeded === true && params.enableEmbeddedSearch)) && (
                     <>
 
                       {/* Global search element: always visible on desktop (lg+), toggled via search button below lg */}
@@ -1547,6 +1548,7 @@ export const SolidListView = forwardRef<SolidListViewHandle, SolidListViewParams
                           handleApplyCustomFilter={handleApplyCustomFilter}
                           filterPredicates={filterPredicates}
                           allowMultipleSavedFilters
+                          disablePersistence={params.embeded === true}
                         >
                         </SolidGlobalSearchElement>
                       </div>
@@ -1556,7 +1558,7 @@ export const SolidListView = forwardRef<SolidListViewHandle, SolidListViewParams
                 </div>
                 <div className="flex items-center solid-header-buttons-wrapper solid-list-toolbar-actions lg:ml-auto">
                   <SolidHeaderRequestStatus label={headerRequestStatusLabel} />
-                  {params.embeded === false && (
+                  {(params.embeded === false || (params.embeded === true && params.enableEmbeddedSearch)) && (
                     <div className="solid-list-search-toggle">
                       <SolidButton
                         type="button"

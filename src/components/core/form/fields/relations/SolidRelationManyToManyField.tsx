@@ -626,7 +626,7 @@ export const DefaultRelationManyToManyListFormEditWidget = ({ formik, fieldConte
                     </div>
                 )}
                 {listViewParams && (
-                    <SolidListView key={refreshList.toString()} {...listViewParams} embededFieldRelationType="many-to-many" handleAddClickForEmbeddedView={handleAddClickForEmbeddedView} handleEditClickForEmbeddedView={handleEditClickForEmbeddedView} handleDeleteClick={handleDeleteClick} />
+                    <SolidListView key={refreshList.toString()} {...listViewParams} enableEmbeddedSearch embededFieldRelationType="many-to-many" handleAddClickForEmbeddedView={handleAddClickForEmbeddedView} handleEditClickForEmbeddedView={handleEditClickForEmbeddedView} handleDeleteClick={handleDeleteClick} />
                 )}
                 {readOnlyPermission !== true && formViewParams && (
                     <RenderSolidFormEmbededView
