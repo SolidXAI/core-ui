@@ -176,7 +176,7 @@ export function AgentComposer({
                                 pickCommand(cmd);
                             }}
                         >
-                            <span className={styles.popoverCmd}>/{cmd.name.replace(/^\//, "")}</span>
+                            <span className={styles.popoverCmd}>/{cmd.name.replace(/^\//, "")}{cmd.hint ? ` ${cmd.hint}` : ""}</span>
                             {cmd.description && <span className={styles.popoverDesc}>{cmd.description}</span>}
                         </button>
                     ))}

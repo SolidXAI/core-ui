@@ -120,7 +120,8 @@ export interface AgentUsageStats {
 }
 
 /** A slash command advertised by the agent in `session_started`. */
-export type AgentCommand = { name: string; description?: string };
+/** A slash command; ``hint`` says what argument it takes, when the agent says so. */
+export type AgentCommand = { name: string; description?: string; hint?: string };
 
 // ── Inbound ───────────────────────────────────────────────────────────────────
 

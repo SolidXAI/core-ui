@@ -36,6 +36,20 @@ export type AgentThreadState = {
     reviewResuming: boolean;
 };
 
+/** Why a turn that did not end normally stopped, in words for the user (the CLI's own stop reasons). */
+const STOP_REASON_NOTICES: Record<string, string> = {
+    max_tokens: "The answer was cut off: the model reached its output limit.",
+    max_turn_requests: "The answer was cut off: the model reached its limit of steps for one turn.",
+    refusal: "The model declined to answer this request.",
+};
+
+/** A short note in the thread (the same look as "Stopped."), shown once even if the live frame and the stored event both arrive. */
+function pushNotice(state: AgentThreadState, message: string, at: number) {
+    const last = state.items[state.items.length - 1];
+    if (last?.eventType === AgentEventTypes.executionCancelled && last.eventData?.message === message) return;
+    state.items.push({ id: nextItemId("notice"), at, eventType: AgentEventTypes.executionCancelled, eventData: { message } });
+}
+
 export function createThreadState(): AgentThreadState {
     return {
         items: [],
@@ -304,6 +318,13 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
             }
             break;
 
+        case "Notice": {
+            // The runtime telling the user something about this chat (for example, that the CLI cannot use the agent's tools).
+            const message = eventData.message ?? frame.message;
+            if (typeof message === "string" && message) pushNotice(state, message, at);
+            break;
+        }
+
         case "commands_updated": {
             const cmds = frame.commands ?? eventData.commands;
             if (Array.isArray(cmds)) state.commands = cmds;
@@ -537,6 +558,8 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
                     compactAt: eventData.compaction_threshold !== undefined ? eventData.compaction_threshold : state.usage?.compactAt ?? null,
                 };
             }
+            const stopNotice = STOP_REASON_NOTICES[eventData.stop_reason ?? frame.stop_reason];
+            if (stopNotice) pushNotice(state, stopNotice, at);
             endTurn(state);
             state.turnStreamed = true;
             break;
