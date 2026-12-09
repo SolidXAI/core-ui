@@ -413,7 +413,7 @@ export function SolidAgentChat({
     const messageInputs = inputs ?? collectedInputs ?? undefined;
 
     const activeModelInfo = useMemo(() => {
-        return models.find((m) => m.id === selectedModel) || (models.length > 0 ? models[0] : null);
+        return selectedModel ? models.find((m) => m.id === selectedModel) : models.find((m) => m.is_default) || models[0];
     }, [models, selectedModel]);
 
     const canAttach = useMemo(() => {
@@ -440,10 +440,10 @@ export function SolidAgentChat({
             setIsThinking(thinkActive);
         }
 
-        const isCodexOrCursor = selectedProvider === "codex" || selectedProvider === "cursor";
+        const isCursor = selectedProvider === "cursor";
         const validSpeedTiers = (activeModelInfo.speed_tiers && activeModelInfo.speed_tiers.length > 0)
             ? activeModelInfo.speed_tiers
-            : (isCodexOrCursor ? [{ id: "standard", name: "Standard" }, { id: "fast", name: "Fast" }] : []);
+            : (isCursor ? [{ id: "standard", name: "Standard" }, { id: "fast", name: "Fast" }] : []);
 
         if (validSpeedTiers.length > 0) {
             const savedSpeed = getStoredSpeed(selectedProvider);
@@ -567,9 +567,7 @@ export function SolidAgentChat({
         fetchProviderModels(agentUrl, selectedProvider).then((res) => {
             if (!alive) return;
             const nextModels = res?.models || [];
-            if (nextModels.length > 0) {
-                setModels(nextModels);
-            }
+            setModels(nextModels);
             const nextModes = res?.modes || [];
             setModes(nextModes);
             const savedMode = getStoredMode(selectedProvider);
@@ -871,25 +869,19 @@ export function SolidAgentChat({
         setHistorySearchQuery("");
         try {
             const targetProvider = session.provider || selectedProvider;
-            const targetModel = session.model || selectedModel;
-
-            let targetModels = models;
+            let fallbackModel = models.find((m) => m.is_default)?.id || models[0]?.id || "";
             if (targetProvider && targetProvider !== selectedProvider) {
                 const res = await fetchProviderModels(agentUrl, targetProvider);
-                targetModels = res?.models || [];
+                const targetModels = res?.models || [];
+                fallbackModel = res?.default_model || targetModels[0]?.id || "";
                 skipProviderEffectRef.current = targetProvider;
                 setSelectedProvider(targetProvider);
-                if (targetModels.length > 0) {
-                    setModels(targetModels);
-                }
+                setModels(targetModels);
                 setModes(res?.modes || []);
                 setAdapterControls(res?.controls || []);
             }
 
-            const resolvedModel = targetModel || targetModels[0]?.id || "";
-            if (resolvedModel) {
-                setSelectedModel(resolvedModel);
-            }
+            setSelectedModel(session.model || fallbackModel);
 
             // Resume strictly by session_id; session_started hydrates the stored provider, model, mode, reasoning, speed, and controls.
             runtime?.resume(session.session_id, undefined, undefined, undefined, isRunning);
@@ -1178,10 +1170,15 @@ export function SolidAgentChat({
                 const nextProvider = payload.provider;
                 skipProviderEffectRef.current = nextProvider;
                 setSelectedProvider(nextProvider);
+                setModels([]);
+                setModes([]);
+                setAdapterControls([]);
+                setSelectedModel(payload.model || "");
+                if (payload.model) setStoredProviderAndModel(nextProvider, payload.model);
                 applySnapshotOptions();
                 fetchProviderModels(agentUrl, nextProvider).then((res) => {
                     const nextModels = res?.models || [];
-                    if (nextModels.length > 0) setModels(nextModels);
+                    setModels(nextModels);
                     const nextModes = res?.modes || [];
                     setModes(nextModes);
                     const nextControls = res?.controls || [];
@@ -1200,14 +1197,11 @@ export function SolidAgentChat({
                         }
                         setSelectedControls(mergedCtrls);
                     }
-                    if (payload.model) {
-                        setSelectedModel(payload.model);
-                        setStoredProviderAndModel(nextProvider, payload.model);
-                    } else {
+                    if (!payload.model) {
                         const saved = getStoredModel(nextProvider);
                         const matched = nextModels.find((m) => m.id === saved);
                         const fallback = matched ? matched.id : (res?.default_model || nextModels[0]?.id || "");
-                        if (fallback) setSelectedModel(fallback);
+                        if (fallback) setSelectedModel((current) => current || fallback);
                     }
                 });
             } else {

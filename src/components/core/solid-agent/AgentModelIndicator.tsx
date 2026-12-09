@@ -46,7 +46,7 @@ export const isVisionModel = (m?: ProviderModelInfo | string | null): boolean =>
     }
     return true;
 };
-const SPEED_PROVIDERS = new Set(["codex", "cursor"]);
+const SPEED_PROVIDERS = new Set(["cursor"]);
 const SPEED_EXCLUDED_PROVIDERS = new Set(["antigravity"]);
 
 /**
@@ -181,12 +181,15 @@ export function AgentModelIndicator({
         };
     }, [modelOpen]);
 
+    const isNativeProvider = !activeProvider || activeProvider === "solidx";
     const activeProviderInfo = providers.find((p) => p.id === activeProvider);
-    const activeModelInfo = models.find((m) => m.id === activeModel) || (models.length > 0 ? models[0] : undefined);
+    const activeModelInfo = activeModel
+        ? models.find((m) => m.id === activeModel)
+        : models.find((m) => m.is_default) || models[0];
 
     let rawModelLabel = "Native";
-    if (activeProviderInfo && activeProviderInfo.id !== "solidx") {
-        rawModelLabel = activeModelInfo ? activeModelInfo.name || activeModelInfo.id : activeProviderInfo.name;
+    if (!isNativeProvider) {
+        rawModelLabel = activeModelInfo?.name || activeModelInfo?.id || activeModel || activeProviderInfo?.name || activeProvider;
     } else if (assignments?.reasoning?.model) {
         rawModelLabel = assignments.reasoning.model;
     } else if (activeModel) {
@@ -198,9 +201,7 @@ export function AgentModelIndicator({
     const displayModelLabel = formatSelectedModelLabel(rawModelLabel);
 
     const hasCliModels = models && models.length > 0;
-    const hasAssignments = assignments && (assignments.fast || assignments.reasoning);
-
-    const isNativeProvider = !activeProvider || activeProvider === "solidx";
+    const hasAssignments = isNativeProvider && assignments && (assignments.fast || assignments.reasoning);
 
     const effectiveModelId = activeModel || activeModelInfo?.id || (models.length === 0 ? "auto" : "");
     const isAutoModel =
@@ -298,7 +299,11 @@ export function AgentModelIndicator({
             : "";
 
     if (!hasCliModels && !hasAssignments && providers.length <= 1 && !hasReasoningSupport && !hasSpeedSupport && !hasModeSupport && !hasControlsSupport) {
-        return null;
+        return !isNativeProvider && activeModel ? (
+            <div className={styles.composerControlsGroup}>
+                <span className={styles.modelInfoModelText} title={rawModelLabel}>{displayModelLabel}</span>
+            </div>
+        ) : null;
     }
 
     return (
