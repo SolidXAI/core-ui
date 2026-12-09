@@ -1,8 +1,8 @@
 import React from "react";
-import { Ban, CheckCircle2, Clock3, Filter, Inbox as InboxIcon, List, RefreshCw } from "lucide-react";
+import { ArrowDownWideNarrow, Ban, CheckCircle2, Clock3, Filter, Inbox as InboxIcon, Pencil, RefreshCw } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
-import { SolidButton, SolidDialog, SolidDialogBody, SolidSelect } from "../../../../components/shad-cn-ui";
-import { Column, SolidDataTable } from "../../../../components/core/list/SolidDataTable";
+import { SolidButton, SolidDialog, SolidDialogBody, SolidDropdownMenu, SolidDropdownMenuContent, SolidDropdownMenuLabel,
+  SolidDropdownMenuRadioGroup, SolidDropdownMenuRadioItem, SolidDropdownMenuTrigger } from "../../../../components/shad-cn-ui";
 import { historyToItems, isSameAssistantContent } from "../../../../components/core/solid-agent/agentEvents";
 import { resolveAttachmentMedia } from "../../../../components/core/solid-agent/client/agentAttachmentMedia";
 import { AgentComposer } from "../../../../components/core/solid-agent/composer/AgentComposer";
@@ -13,7 +13,7 @@ import { AgentEventTypes, type AgentChatItem, type AgentWireFrame } from "../../
 import chatStyles from "../../../../components/core/solid-agent/SolidAgent.module.css";
 import { solidAxios } from "../../../../http/solidHttp";
 import styles from "./AgentJobsInboxPage.module.css";
-import { JobStatusFilter, readJobStatuses } from "./JobStatusFilter";
+import { AgentJobsInboxFilters, readJobStatuses, sessionStatuses, triggers, runtimes, type InboxFilters } from "./AgentJobsInboxFilters";
 
 type Run = {
   id: number;
@@ -52,7 +52,6 @@ type RunDetail = {
   pendingRequest: HumanReview | null;
 };
 type Inbox = { runs: Run[]; hasMore: boolean; total: number };
-type InboxFilters = { review: boolean; agent: string; hostRefId: string; sessionId: string; status: string; jobStatus: string; trigger: string; runtime: string; startedFrom: string; startedTo: string };
 type Message = AgentWireFrame & { id: string; timestamp: string };
 type HistoryPage = { messages: Message[]; has_more: boolean };
 
@@ -74,10 +73,6 @@ function requestItems(requests: RequestHistory[], pendingId: number | undefined,
 const inboxPath = "/agent-session/inbox";
 const initialPageSize = 25;
 const pageSizeOptions = [10, 25, 50, 100];
-const emptyFilters: InboxFilters = { review: false, agent: "", hostRefId: "", sessionId: "", status: "", jobStatus: "", trigger: "", runtime: "", startedFrom: "", startedTo: "" };
-const statuses = ["queued", "running", "active", "awaiting_input", "awaiting_approval", "completed", "failed", "cancelled", "expired"];
-const triggers = ["api", "webhook"];
-const runtimes = ["solidx", "agentHub"];
 const inboxFilterKeys = ["review", "agent", "hostRefId", "sessionId", "status", "jobStatus", "trigger", "runtime", "startedFrom", "startedTo"] as const;
 const sortOptions = [
   { label: "Recent activity", value: "last_active_desc" },
@@ -108,7 +103,7 @@ function readInboxFilters(search: string): InboxFilters {
     agent: params.get("agent")?.trim() ?? "",
     hostRefId: params.get("hostRefId")?.trim() ?? "",
     sessionId: params.get("sessionId")?.trim() ?? "",
-    status: readOption("status", statuses),
+    status: readOption("status", sessionStatuses),
     jobStatus: readJobStatuses(params.get("jobStatus") ?? "").join(","),
     trigger: readOption("trigger", triggers),
     runtime: readOption("runtime", runtimes),
@@ -158,7 +153,7 @@ function runFailureMessage(error: RunDetail["error"]): string | null {
   }
 }
 
-function OpenRun({ run, revision, onChange, hideHeader = false }: { run: Run; revision: number; onChange: () => void; hideHeader?: boolean }) {
+function OpenRun({ run, revision, onChange }: { run: Run; revision: number; onChange: () => void }) {
   const path = `${inboxPath}/${encodeURIComponent(run.sessionId)}`;
   const [detail, setDetail] = React.useState<RunDetail | null>(null);
   const [messages, setMessages] = React.useState<Message[]>([]);
@@ -387,14 +382,14 @@ function OpenRun({ run, revision, onChange, hideHeader = false }: { run: Run; re
     return result;
   }, [accepted, detail, hasOlder, messages, request, requestId, run.lastActiveAt, submitting, transcript]);
   return <section className={styles.panel} aria-label="Selected run">
-    {!hideHeader && <header className={styles.runHeader}>
+    <header className={styles.runHeader}>
       <div><h2>{run.agentTitle ?? "Agent run"}</h2>
         <div className={styles.runMeta}><RunStatus status={status} hasJob={hasJob} />
           {canConnect && <span role="status">{connection}</span>}
           {run.hostRefId && <span title="Host reference ID">Ref {run.hostRefId}</span>}
         </div>
       </div>
-    </header>}
+    </header>
     <div className={styles.runBody}>
     {hasJob === false && <p className={styles.notice}>This session has no job for a worker to run.</p>}
     {error && <p className={styles.notice} role="alert">{error}</p>}
@@ -424,15 +419,12 @@ function OpenRun({ run, revision, onChange, hideHeader = false }: { run: Run; re
 
 export function AgentJobsInboxPage() {
   const [params, setParams] = useSearchParams();
-  const querySearch = params.get("q")?.trim() ?? "";
   const currentSort = sortOptions.some((option) => option.value === params.get("sort"))
     ? params.get("sort") as InboxSort : defaultSort;
-  const [searchText, setSearchText] = React.useState(querySearch);
   const filterSearch = new URLSearchParams(inboxFilterKeys.flatMap(key => params.has(key) ? [[key, params.get(key)!]] : [])).toString();
   const filters = React.useMemo(() => readInboxFilters(filterSearch), [filterSearch]);
-  const [filterDraft, setFilterDraft] = React.useState<InboxFilters>(emptyFilters);
   const [filterOpen, setFilterOpen] = React.useState(false);
-  const [layout, setLayout] = React.useState<"inbox" | "list">("inbox");
+  const [editingPageSize, setEditingPageSize] = React.useState(false);
   const [offset, setOffset] = React.useState(0);
   const [pageSize, setPageSize] = React.useState(initialPageSize);
   const [inbox, setInbox] = React.useState<Inbox | null>(null);
@@ -448,9 +440,8 @@ export function AgentJobsInboxPage() {
   const refresh = React.useCallback(() => setRevision((current) => current + 1), []);
   const selectedId = params.get("run");
   const [selected, setSelected] = React.useState<Run>();
-  const [listSelected, setListSelected] = React.useState<Run | null>(null);
   const [selectionError, setSelectionError] = React.useState("");
-  const appliedFilterCount = Object.entries(filters).filter(([key, value]) => key !== "review" && key !== "jobStatus" && Boolean(value)).length;
+  const appliedFilterCount = Object.values(filters).filter(Boolean).length;
   const pageRuns = inbox?.runs ?? [];
   const checkedRuns = pageRuns.filter((run) => checkedIds.has(run.id));
   const queuedRuns = checkedRuns.filter((run) => run.jobStatus === "queued" && run.status === "queued"
@@ -460,7 +451,7 @@ export function AgentJobsInboxPage() {
   React.useEffect(() => {
     setCheckedIds(new Set());
     setCancelResult("");
-  }, [filterSearch, querySearch, offset, pageSize]);
+  }, [filterSearch, offset, pageSize]);
   const toggleChecked = (id: number, checked: boolean) => setCheckedIds((current) => {
     const next = new Set(current);
     if (checked) next.add(id); else next.delete(id);
@@ -483,23 +474,6 @@ export function AgentJobsInboxPage() {
   }, [selectedId, visibleRun]);
 
   React.useEffect(() => {
-    setSearchText(querySearch);
-  }, [querySearch]);
-
-  React.useEffect(() => {
-    const nextSearch = searchText.trim();
-    if (nextSearch === querySearch) return;
-    const timer = window.setTimeout(() => {
-      const nextParams = new URLSearchParams(params);
-      if (nextSearch) nextParams.set("q", nextSearch);
-      else nextParams.delete("q");
-      setParams(nextParams, { replace: true });
-      setOffset(0);
-    }, 300);
-    return () => window.clearTimeout(timer);
-  }, [querySearch, searchText, params, setParams]);
-
-  React.useEffect(() => {
     const abort = new AbortController();
     let reading = false;
     setLoading(true);
@@ -510,7 +484,6 @@ export function AgentJobsInboxPage() {
         const response = await solidAxios.get<{ data: Inbox }>(inboxPath, {
           params: {
             review: filters.review, offset, limit: pageSize,
-            ...(querySearch ? { q: querySearch } : {}),
             sort: currentSort,
             ...(filters.agent ? { agent: filters.agent } : {}),
             ...(filters.hostRefId ? { hostRefId: filters.hostRefId } : {}),
@@ -539,10 +512,11 @@ export function AgentJobsInboxPage() {
     void list();
     const poll = window.setInterval(() => void list(), 10000);
     return () => { abort.abort(); window.clearInterval(poll); };
-  }, [offset, pageSize, filters, querySearch, currentSort, revision]);
+  }, [offset, pageSize, filters, currentSort, revision]);
 
   const updateFilters = (next: InboxFilters) => {
     const nextParams = new URLSearchParams(params);
+    nextParams.delete("q");
     for (const key of inboxFilterKeys) {
       if (next[key]) nextParams.set(key, String(next[key]));
       else nextParams.delete(key);
@@ -573,18 +547,11 @@ export function AgentJobsInboxPage() {
       setCancelling(false);
     }
   };
-  const applyFilters = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (filterDraft.startedFrom && filterDraft.startedTo && filterDraft.startedFrom > filterDraft.startedTo) return;
-    updateFilters({ ...filterDraft, agent: filterDraft.agent.trim(), hostRefId: filterDraft.hostRefId.trim(),
-      sessionId: filterDraft.sessionId.trim() });
+  const changePageSize = (value: number) => {
+    setPageSize(value);
+    setOffset(0);
+    setEditingPageSize(false);
   };
-  const clearFilters = () => {
-    setFilterDraft(emptyFilters);
-    updateFilters(emptyFilters);
-  };
-  const handlePage = (event: { first: number; rows: number }) => { setOffset(event.first); setPageSize(event.rows); };
-  const toggleReview = () => updateFilters({ ...filters, review: !filters.review });
   const changeSort = (sort: InboxSort) => {
     const nextParams = new URLSearchParams(params);
     if (sort === defaultSort) nextParams.delete("sort");
@@ -616,40 +583,46 @@ export function AgentJobsInboxPage() {
 
   return <main className={styles.inbox}>
     <header className={`page-header solid-list-toolbar ${styles.toolbar}`}>
-      <label className={styles.search} aria-label="Search runs">
-        <input type="search" value={searchText} onChange={(event) => setSearchText(event.currentTarget.value)}
-          placeholder="Search agent, session ID, or status" />
-      </label>
       <div className="solid-list-toolbar-actions">
         {checkedRuns.length > 0 && <span className={styles.selectionCount}>{checkedRuns.length} selected</span>}
         <SolidButton variant="destructive" size="sm" leftIcon={<Ban size={16} />}
           disabled={queuedRuns.length === 0 || cancelling || loading} onClick={() => { setCancelError(""); setCancelOpen(true); }}>
           {queuedRuns.length ? `Cancel queued (${queuedRuns.length})` : "Cancel queued"}
         </SolidButton>
-        <JobStatusFilter value={filters.jobStatus} onChange={(jobStatus) => updateFilters({ ...filters, jobStatus })} />
         <SolidButton variant="secondary" size="sm" leftIcon={<RefreshCw size={16} />} onClick={refresh} aria-label="Refresh inbox" title="Refresh inbox" />
         <span className={styles.filterAction}>
-          <SolidButton variant="secondary" size="sm" leftIcon={<Filter size={16} />} onClick={() => { setFilterDraft(filters); setFilterOpen(true); }}
+          <SolidButton variant="secondary" size="sm" leftIcon={<Filter size={16} />} onClick={() => setFilterOpen(true)}
             aria-label={appliedFilterCount ? `Filters, ${appliedFilterCount} applied` : "Filters"} title="Filter runs" />
           {appliedFilterCount > 0 && <span className={styles.filterCount} aria-hidden="true">{appliedFilterCount}</span>}
         </span>
-        <SolidButton variant="secondary" size="sm" leftIcon={layout === "inbox" ? <List size={16} /> : <InboxIcon size={16} />}
-          onClick={() => setLayout((current) => current === "inbox" ? "list" : "inbox")}
-          aria-label={layout === "inbox" ? "Switch to list view" : "Switch to inbox view"}
-          title={layout === "inbox" ? "Switch to list view" : "Switch to inbox view"} />
+        <SolidDropdownMenu>
+          <SolidDropdownMenuTrigger asChild>
+            <SolidButton variant="secondary" size="sm" leftIcon={<ArrowDownWideNarrow size={16} />}
+              aria-label="Sort runs" title={`Sort: ${sortOptions.find((option) => option.value === currentSort)?.label}`} />
+          </SolidDropdownMenuTrigger>
+          <SolidDropdownMenuContent className={styles.sortMenu} align="start">
+            <SolidDropdownMenuLabel>Sort by</SolidDropdownMenuLabel>
+            <SolidDropdownMenuRadioGroup value={currentSort} onValueChange={changeSort}>
+              {sortOptions.map((option) => <SolidDropdownMenuRadioItem key={option.value} value={option.value}>{option.label}</SolidDropdownMenuRadioItem>)}
+            </SolidDropdownMenuRadioGroup>
+          </SolidDropdownMenuContent>
+        </SolidDropdownMenu>
       </div>
     </header>
     {error && <p className={styles.notice} role="alert">{error}</p>}
     {cancelResult && <p className={`${styles.notice} ${styles.successNotice}`} role="status"><CheckCircle2 size={16} aria-hidden="true" />{cancelResult}</p>}
-    {layout === "inbox" ? <div className={styles.columns}>
+    <div className={styles.columns}>
       <section className={styles.panel} aria-label="Background runs">
         <div className={styles.listHeader}>
-          <div className={styles.listHeaderTitle}><label className={styles.selectPage}>{selectAllCheckbox}<strong>Select all</strong></label><span>{inbox?.total ?? 0} runs</span></div>
-          <div className={styles.listHeaderControls}>
-            <SolidButton size="sm" variant={filters.review ? "primary" : "secondary"} aria-pressed={filters.review}
-              className={filters.review ? styles.reviewToggleActive : styles.reviewToggle} onClick={toggleReview}>Needs review</SolidButton>
-            <label className={styles.sortLabel}><span>Sort</span><SolidSelect value={currentSort} onChange={(event) => changeSort(event.value as InboxSort)}
-              className={styles.sortSelect} options={sortOptions} native={false} menuPlacement="bottom" /></label>
+          <label className={styles.selectPage}>{selectAllCheckbox}<strong>Select all</strong></label>
+          <div className={styles.pageRange} aria-label="Run pagination" aria-live="polite">
+            <span>{first}–</span>{editingPageSize ? <select autoFocus aria-label="Runs per page" value={pageSize}
+              onChange={(event) => changePageSize(Number(event.currentTarget.value))} onBlur={() => setEditingPageSize(false)}
+              onKeyDown={(event) => { if (event.key === "Escape") setEditingPageSize(false); }}>
+              {pageSizeOptions.map((value) => <option key={value} value={value}>{value}</option>)}
+            </select> : <button type="button" className={styles.editPageSize} aria-label={`Change page size, currently ${pageSize}`} title="Change page size"
+              onClick={() => setEditingPageSize(true)}>{last}<Pencil size={11} aria-hidden="true" /></button>}
+            <span> of {inbox?.total ?? 0}</span>
           </div>
         </div>
         <div className={styles.listScroll}>
@@ -666,18 +639,11 @@ export function AgentJobsInboxPage() {
               <span>Last active <time dateTime={run.lastActiveAt}>{new Date(run.lastActiveAt).toLocaleString()}</time></span></span>
           </button></div>)}
         </div>
-        <div className={`${styles.inboxPaginator} solid-table-paginator solid-table-paginator-align-end`}>
-          <div className="solid-paginator-meta flex items-center gap-2 sm:ml-auto"><span className="solid-paginator-label">Rows</span>
-            <SolidSelect value={pageSize} onChange={(event) => handlePage({ first: 0, rows: Number(event.value) })}
-              className="solid-paginator-select" options={pageSizeOptions.map((rows) => ({ label: String(rows), value: rows }))} native={false} menuPlacement="top" />
-            <span className="solid-paginator-report">{first}–{last} of {inbox?.total ?? 0}</span>
-          </div>
-          <div className="solid-paginator-actions flex items-center gap-2">
-            <button type="button" className="solid-paginator-btn" disabled={offset === 0}
-              onClick={() => setOffset(Math.max(0, offset - pageSize))}>Previous</button>
-            <button type="button" className="solid-paginator-btn" disabled={!inbox?.hasMore}
-              onClick={() => setOffset(offset + pageSize)}>Next</button>
-          </div>
+        <div className={`${styles.inboxPaginator} solid-table-paginator`}>
+          <button type="button" className="solid-paginator-btn" disabled={offset === 0 || loading}
+            onClick={() => setOffset(Math.max(0, offset - pageSize))}>Previous</button>
+          <button type="button" className="solid-paginator-btn" disabled={!inbox?.hasMore || loading}
+            onClick={() => setOffset(offset + pageSize)}>Next</button>
         </div>
       </section>
       {open ? <OpenRun key={open.sessionId} run={open} revision={revision} onChange={refresh} />
@@ -687,33 +653,7 @@ export function AgentJobsInboxPage() {
           <p role={selectionError ? "alert" : "status"}>{selectionError || (selectedId ? "Loading its latest messages and status." : "Select a run to see its messages, progress, and pending requests.")}</p>
         {inbox && <span className={styles.reviewSummary}>{reviewCountOnPage} run{reviewCountOnPage === 1 ? "" : "s"} awaiting input or approval on this page</span>}
         </div>}
-    </div> : <section className={`${styles.panel} ${styles.tablePanel}`} aria-label="Background runs list" style={{ flexDirection: "column" }}>
-      <div className={styles.tableControls}>
-        <SolidButton size="sm" variant={filters.review ? "primary" : "secondary"} aria-pressed={filters.review}
-          className={filters.review ? styles.reviewToggleActive : styles.reviewToggle} onClick={toggleReview}>Needs review</SolidButton>
-        <label className={styles.sortLabel}><span>Sort</span><SolidSelect value={currentSort} onChange={(event) => changeSort(event.value as InboxSort)}
-          className={styles.sortSelect} options={sortOptions} native={false} menuPlacement="bottom" /></label>
-      </div>
-      <div className="solid-datatable-wrapper solid-list-table-area min-h-0 flex-1 overflow-hidden">
-        <SolidDataTable value={inbox?.runs ?? []} dataKey="sessionId" rows={pageSize}
-          first={offset} totalRecords={inbox?.total ?? 0} rowsPerPageOptions={pageSizeOptions}
-          onPage={handlePage} onRowClick={({ data }) => setListSelected(data)}
-          rowClassName={() => styles.tableRow} selectionMode="checkbox" selection={checkedRuns}
-          onSelectionChange={({ value }) => { if (!loading && !cancelling) setCheckedIds(new Set(value.map((run: Run) => run.id))); }}
-          emptyMessage={error || (filters.review ? "No runs need your review." : "No background runs match these filters.")}>
-          <Column selectionMode="multiple" style={{ width: "2.5rem" }} />
-          <Column field="agentTitle" header="Agent" />
-          <Column field="hostRefId" header="Host Ref ID" body={(run: Run) => run.hostRefId || "—"} />
-          <Column field="status" header="Status" body={(run: Run) => <RunStatus status={run.status} hasJob={run.hasJob} />} />
-          <Column field="trigger" header="Trigger" />
-          <Column field="runtime" header="Runtime" body={(run: Run) => run.runtime ?? "Unknown"} />
-          <Column field="startedAt" header="Started" body={(run: Run) => run.startedAt ? new Date(run.startedAt).toLocaleString() : "—"} />
-          <Column field="lastActiveAt" header="Last active" body={(run: Run) => new Date(run.lastActiveAt).toLocaleString()} />
-          <Column field="turnCount" header="Turns" />
-          <Column field="totalCost" header="Cost" body={(run: Run) => typeof run.totalCost === "number" ? run.totalCost.toFixed(4) : "—"} />
-        </SolidDataTable>
-      </div>
-    </section>}
+    </div>
     <SolidDialog open={cancelOpen} onOpenChange={(open) => { if (!cancelLock.current) setCancelOpen(open); }}
       header="Cancel queued jobs" dismissible={!cancelling} className={styles.cancelDialog} style={{ width: "min(28rem, 94vw)" }}
       footer={<><SolidButton variant="outline" disabled={cancelling} onClick={() => setCancelOpen(false)}>Keep jobs</SolidButton>
@@ -728,41 +668,8 @@ export function AgentJobsInboxPage() {
         {cancelError && <p className={styles.cancelError} role="alert">{cancelError}</p>}
       </SolidDialogBody>
     </SolidDialog>
-    <SolidDialog className={styles.filterDialog} open={filterOpen} onOpenChange={setFilterOpen} header="Filter runs"
-      style={{ width: "min(30rem, 94vw)" }} footer={<>
-        <SolidButton variant="ghost" onClick={clearFilters}>Clear filters</SolidButton>
-        <SolidButton variant="primary" type="submit" form="agent-inbox-filter-form">Apply filters</SolidButton>
-      </>}>
-      <SolidDialogBody>
-        <form id="agent-inbox-filter-form" className={styles.filterForm} onSubmit={applyFilters}>
-          <label>Agent name<input value={filterDraft.agent} onChange={(event) => setFilterDraft((value) => ({ ...value, agent: event.currentTarget.value }))} placeholder="Search agent" /></label>
-          <label>Host ref ID<input value={filterDraft.hostRefId} onChange={(event) => setFilterDraft((value) => ({ ...value, hostRefId: event.currentTarget.value }))} placeholder="Exact host reference" /></label>
-          <label>Session ID<input value={filterDraft.sessionId} onChange={(event) => setFilterDraft((value) => ({ ...value, sessionId: event.currentTarget.value }))} placeholder="Exact session ID" /></label>
-          <label>Session status<SelectFilter value={filterDraft.status} onChange={(status) => setFilterDraft((value) => ({ ...value, status }))}
-            options={statuses} /></label>
-          <label>Trigger<SelectFilter value={filterDraft.trigger} onChange={(trigger) => setFilterDraft((value) => ({ ...value, trigger }))} options={triggers} /></label>
-          <label>Runtime<SelectFilter value={filterDraft.runtime} onChange={(runtime) => setFilterDraft((value) => ({ ...value, runtime }))} options={runtimes} /></label>
-          <label>Started from<input type="date" value={filterDraft.startedFrom} onChange={(event) => setFilterDraft((value) => ({ ...value, startedFrom: event.currentTarget.value }))} /></label>
-          <label>Started to<input type="date" value={filterDraft.startedTo} onChange={(event) => setFilterDraft((value) => ({ ...value, startedTo: event.currentTarget.value }))} /></label>
-          {filterDraft.startedFrom && filterDraft.startedTo && filterDraft.startedFrom > filterDraft.startedTo &&
-            <span className={styles.filterError} role="alert">Start date must be on or before end date.</span>}
-        </form>
-      </SolidDialogBody>
-    </SolidDialog>
-    <SolidDialog open={Boolean(listSelected)} onOpenChange={(open) => { if (!open) setListSelected(null); }}
-      ariaLabel="Run conversation" header={listSelected?.agentTitle ?? "Run conversation"}
-      className={styles.runDetailDialog}
-      style={{ width: "min(78rem, 96vw)", maxHeight: "92dvh", overflowY: "auto" }}>
-      <SolidDialogBody className={styles.detailDialogBody}>
-        {listSelected && <OpenRun key={listSelected.sessionId} run={listSelected} revision={revision} onChange={refresh} hideHeader />}
-      </SolidDialogBody>
-    </SolidDialog>
+    <AgentJobsInboxFilters open={filterOpen} onOpenChange={setFilterOpen} filters={filters} onApply={updateFilters} />
   </main>;
-}
-
-function SelectFilter({ value, options, onChange }: { value: string; options: string[]; onChange: (value: string) => void }) {
-  return <SolidSelect value={value} onChange={(event) => onChange(event.value)}
-    options={[{ label: "All", value: "" }, ...options.map((option) => ({ label: option.replaceAll("_", " "), value: option }))]} />;
 }
 
 function SelectionCheckbox({ checked, indeterminate = false, disabled, label, onChange }: {
