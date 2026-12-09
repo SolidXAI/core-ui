@@ -29,22 +29,19 @@ export type AgentModelIndicatorProps = {
 };
 
 const NON_VISION_TOKENS = ["big-pickle", "nemotron", "deepseek-r1", "o1-mini", "cohere-code", "inkling"];
+// "-vl" names a vision-language model, even in a family that is otherwise text-only (nemotron-3.5-super-vl).
+const isNonVisionId = (id: string) => !id.includes("-vl") && NON_VISION_TOKENS.some((tok) => id.includes(tok));
 
 export const isVisionModel = (m?: ProviderModelInfo | string | null): boolean => {
     if (!m) return true;
     if (typeof m === "string") {
-        const lowered = m.toLowerCase();
-        return !NON_VISION_TOKENS.some((tok) => lowered.includes(tok));
+        return !isNonVisionId(m.toLowerCase());
     }
     if (typeof m.supports_vision === "boolean") return m.supports_vision;
     if (typeof m.supports_image === "boolean") return m.supports_image;
     if (typeof m.supports_images === "boolean") return m.supports_images;
     if (typeof m.capabilities?.input?.image === "boolean") return m.capabilities.input.image;
-    const lowered = (m.id || "").toLowerCase();
-    if (NON_VISION_TOKENS.some((tok) => lowered.includes(tok))) {
-        return false;
-    }
-    return true;
+    return !isNonVisionId((m.id || "").toLowerCase());
 };
 const SPEED_EXCLUDED_PROVIDERS = new Set(["antigravity"]);
 

@@ -436,7 +436,7 @@ export function SolidAgentChat({
             setStoredSessionOptions(selectedProvider, { reasoning: nextReasoning, thinking: true });
         } else {
             const savedThinking = getStoredThinking(selectedProvider);
-            const thinkActive = selectedProvider === "opencode" || activeModelInfo.id.includes("thinking") || savedThinking;
+            const thinkActive = activeModelInfo.id.includes("thinking") || savedThinking;
             setIsThinking(thinkActive);
         }
 
