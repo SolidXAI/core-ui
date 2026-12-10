@@ -129,7 +129,7 @@ export const SolidChatterHeader = (props: Props) => {
     };
 
     return (
-        <div className={`solid-chatter-header${title ? ' solid-chatter-header--with-title' : ''}`}>
+        <div className={`solid-chatter-header${title ? ' solid-chatter-header--with-title' : ''} solid-chatter-header`}>
             <div className="solid-chatter-subheader">
                 {title && 
                     (<p className="m-0 view-title solid-text-wrapper form-wrapper-title">
