@@ -54,7 +54,7 @@
     "lucide-react": "^0.545.0",
     "mapbox-gl": "^2.15.0",
     "pluralize": "^8.0.0",
-    "qs": "^6.13.0",
+    "qs": "^6.17.2",
     "quill": "^2.0.3",
     "react-diff-viewer-continued": "^3.2.6",
     "react-grid-layout": "^2.2.2",
