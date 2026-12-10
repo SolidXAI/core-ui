@@ -10,7 +10,7 @@ Fixed-in versions come from OSV (`api.osv.dev`, queried with the exact SBOM vers
 | follow-redirects | 1.16.0 | GHSA-8r9p-f939-6h3c, q3jh-wrc6-jgq8, mrwp-f3q8-3g9p | 1.16.2 | 1.16.3 (via axios 1.22) | no | transitive (axios) |
 | react-router | 7.18.0 | GHSA-2rq8-3rm6-2w8f, 7m2v-44vx-v55w, 8wpx-2pj4-ggvx, mjj8-rxh9-q8f5, qhgm-jj2j-75wj, qwww-vcr4-c8h2, x8j4-g9rr-8j87 | 7.18.5 (7.x line) | react-router-dom ^7.18.7 | no | core-ui dep, template dep |
 | qs | 6.15.2 | GHSA-4mjr-xmp4-gh2g, 6pq8-jhm2-2vcw, x5fp-wj9c-mxmx | 6.16.1 | ^6.17.2 | no | core-ui dep |
-| dompurify | 3.2.7 / 3.4.17 | 24 advisories (highest GHSA-hrxw-jjj6-2g2j, High); GHSA-x4vx-rjvf-j5p4 (Low, CVE-2026-65901) lists no fixed version but OSV reports 3.5.1 clean | 3.5.0 | ^3.5.1 | no | core-ui dep; template override 3.5.1 (monaco-editor's nested copy) |
+| dompurify | 3.2.7 / 3.4.17 | 24 advisories (highest GHSA-hrxw-jjj6-2g2j, High); GHSA-x4vx-rjvf-j5p4 (Low, CVE-2026-65901) lists no fixed version but OSV reports 3.5.1 clean | 3.5.0 | ^3.5.1 | no | core-ui dep; template override ^3.5.1 (monaco-editor's nested copy) |
 | echarts | 5.6.0 | GHSA-fgmj-fm8m-jvvx | 6.1.0 (major only) | ^6.1.0 (+ echarts-for-react ^3.1.0) | yes | core-ui dep (after STOP review, see below) |
 | quill | 2.0.3 | GHSA-v3m3-f69x-jf25 (CVE-2025-15056, Low) | none | unchanged | n/a | accepted risk, mitigated |
 | prismjs | 1.27.0 | GHSA-x7hr-w5r2-h6wg | 1.30.0 | 1.30.0 via react-syntax-highlighter ^16.1.2 (refractor 5) | rsh 15 -> 16 | core-ui dep |
@@ -28,7 +28,7 @@ Fixed-in versions come from OSV (`api.osv.dev`, queried with the exact SBOM vers
 | cross-spawn | 7.0.6 | GHSA-ghv9-86vm-4v8m (Critical), m6qr-m48x-3xhh, w3gc-668g-rf8f | 7.1.1 | 7.1.2 | no | resolves natively (eslint) |
 | zod | 4.4.3 | GHSA-mrhx-c7xc-m3w5 | 4.6.6 | 4.6.7 | no | resolves natively |
 
-Because a fresh `npm install` resolves all of the "resolves natively" rows to patched versions once the direct bumps are in, only one `overrides` entry was needed in the template (`dompurify: 3.5.1`, for monaco-editor's nested copy). Pinning the others is optional defence for clients that keep an old lockfile; the upgrade note tells them to delete it.
+Because a fresh `npm install` resolves all of the "resolves natively" rows to patched versions once the direct bumps are in, only one `overrides` entry was needed in the template (`dompurify: ^3.5.1`, for monaco-editor's nested copy). Pinning the others is optional defence for clients that keep an old lockfile; the upgrade note tells them to delete it.
 
 ## New finding not in the SBOM table
 
