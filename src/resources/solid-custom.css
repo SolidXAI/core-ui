@@ -658,6 +658,9 @@ textarea {
 }
 
 .solid-sidebar-tree-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -7374,7 +7377,7 @@ html.dark .solid-paginator-btn:hover:not(:disabled),
 }
 
 .solid-form-layout-label {
-  margin: 0 0 var(--solid-space-3);
+  margin: var(--solid-space-1) 0 0;
   display: flex;
   align-items: center;
   gap: var(--solid-space-3);

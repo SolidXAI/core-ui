@@ -363,6 +363,7 @@ const SolidGroup = ({ children, attrs }: any) => {
         "solid-form-layout-group",
         "px-2",
         "pt-2",
+        "mb-4",
         attrs.label ? "solid-form-layout-group--labeled" : "",
         attrs.className,
     ]
