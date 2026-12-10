@@ -36,7 +36,8 @@ export class AgentSocket {
     private checkingProcessAvailability = false;
     private unacknowledgedMessage: AgentAction | null = null;
     private onSessionExpiredHook: (() => void) | null = null;
-    private pendingSessionUpdate = false;
+    /** Setting changes made before the session was ready; sent once it is (see ``updateSession``). */
+    private pendingChanges: { provider?: string; model?: string } & AgentSessionOptions = {};
 
     private offAuthChange: () => void;
     private readonly debugEmbed: boolean;
@@ -187,17 +188,7 @@ export class AgentSocket {
                 this.sessionOptions = nextOptions;
                 if (eventType === "session_started") {
                     this.sessionReady = true;
-                    if (this.pendingSessionUpdate && this.sessionId) {
-                        this.pendingSessionUpdate = false;
-                        void this.sendRaw({
-                            action: "update_session",
-                            session_id: this.sessionId,
-                            provider: this.provider ?? undefined,
-                            model: this.model ?? undefined,
-                            runtime: this.runtime,
-                            ...this.sessionOptions,
-                        });
-                    }
+                    this.flushPendingChanges();
                     this.flushQueue();
                 }
             } else if (eventType === "error" && /agent token/i.test(String(payload?.error ?? ""))) {
@@ -313,7 +304,7 @@ export class AgentSocket {
         this.unacknowledgedMessage = null;
         this.sessionId = null;
         this.sessionReady = false;
-        this.pendingSessionUpdate = false;
+        this.pendingChanges = {};
         this.queue = [];
         const payload: AgentAction = {
             action: "start_session",
@@ -327,24 +318,31 @@ export class AgentSocket {
         else this.connect();
     }
 
-    /** Updates provider, model, or parameters for the active session. */
+    /**
+     * Changes provider, model, or parameters of the active session.
+     *
+     * Only the fields given are sent. The backend applies every field it receives and refuses one the CLI cannot
+     * take, so re-sending cached options (a reasoning level the new model lacks, a speed the provider has no setting
+     * for) would make an unrelated change fail. A change made before the session is ready is sent once it is.
+     */
     updateSession(opts: { provider?: string; model?: string } & AgentSessionOptions) {
         if (opts.provider) this.provider = opts.provider;
         if (opts.model !== undefined) this.model = opts.model;
         const { provider: _p, model: _m, ...rest } = opts;
         this.sessionOptions = { ...this.sessionOptions, ...rest };
-        if (this.sessionId && this.ws?.readyState === WebSocket.OPEN) {
-            void this.sendRaw({
-                action: "update_session",
-                session_id: this.sessionId,
-                provider: this.provider ?? undefined,
-                model: this.model ?? undefined,
-                runtime: this.runtime,
-                ...this.sessionOptions,
-            });
-        } else if (!this.sessionId) {
-            this.pendingSessionUpdate = true;
+        if (this.sessionId && this.sessionReady && this.ws?.readyState === WebSocket.OPEN) {
+            void this.sendRaw({ action: "update_session", session_id: this.sessionId, runtime: this.runtime, ...opts });
+        } else {
+            this.pendingChanges = { ...this.pendingChanges, ...opts };
         }
+    }
+
+    /** Sends the changes made while the session was not ready, after the server's own snapshot has arrived. */
+    private flushPendingChanges() {
+        if (!this.sessionId || Object.keys(this.pendingChanges).length === 0) return;
+        const changes = this.pendingChanges;
+        this.pendingChanges = {};
+        void this.sendRaw({ action: "update_session", session_id: this.sessionId, runtime: this.runtime, ...changes });
     }
 
     /** Switches to an existing conversation. Backend restores authoritative provider and options. */
@@ -354,7 +352,7 @@ export class AgentSocket {
         this.sessionOptions = {};
         this.sessionId = sessionId;
         this.sessionReady = false;
-        this.pendingSessionUpdate = false;
+        this.pendingChanges = {};
         if (this.ws?.readyState === WebSocket.OPEN) {
             void this.sendRaw({
                 action: "resume_session",
