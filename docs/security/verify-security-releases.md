@@ -186,6 +186,20 @@ npx @cyclonedx/cyclonedx-npm --output-file sbom-after.json
 
 Compare against Kotak's report (SNK-IN-2026-00144). None of the 7 mail components and none of the Release 2 packages should appear at a flagged version. If a Snyk CLI token is available, `snyk test` on the same folder gives the closest match to what Kotak will see. The only expected result is quill (Low), which is in the exception register of [sbom-remediation-release-2.md](sbom-remediation-release-2.md).
 
+## Follow-up fixes (not blockers)
+
+Three minor items from the Release 2 code review are planned for a follow-up beta after the release. None is a CVE or an SBOM finding, and none changes what ships to the browser.
+
+| Item | Change | Why it is not a blocker |
+|---|---|---|
+| autoprefixer in core-ui | Bump `autoprefixer` from `^10.5.0` to `^10.7.1` to match the ui-template | Build-time tool with no CVE; the plan asked for it for consistency |
+| `@types/react-syntax-highlighter` peer | core-ui uses react-syntax-highlighter 16 but still declares the `^15.5.13` types, and no v16 types are published. Drop the peer, or record the mismatch in the evidence doc. | Type checking only; consumers rarely use the library directly |
+| ui-template lockfile in solidctl | Regenerate `templates/ui-template/package-lock.json` once the new core-ui is published; it still pins core-ui 0.1.23 and its old packages | New apps do not use this lockfile; it only affects a scan of the solidctl repo. Can also be done with the solidctl beta. |
+
+- [ ] autoprefixer bump in core-ui
+- [ ] `@types/react-syntax-highlighter` peer dropped or documented
+- [ ] ui-template lockfile regenerated
+
 ## Sign-off
 
 | Check | Release 1 | Release 2 | Notes |
