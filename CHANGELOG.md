@@ -4,6 +4,26 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.1.24-beta.2] - 2026-12-10
+
+### Added
+
+- add session cancellation notice and related styles for improved user experience
+- enhance job selection and cancellation features in AgentJobsInboxPage
+- add AgentSessionCancelDialog styles and enhance session cancellation UI
+
+### Fixed
+
+- disallow reusing current password on force password change (#322)
+- prevent audit trail overflow across screen sizes (#295)
+- show success toast after form view deletion (#294)
+
+### Other
+
+- Patch/UI changes (#328)
+- patched unwanted padding in dark theme (#327)
+- Refactor AgentJobsInboxPage and related components
+
 ## [0.1.24-beta.1] - 2026-12-08
 
 ### Added
