@@ -345,7 +345,10 @@ export class AgentSocket {
         void this.sendRaw({ action: "update_session", session_id: this.sessionId, runtime: this.runtime, ...changes });
     }
 
-    /** Switches to an existing conversation. Backend restores authoritative provider and options. */
+    /**
+     * Switches to an existing conversation. The backend restores the authoritative provider and options, so the frame
+     * carries only the id; `opts.provider` and `opts.model` are kept to start a replacement on them if the session expired.
+     */
     resume(sessionId: string, opts?: { provider?: string; model?: string } & AgentSessionOptions) {
         this.provider = opts?.provider ?? null;
         this.model = opts?.model ?? null;

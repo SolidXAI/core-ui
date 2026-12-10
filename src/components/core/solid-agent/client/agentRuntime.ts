@@ -404,7 +404,7 @@ export class AgentRuntime {
         this.socket.updateSession(opts);
     }
 
-    resume(sessionId: string, _provider?: string, _model?: string, _opts?: AgentSessionOptions, isRunning?: boolean) {
+    resume(sessionId: string, provider?: string, model?: string, _opts?: AgentSessionOptions, isRunning?: boolean) {
         if (this.frame != null) {
             cancelAnimationFrame(this.frame);
             this.frame = null;
@@ -419,7 +419,7 @@ export class AgentRuntime {
         const shouldBeWorking = isRunning ?? this.getState()?.working ?? false;
         this.dispatch(agentThreadReset({ loadingHistory: true, historySessionId: sessionId, working: shouldBeWorking }));
         this.dispatch(agentHistoryLoadingChanged(true));
-        this.socket.resume(sessionId);
+        this.socket.resume(sessionId, { provider, model });
         void this.loadHistory(sessionId, 1);
     }
 

@@ -877,8 +877,9 @@ export function SolidAgentChat({
 
             setSelectedModel(session.model || fallbackModel);
 
-            // Resume strictly by session_id; session_started hydrates the stored provider, model, mode, reasoning, speed, and controls.
-            runtime?.resume(session.session_id, undefined, undefined, undefined, isRunning);
+            // The resume frame carries only the session id: session_started hydrates the stored provider, model, mode, reasoning,
+            // speed, and controls. The row's provider and model are kept only to restart on them if the session has expired.
+            runtime?.resume(session.session_id, session.provider || undefined, session.model || undefined, undefined, isRunning);
         } catch (err) {
             console.error("Failed to resume session:", err);
             setResumingSessionId(null);
