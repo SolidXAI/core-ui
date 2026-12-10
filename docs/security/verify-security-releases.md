@@ -1,9 +1,11 @@
 # Verifying the SBOM security releases (Release 1 and Release 2)
 
-This is the regression check for the two Kotak SBOM remediation releases (report SNK-IN-2026-00144). Run it before cutting each beta, and again on the published betas before giving Mswipe the upgrade note. It answers two questions:
+This is the regression check for the two Kotak SBOM remediation releases (report SNK-IN-2026-00144). It has two uses:
 
-1. **Are the vulnerabilities gone?** Section A checks the installed tree.
-2. **Did anything break?** Sections B to E check the build, the automated suite, the affected screens and a fresh app.
+- **Before upgrading a consuming app** (e.g. Mswipe's), run the pre-check in section 0. It says whether upgrading to Release 1 or Release 2 is safe for that app, and what to change first. It is read-only and takes seconds.
+- **Before cutting each beta**, and again on the published betas, run sections A to F against the test bed. Then:
+  1. **Are the vulnerabilities gone?** Section A checks the installed tree.
+  2. **Did anything break?** Sections B to E check the build, the automated suite, the affected screens and a fresh app.
 
 | Release | core-ui branch | What changed | Main regression risk |
 |---|---|---|---|
@@ -11,6 +13,40 @@ This is the regression check for the two Kotak SBOM remediation releases (report
 | 2 | `kotak-sbom-remediation-release-2` (core-ui and solidctl) | axios, qs, dompurify, react-router-dom, react-syntax-highlighter 16, echarts 6, chart.js 4.6, rich-text sanitizing, ui-template toolchain and `overrides`, new `sync-themes` script | Dashboard charts (echarts 6), markdown code blocks, sanitized HTML losing formatting, list filters, routing |
 
 Use the **solid-library-management** project as the test bed. Every step has a pass condition; record results in the sign-off table at the end.
+
+## 0. Pre-check a consuming app before it upgrades
+
+Copy [`verify-security-release.mjs`](verify-security-release.mjs) anywhere; it needs only Node 18 or later. Run it against the app's **UI folder** (the one with the app's `package.json`, `package-lock.json` and `src/`) as it is now, before changing anything:
+
+```bash
+node verify-security-release.mjs /path/to/app/solid-ui --precheck --target 1   # is Release 1 safe?
+node verify-security-release.mjs /path/to/app/solid-ui --precheck --target 2   # is Release 2 safe? (includes Release 1)
+```
+
+It changes nothing and installs nothing. It reads the app's package.json, lockfile (through `npm ls --package-lock-only`) and source, then prints four sections and a verdict:
+
+| Section | What it tells you | Examples |
+|---|---|---|
+| **A. Blockers** | Things that would make `npm install` or the build fail after the upgrade | The app imports `moment`, `uuid`, `html2canvas`… without declaring them (Release 1 removed them from core-ui). The app pins `react-syntax-highlighter` 15 or `react-chartjs-2` below 5.3 (Release 2 peer ranges, ERESOLVE). The app pins `react-router-dom` below 7.18.7, which loads two router copies and blanks pages. |
+| **B. Flagged packages** | Every flagged package in the app's current tree and who brings it in, sorted into: fixed by the core-ui upgrade, fixed by the template changes, fixed only by Release 2 (when targeting 1), and **still flagged after the upgrade** because the app itself brings it in | `moment` declared by the app stays in its SBOM even after Release 1. `echarts` 5 declared by the app stays flagged after Release 2. |
+| **C. package.json changes** | For Release 2: the ui-template diff for this app. Includes version bumps its ranges can't reach, the dompurify override, the new `sync-themes` script if it still uses copyfiles, and its own copies of echarts or react-syntax-highlighter | `"react-router-dom": "7.13.0" -> "^7.18.7"`, `add "overrides": { "dompurify": "^3.5.1" }` |
+| **D. Retest** | The section D screens below that matter for this app, plus extra checks for libraries the app imports directly | The app calls `calculateDaysOfStay`, or renders its own echarts charts |
+
+**Verdict:**
+- **SAFE:** upgrade, then run section A (verify mode) on the app.
+- **SAFE AFTER ACTIONS:** apply the B and C items, upgrade, then verify. The flagged items in B are only a security matter (they stay in the SBOM), not a breakage.
+- **BLOCKED:** fix the A items first; the upgrade would not install or build. The exit code is 1.
+
+The pre-check has been tested against two apps:
+- The test bed as it was before Release 2: it reported SAFE AFTER ACTIONS, with only the dompurify override to add.
+- A copy with deliberate problems: an undeclared `uuid` import, react-syntax-highlighter 15, react-router-dom pinned to 7.13.0, echarts 5 and moment declared by the app, and a copyfiles `sync-themes`. It reported BLOCKED and listed each problem in the right section.
+
+**What it can't see:**
+- Behaviour changes in screens: that's what the D section and the validation suite are for.
+- Code outside `src/`.
+- Packages the app loads dynamically by computed name.
+
+After the app upgrades, run the same script **without** `--precheck` on it, after a fresh install, to verify.
 
 ## Setup
 
@@ -154,6 +190,7 @@ Compare against Kotak's report (SNK-IN-2026-00144). None of the 7 mail component
 
 | Check | Release 1 | Release 2 | Notes |
 |---|---|---|---|
+| 0. Pre-check of each consuming app (verdict) | | | app name, actions applied |
 | A. Script (`All checks passed`) | | | |
 | B1–B5. Builds, audit, lint counts | | | |
 | C. ui validation suite | | | run number, pass count |
