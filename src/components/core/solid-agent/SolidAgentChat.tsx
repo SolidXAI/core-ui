@@ -29,6 +29,7 @@ import {
 } from "./client/agentRuntime";
 import { AgentThread } from "./thread/AgentThread";
 import { AgentComposer } from "./composer/AgentComposer";
+import { AgentSessionCancelledNotice } from "./composer/AgentSessionCancelledNotice";
 import { humanReviewId, humanReviewText } from "./humanReview";
 import type { AgentAttachment, AgentMode, AgentProviderInfo, AgentRuntimeType, ProviderModelInfo } from "./types";
 import type { AgentInputContext } from "./useAdminInputContext";
@@ -1299,7 +1300,9 @@ export function SolidAgentChat({
         />
     );
 
-    const composerComponent = (
+    const composerComponent = agent.sessionCancelled && !isBusyTransitioning ? (
+        <AgentSessionCancelledNotice onStartNewChat={() => void handleStartNewChat()} />
+    ) : (
         <AgentComposer
             key={review?.requestId ?? "chat"}
             working={agent.working}

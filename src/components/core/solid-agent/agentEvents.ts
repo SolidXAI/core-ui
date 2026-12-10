@@ -19,6 +19,8 @@ export type AgentThreadState = {
     items: AgentChatItem[];
     sessionId: string | null;
     historySessionId: string | null;
+    /** The open session was cancelled; the agent accepts no more messages in it. */
+    sessionCancelled: boolean;
     commands: AgentCommand[];
     working: boolean;
     thinking: boolean;
@@ -40,6 +42,7 @@ export function createThreadState(): AgentThreadState {
         items: [],
         sessionId: null,
         historySessionId: null,
+        sessionCancelled: false,
         commands: [],
         working: false,
         thinking: false,
@@ -212,6 +215,7 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
             }
             state.authError = null;
             const status = frame.status ?? eventData.status;
+            state.sessionCancelled = status === "cancelled";
             if (status === "running") {
                 state.working = true;
                 state.thinking = true;
@@ -296,6 +300,7 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
 
         case AgentEventTypes.sessionEnded:
             state.sessionId = null;
+            state.sessionCancelled = (frame.status ?? eventData.status) === "cancelled";
             break;
 
         case AgentEventTypes.userMessage:
