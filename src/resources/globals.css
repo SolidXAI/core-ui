@@ -3860,6 +3860,12 @@ li.header-li-px {
   gap: 4px;
 }
 
+@media (min-width: 768px) {
+  .solid-filter-rule-value .solid-filter-value-layout > * {
+    flex-direction: row;
+  }
+}
+
 .solid-filter-rule-actions {
   display: inline-flex;
   align-items: center;
