@@ -888,6 +888,17 @@ const SolidFormView = (params: SolidFormViewProps) => {
         solidFormViewMetaData?.data?.solidView?.model?.displayName || params.modelName;
     const [refreshChatterMessage, setRefreshChatterMessage] = useState<boolean>(true);
     useEffect(() => {
+        if (isEntityDeleteSuceess) {
+            dispatch(showToast({
+                severity: "success",
+                summary: ERROR_MESSAGES.DELETED,
+                detail: ERROR_MESSAGES.ENTITY_DELETE,
+                life: 3000,
+            }));
+        }
+    }, [dispatch, isEntityDeleteSuceess]);
+
+    useEffect(() => {
         if (
             isEntityCreateSuccess == true ||
             isEntityUpdateSuceess == true ||
@@ -2063,15 +2074,14 @@ const SolidFormView = (params: SolidFormViewProps) => {
                         {isShowChatter === true &&
                             <SolidButton
                                 icon="si si-angle-double-right"
+                                variant="surface"
                                 size="sm"
-                                text
-                                className="chatter-collapse-btn"
-                                style={{ width: 26, height: 26, aspectRatio: '1/1' }}
+                                className="chatter-collapse-btn solid-icon-button"
                                 onClick={() => setShowChatter(false)}
                             />
                         }
                         {isShowChatter === false ?
-                            <div className="flex flex-col gap-2 justify-center p-1">
+                            <div className="flex w-full flex-col items-center justify-center gap-2 p-0">
                                 {/*Show the info tab when workflow info or internationalisation is enabled. */}
                                 {showChatterInfo &&
                                     <div className="chatter-collapsed-content" onClick={() => handleChatterExpandClick('info')}>
@@ -2083,8 +2093,7 @@ const SolidFormView = (params: SolidFormViewProps) => {
                                 <SolidButton
                                     icon="si si-chevron-left"
                                     size="sm"
-                                    className="px-0"
-                                    style={{ width: 30 }}
+                                    className="solid-icon-button px-0"
                                     onClick={() => handleChatterExpandClick('chatter')}
                                 />
                             </div>

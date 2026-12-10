@@ -38,14 +38,14 @@
   position: relative;
   background: transparent;
   border: none;
-  padding: 0.65rem 0;
-  font-size: 0.78rem;
+  padding: var(--solid-space-3) 0;
+  font-size: var(--solid-font-size-ui-control);
   font-weight: 600;
   color: var(--muted-foreground);
   cursor: pointer;
   border-bottom: 2px solid transparent;
   transition: color 150ms ease, border-color 150ms ease;
-  margin-left: 12px;
+  margin: 0 !important;
 }
 
 .solid-locale-tabs .solid-tabs-trigger:hover {
@@ -116,7 +116,7 @@
 }
 
 .solid-locale-section-title {
-  font-size: 0.82rem;
+  font-size: var(--solid-font-size-ui-control);
   line-height: 1.25;
   font-weight: 700;
   color: color-mix(in srgb, var(--foreground) 88%, var(--muted-foreground) 12%);
@@ -201,7 +201,7 @@
 .solid-locale-i18n-subtitle {
   margin-top: 0.16rem;
   color: var(--muted-foreground);
-  font-size: 0.65rem;
+  font-size: var(--solid-font-size-caption);
   line-height: 1.25;
 }
 
@@ -216,7 +216,7 @@
   border-radius: 999px;
   background: color-mix(in srgb, var(--primary) 8%, var(--card) 92%);
   color: color-mix(in srgb, var(--primary) 78%, var(--foreground) 22%);
-  font-size: 0.66rem;
+  font-size: var(--solid-font-size-caption);
   font-weight: 700;
   line-height: 1;
   overflow: hidden;
@@ -234,7 +234,7 @@
 
 .solid-locale-i18n-label {
   color: color-mix(in srgb, var(--muted-foreground) 86%, var(--foreground) 14%);
-  font-size: 0.64rem;
+  font-size: var(--solid-font-size-ui-control);
   font-weight: 500;
   line-height: 1.25;
 }

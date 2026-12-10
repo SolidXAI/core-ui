@@ -1,16 +1,19 @@
-/** A widget the agent sent as its text reply: `{"widgetName": "...", "data": {...} | "<json>"}`. */
+/**
+ * A widget the agent sent as its text reply: `{"widgetName": "...", "data": {...} | "<json>"}`.
+ * A reply may also carry several, in order: `{"widgets": [<envelope>, ...]}`.
+ */
 export type InlineChatWidget = { widget: string; data: Record<string, any> };
 export type InlineChatWidgetState =
-    | { state: "widget"; value: InlineChatWidget }
+    | { state: "widget"; value: InlineChatWidget; widgets: InlineChatWidget[] }
     | { state: "pending" }
     | { state: "text" };
 
-const WIDGET_NAME_KEY = "widgetName";
+const ENVELOPE_KEYS = ["widgetName", "widgets"];
 
 /**
  * True while a streamed reply can still become a widget envelope. The agent
- * protocol puts widgetName first, so this checks that key incrementally instead
- * of treating every partial JSON object as a widget.
+ * protocol puts widgetName (or widgets) first, so this checks that key incrementally
+ * instead of treating every partial JSON object as a widget.
  */
 function isPendingWidgetEnvelope(content: string): boolean {
     let candidate = content.trimStart();
@@ -31,11 +34,12 @@ function isPendingWidgetEnvelope(content: string): boolean {
 
     const closingQuote = afterBrace.indexOf('"', 1);
     if (closingQuote === -1) {
-        return WIDGET_NAME_KEY.startsWith(afterBrace.slice(1));
+        const partialKey = afterBrace.slice(1);
+        return ENVELOPE_KEYS.some((key) => key.startsWith(partialKey));
     }
 
     const firstKey = afterBrace.slice(1, closingQuote);
-    if (firstKey !== WIDGET_NAME_KEY) return false;
+    if (!ENVELOPE_KEYS.includes(firstKey)) return false;
 
     const afterKey = afterBrace.slice(closingQuote + 1).trimStart();
     return afterKey === "" || afterKey.startsWith(":");
@@ -69,7 +73,7 @@ function exampleCodeRanges(text: string): Array<[number, number]> {
 }
 
 /** Parses the balanced JSON object starting at `start`, or null when it is not a widget envelope. */
-function parseEnvelopeAt(text: string, start: number): any {
+function parseEnvelopeAt(text: string, start: number): { parsed: any; end: number } | null {
     let depth = 0;
     let inString = false;
     let escape = false;
@@ -94,7 +98,9 @@ function parseEnvelopeAt(text: string, start: number): any {
             if (depth === 0) {
                 try {
                     const parsed = JSON.parse(text.slice(start, i + 1));
-                    return parsed && typeof parsed === "object" && typeof parsed.widgetName === "string" ? parsed : null;
+                    return parsed && typeof parsed === "object" && typeof parsed.widgetName === "string"
+                        ? { parsed, end: i + 1 }
+                        : null;
                 } catch {
                     return null;
                 }
@@ -104,39 +110,8 @@ function parseEnvelopeAt(text: string, start: number): any {
     return null;
 }
 
-/** Returns the widget in a reply, or null when the reply is not that JSON (it then renders as text). */export function parseWidgetContent(content: unknown): InlineChatWidget | null {
-    if (typeof content !== "string") return null;
-    const trimmed = content.trim();
-    if (!trimmed) return null;
-
-    let candidate = trimmed;
-    // Strip markdown code fences if wrapped in ```json ... ``` or ``` ... ```
-    if (candidate.startsWith("```")) {
-        const lines = candidate.split("\n");
-        if (lines.length >= 2 && lines[lines.length - 1].trim().startsWith("```")) {
-            candidate = lines.slice(1, -1).join("\n").trim();
-        }
-    }
-
-    let parsed: any = null;
-    if (candidate.startsWith("{") && candidate.endsWith("}")) {
-        try {
-            parsed = JSON.parse(candidate);
-        } catch {
-            // ignore
-        }
-    }
-
-    // If candidate wasn't a standalone JSON object, look for embedded {"widgetName" envelope
-    if (!parsed || typeof parsed !== "object" || typeof parsed.widgetName !== "string") {
-        const codeRanges = exampleCodeRanges(candidate);
-        let idx = candidate.indexOf(EMBEDDED_ENVELOPE);
-        while (idx !== -1 && !parsed) {
-            if (!codeRanges.some(([start, end]) => idx >= start && idx < end)) parsed = parseEnvelopeAt(candidate, idx);
-            idx = candidate.indexOf(EMBEDDED_ENVELOPE, idx + 1);
-        }
-    }
-
+/** Normalizes one parsed `{"widgetName", "data"}` object, or returns null when it is not one. */
+function toInlineWidget(parsed: any): InlineChatWidget | null {
     if (!parsed || typeof parsed !== "object" || typeof parsed.widgetName !== "string") {
         return null;
     }
@@ -167,10 +142,99 @@ function parseEnvelopeAt(text: string, start: number): any {
     return { widget: widgetName, data };
 }
 
+/** Returns the first widget in a reply, or null when the reply is not that JSON (it then renders as text). */
+export function parseWidgetContent(content: unknown): InlineChatWidget | null {
+    return parseWidgetListContent(content)?.[0] ?? null;
+}
+
+/** Returns every widget in a reply, in order, or null when the reply is not that JSON (it then renders as text). */
+export function parseWidgetListContent(content: unknown): InlineChatWidget[] | null {
+    if (typeof content !== "string") return null;
+    const trimmed = content.trim();
+    if (!trimmed) return null;
+
+    let candidate = trimmed;
+    // Strip markdown code fences if wrapped in ```json ... ``` or ``` ... ```
+    if (candidate.startsWith("```")) {
+        const lines = candidate.split("\n");
+        if (lines.length >= 2 && lines[lines.length - 1].trim().startsWith("```")) {
+            candidate = lines.slice(1, -1).join("\n").trim();
+        }
+    }
+
+    let parsed: any = null;
+    if (candidate.startsWith("{") && candidate.endsWith("}")) {
+        try {
+            parsed = JSON.parse(candidate);
+        } catch {
+            // ignore
+        }
+    }
+
+    if (parsed && typeof parsed === "object" && Array.isArray(parsed.widgets)) {
+        const widgets = parsed.widgets
+            .map(toInlineWidget)
+            .filter((widget: InlineChatWidget | null): widget is InlineChatWidget => widget !== null);
+        return widgets.length > 0 ? widgets : null;
+    }
+
+    // If candidate wasn't a standalone JSON object, look for embedded {"widgetName" envelope
+    if (!parsed || typeof parsed !== "object" || typeof parsed.widgetName !== "string") {
+        const codeRanges = exampleCodeRanges(candidate);
+        let idx = candidate.indexOf(EMBEDDED_ENVELOPE);
+        const envelopes: any[] = [];
+        while (idx !== -1) {
+            if (!codeRanges.some(([start, end]) => idx >= start && idx < end)) {
+                const res = parseEnvelopeAt(candidate, idx);
+                if (res) {
+                    envelopes.push(res.parsed);
+                    idx = candidate.indexOf(EMBEDDED_ENVELOPE, res.end);
+                    continue;
+                }
+            }
+            idx = candidate.indexOf(EMBEDDED_ENVELOPE, idx + 1);
+        }
+        if (envelopes.length === 1) {
+            parsed = envelopes[0];
+        } else if (envelopes.length > 1) {
+            const markdownTexts: string[] = [];
+            for (const env of envelopes) {
+                const w = (env.widgetName || "").trim().toLowerCase();
+                if (w === "" || w === "markdown") {
+                    let text = env.data;
+                    if (typeof text === "string") {
+                        try {
+                            const inner = JSON.parse(text);
+                            if (typeof inner === "object" && inner && typeof inner.text === "string") {
+                                text = inner.text;
+                            }
+                        } catch {
+                            // ignore
+                        }
+                    } else if (typeof text === "object" && text && typeof text.text === "string") {
+                        text = text.text;
+                    }
+                    if (typeof text === "string" && text.trim()) {
+                        markdownTexts.push(text.trim());
+                    }
+                }
+            }
+            if (markdownTexts.length > 0) {
+                parsed = { widgetName: "markdown", data: markdownTexts.join("\n\n") };
+            } else {
+                parsed = envelopes[envelopes.length - 1];
+            }
+        }
+    }
+
+    const widget = toInlineWidget(parsed);
+    return widget ? [widget] : null;
+}
+
 /** Classifies live assistant content without exposing an incomplete JSON envelope as text. */
 export function classifyWidgetContent(content: unknown): InlineChatWidgetState {
-    const widget = parseWidgetContent(content);
-    if (widget) return { state: "widget", value: widget };
+    const widgets = parseWidgetListContent(content);
+    if (widgets) return { state: "widget", value: widgets[0], widgets };
     if (typeof content === "string" && isPendingWidgetEnvelope(content)) return { state: "pending" };
     return { state: "text" };
 }
@@ -186,16 +250,19 @@ export function isSameAssistantContent(a: string | undefined, b: string | undefi
     if (!trimA || !trimB) return false;
     if (trimA === trimB) return true;
 
-    const wa = parseWidgetContent(trimA);
-    const wb = parseWidgetContent(trimB);
-    if (wa && wb) {
-        if (wa.widget !== wb.widget) return false;
+    const listA = parseWidgetListContent(trimA);
+    const listB = parseWidgetListContent(trimB);
+    if (listA && listB) {
+        if (listA.length !== listB.length) return false;
         try {
-            return JSON.stringify(wa.data) === JSON.stringify(wb.data);
+            return listA.every((widget, i) =>
+                widget.widget === listB[i].widget && JSON.stringify(widget.data) === JSON.stringify(listB[i].data));
         } catch {
             return false;
         }
     }
+    const wa = listA?.length === 1 ? listA[0] : null;
+    const wb = listB?.length === 1 ? listB[0] : null;
     if (wa?.widget === "markdown" && typeof wa.data?.text === "string" && wa.data.text.trim() === trimB) {
         return true;
     }
@@ -203,4 +270,26 @@ export function isSameAssistantContent(a: string | undefined, b: string | undefi
         return true;
     }
     return false;
+}
+
+/**
+ * Resolves fallback widget name and payload when the primary widget is unregistered or unavailable.
+ * Preserves the requested widget name so DefaultUnknownChatWidget reports `Unknown widget: <name>`
+ * instead of mislabeling an inline widget reply as `Unhandled event: LlmComplete`.
+ */
+export function resolveChatWidgetFallback(params: {
+    requestedWidget?: string | null;
+    defaultWidgetName: string;
+    inline: InlineChatWidget | null;
+    rawEventData: Record<string, any>;
+}): { widgetName: string; eventData: Record<string, any> } {
+    const { requestedWidget, defaultWidgetName, inline, rawEventData } = params;
+    const baseData = inline ? inline.data : rawEventData;
+    if (requestedWidget) {
+        const eventData = baseData?.widget === requestedWidget
+            ? baseData
+            : { ...baseData, widget: requestedWidget };
+        return { widgetName: "DefaultUnknownChatWidget", eventData };
+    }
+    return { widgetName: defaultWidgetName, eventData: baseData };
 }

@@ -133,7 +133,7 @@ export const AuthLayout = ({ children }: { children: React.ReactNode }) => {
     );
 
     const legalFooter = shouldRenderFooter ? (
-        <div className="solid-auth-legal-footer hidden md:flex">
+        <div className="solid-auth-legal-footer flex solid-hide-below-md">
             <div className="solid-auth-legal-footer-row">
                 {/* {showLegalLinks ? (
                     <p className="solid-auth-legal-copy">
@@ -273,7 +273,7 @@ export const AuthLayout = ({ children }: { children: React.ReactNode }) => {
                     className="solid-confirm-dialog"
                     footer={
                         <div className="flex items-center justify-start">
-                            <SolidButton size="sm" onClick={handleRegistration}>Close</SolidButton>
+                            <SolidButton onClick={handleRegistration}>Close</SolidButton>
                         </div>
                     }
                 >
