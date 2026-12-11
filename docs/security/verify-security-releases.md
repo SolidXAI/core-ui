@@ -7,6 +7,27 @@ This is the regression check for the two Kotak SBOM remediation releases (report
   1. **Are the vulnerabilities gone?** Section A checks the installed tree.
   2. **Did anything break?** Sections B to E check the build, the automated suite, the affected screens and a fresh app.
 
+**Per consuming app, in this order:**
+
+1. Run the pre-check (section 0) and fix any blockers it reports by hand, such as undeclared imports of removed packages.
+2. Bump `@solidxai/core-ui` to the release version in the app's package.json.
+3. For Release 2, run the script with `--fix`. It writes the ui-template changes into package.json: the dompurify override, version floors and the `sync-themes` script.
+4. Delete the lockfile and reinstall. `--fix` only edits package.json; nothing changes in the installed packages until this step.
+5. Run the verify script (section A). It must print `All Release 2 checks passed`, or `All Release 1 checks passed` with `--target 1`.
+6. Run the manual checks the pre-check listed (section D).
+7. Re-scan the SBOM (section F).
+
+```bash
+cd /path/to/app/solid-ui
+node verify-security-release.mjs . --precheck --target 2   # before anything: blockers, what to change
+# bump "@solidxai/core-ui" to the Release 2 version in package.json
+node verify-security-release.mjs . --fix                    # writes the template changes
+rm -rf node_modules package-lock.json && npm install
+node verify-security-release.mjs .                          # verify
+```
+
+If the app was already upgraded and installed before `--fix`, run verify, then `--fix`, reinstall and verify again. The first verify also fails checks 2 and 3 (for example monaco-editor's dompurify at 3.4.17). That is expected: the missing override causes them, and they clear after `--fix` and the reinstall.
+
 | Release | core-ui branch | What changed | Main regression risk |
 |---|---|---|---|
 | 1 | `kotak-sbom-remediation-release-1` | Removed 17 unused deps (mdbreact, mongoose, jspdf, moment, uuid, xlsx, cloudinary, nodemailer, stripe, faker, …), handlebars ^4.7.10, moment → dayjs in `calculateDaysOfStay`, deleted dead `CustomPagination` | An app that imported a removed package through core-ui no longer builds. Handlebars-based relation filters. |
