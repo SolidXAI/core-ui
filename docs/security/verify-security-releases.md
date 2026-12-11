@@ -46,7 +46,7 @@ The pre-check has been tested against two apps:
 - Code outside `src/`.
 - Packages the app loads dynamically by computed name.
 
-After the app upgrades, run the same script **without** `--precheck` on it, after a fresh install, to verify.
+After the app upgrades, run the same script **without** `--precheck` on it, after a fresh install, to verify. If check 6 fails, run it with `--fix` (section A).
 
 ## Setup
 
@@ -82,8 +82,19 @@ The script [`verify-security-release.mjs`](verify-security-release.mjs) checks t
 3. **npm audit**, dev deps included as in the SBOM. The only accepted finding is quill (Low, no upstream fix).
 4. **Themes.** `public/themes` was filled by the postinstall `sync-themes` step.
 5. **App imports.** The app's `src` does not import any package core-ui stopped providing in Release 1 without declaring it in its own package.json.
+6. **Template changes in package.json** (Release 2). The app has the ui-template's `overrides` entry `"dompurify": "^3.5.1"`, no range that can't reach a fixed version (react-router-dom, react-syntax-highlighter 16, echarts 6 and the toolchain), and a `sync-themes` script without copyfiles. Version floors that a fresh install already reaches are listed as `info`.
 
 **Pass:** it prints `All checks passed` and exits 0. Lines marked `info` need a look but don't fail the run.
+
+**When check 6 fails, let the script fix it.** `--fix` writes the missing template changes into the app's package.json and changes nothing else. Then reinstall and verify again:
+
+```bash
+node docs/security/verify-security-release.mjs /path/to/app/solid-ui --fix
+cd /path/to/app/solid-ui && rm -rf node_modules package-lock.json && npm install
+node docs/security/verify-security-release.mjs /path/to/app/solid-ui
+```
+
+`--fix` raises version floors to the template's ranges, adds the dompurify override, moves react-syntax-highlighter to ^16.1.2 and echarts to ^6.1.0 when the app declares older ones, and replaces a copyfiles `sync-themes` with the template's script. Running it again changes nothing. Retest the app's own echarts or react-syntax-highlighter code if those lines changed. With `--target 1` it changes nothing: Release 1 needs no package.json changes, and undeclared imports from check 5 must be added by hand.
 
 **Run it on Mswipe's app too** (their repo, after they upgrade): check 5 is the one most likely to catch a real break for them.
 

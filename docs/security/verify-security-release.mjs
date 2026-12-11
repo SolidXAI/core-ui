@@ -19,7 +19,12 @@
 //   --target 1 verifies a Release 1 install: findings only Release 2 fixes print as "later", not FAIL.
 //   1. Release 1 packages are gone  2. every flagged package is at/above its fixed-in version
 //   3. npm audit shows only accepted risks (default: quill)  4. themes were synced  5. no undeclared imports
-//   of packages core-ui stopped providing. Exits 1 if anything fails.
+//   of packages core-ui stopped providing  6. package.json has the Release 2 ui-template changes
+//   (dompurify override, version floors, sync-themes script). Exits 1 if anything fails.
+//
+//   FIX, when check 6 fails: writes the missing Release 2 ui-template changes into the app's package.json
+//   (nothing else), then tells you to reinstall and verify again:
+//     node verify-security-release.mjs <ui-app> --fix
 
 import fs from "node:fs";
 import path from "node:path";
@@ -208,6 +213,102 @@ function dependencyOccurrences(appDir) {
   };
   walk(tree.dependencies, null, new Set());
   return occ;
+}
+
+// ---------------------------------------------------------------------------------------------- template changes
+
+// Lowest version a declared range allows, or null for file:, git, tags and the like.
+function floorOf(range) {
+  const r = String(range ?? "").trim();
+  if (!r || /^(file:|link:|git|github:|https?:|workspace:|npm:)/.test(r) || !VER.test(r)) return null;
+  const [a, b, c] = parse(r);
+  return `${a}.${b}.${c}`;
+}
+
+// The Release 2 ui-template changes an app's package.json is missing. Each entry:
+//   required: true when the installed tree cannot be fixed without it (a range that cannot reach the fix,
+//             a missing override, a copyfiles sync-themes); false when a fresh install already reaches the
+//             fix but the range's floor is below the template's (an old lockfile would keep the old version).
+//   apply(pkg): makes the change on the parsed package.json.
+function templateChanges(pkg) {
+  const changes = [];
+  const sectionOf = (dep) => ["dependencies", "devDependencies"].find((s) => pkg[s]?.[dep] != null);
+  const setRange = (dep, range, required, why) => {
+    const section = sectionOf(dep);
+    const cur = pkg[section][dep];
+    changes.push({ required, text: `${section}."${dep}": "${cur}" -> "${range}"${why ? ` (${why})` : ""}`, apply: (p) => { p[section][dep] = range; } });
+  };
+
+  for (const [dep, range] of Object.entries(TEMPLATE_DEPS)) {
+    const section = sectionOf(dep);
+    if (!section) continue; // not declared by the app: core-ui or the toolchain brings it
+    const cur = pkg[section][dep];
+    const floor = floorOf(cur);
+    const target = floorOf(range);
+    if (floor && !gte(floor, target)) setRange(dep, range, rangeReaches(cur, target) === false);
+  }
+  for (const [peer, min] of Object.entries(R2_PEERS)) {
+    const section = sectionOf(peer);
+    if (section && rangeReaches(pkg[section][peer], min) === false) setRange(peer, `^${min}`, true, "core-ui's peer range; npm install fails with ERESOLVE otherwise");
+  }
+  for (const [dep, major] of Object.entries(R2_MAJOR_BUMPS)) {
+    const section = sectionOf(dep);
+    const fixed = MIN[dep]?.[major] ?? `${major}.0.0`;
+    if (section && !(dep in R2_PEERS) && rangeReaches(pkg[section][dep], fixed) === false) setRange(dep, `^${fixed}`, true, `the app's own copy stays flagged otherwise; retest its use of ${dep}`);
+  }
+  for (const [dep, range] of Object.entries(TEMPLATE_OVERRIDES)) {
+    const cur = pkg.overrides?.[dep];
+    if (cur == null || /^\d/.test(String(cur)) || rangeReaches(cur, floorOf(range)) === false) {
+      changes.push({
+        required: true,
+        text: `overrides."${dep}": ${cur == null ? "missing" : `"${cur}"`} -> "${range}" (forces monaco-editor's nested copy up to the fixed version)`,
+        apply: (p) => { p.overrides = { ...(p.overrides ?? {}), [dep]: range }; },
+      });
+    }
+  }
+  if (/copyfiles/.test(pkg.scripts?.["sync-themes"] ?? "")) {
+    changes.push({
+      required: true,
+      text: `scripts."sync-themes" uses copyfiles (brings in flagged glob 7) -> the template's node script; copyfiles removed`,
+      apply: (p) => {
+        p.scripts["sync-themes"] = NEW_SYNC_THEMES;
+        for (const s of ["dependencies", "devDependencies"]) if (p[s]) delete p[s].copyfiles;
+      },
+    });
+  }
+  return changes;
+}
+
+// --fix: write the Release 2 template changes into the app's package.json. Changes nothing else.
+function fix(appDir, target) {
+  const pkgPath = path.join(appDir, "package.json");
+  if (!fs.existsSync(pkgPath)) {
+    console.error(`No package.json in ${appDir}`);
+    return 2;
+  }
+  console.log(`\nFixing ${pkgPath} for Release ${target}\n`);
+  if (target < 2) {
+    console.log("Release 1 needs no package.json changes. If check 5 of the verify run listed imports of removed");
+    console.log("packages, add those packages to the app's package.json yourself: only you know if the app still needs them.\n");
+    return 0;
+  }
+  const text = fs.readFileSync(pkgPath, "utf8");
+  const pkg = JSON.parse(text);
+  const changes = templateChanges(pkg);
+  if (!changes.length) {
+    console.log("Nothing to change: package.json already has the Release 2 template changes.\n");
+    return 0;
+  }
+  for (const c of changes) {
+    c.apply(pkg);
+    console.log(`  changed  ${c.text}`);
+  }
+  const indent = text.match(/^[ \t]+(?=")/m)?.[0] ?? "  ";
+  fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, indent) + (text.endsWith("\n") ? "\n" : ""));
+  console.log(`\n${changes.length} change(s) written. Next, in ${appDir}:`);
+  console.log("  rm -rf node_modules package-lock.json && npm install");
+  console.log(`  then run this script again without --fix to verify\n`);
+  return 0;
 }
 
 // ---------------------------------------------------------------------------------------------- pre-check
@@ -444,8 +545,19 @@ function verify(appDir, allowed, target) {
   for (const [p, where] of hits) where.forEach((f) => fail(`${f} imports ${p}, which is not in the app's package.json`));
   if (!hits.size) ok(`${files.length} source files scanned, no undeclared imports of removed packages`);
 
+  console.log("\n6. package.json has the Release 2 ui-template changes (overrides, version floors, sync-themes)");
+  const changes = templateChanges(appPkg);
+  for (const c of changes) {
+    if (c.required) failOrLater(false, c.text);
+    else info(`${c.text}: a fresh install already reaches the fix; recommended so an old lockfile can't keep the old version`);
+  }
+  if (!changes.length) ok("matches the template");
+
   console.log(failures ? `\n${failures} check(s) FAILED` : `\nAll Release ${target} checks passed`);
   if (deferred) console.log(`${deferred} finding(s) left for Release 2 (not failures for --target 1)`);
+  if (changes.length && target >= 2) {
+    console.log(`Check 6 can be fixed automatically: run this script with --fix, then delete the lockfile, reinstall and verify again.`);
+  }
   console.log("");
   return failures ? 1 : 0;
 }
@@ -464,4 +576,5 @@ if (![1, 2].includes(target)) {
   process.exit(2);
 }
 if (flag("--precheck") >= 0) process.exit(precheck(appDir, target));
+else if (flag("--fix") >= 0) process.exit(fix(appDir, target));
 else process.exit(verify(appDir, new Set((valueOf("--allow") ?? "quill").split(",")), target));
