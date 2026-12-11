@@ -357,6 +357,9 @@ export function SolidAgentChat({
     const [providersLoadError, setProvidersLoadError] = useState(false);
     const [providersReloadKey, setProvidersReloadKey] = useState(0);
     const [selectedProvider, setSelectedProvider] = useState<string>(() => getStoredProvider());
+    // The runtime first answers a provider's model list without each model's own effort and Fast choices
+    // (`complete: false`, read right after): fetch it again until they are there.
+    const [modelsIncomplete, setModelsIncomplete] = useState(false);
     const [models, setModels] = useState<ProviderModelInfo[]>(() => {
         const cached = getCachedProviderModels(agentUrl, getStoredProvider());
         return cached?.models || [];
@@ -562,6 +565,7 @@ export function SolidAgentChat({
             if (!alive) return;
             const nextModels = res?.models || [];
             setModels(nextModels);
+            setModelsIncomplete(res?.complete === false);
             const nextModes = res?.modes || [];
             setModes(nextModes);
             const savedMode = getStoredMode(selectedProvider);
@@ -585,6 +589,23 @@ export function SolidAgentChat({
         });
         return () => { alive = false; };
     }, [agentRuntime, agentUrl, signedIn, selectedProvider]);
+
+    useEffect(() => {
+        if (!modelsIncomplete || !selectedProvider) return;
+        let alive = true;
+        let attempts = 0;
+        const timer = setInterval(async () => {
+            attempts += 1;
+            const res = await fetchProviderModels(agentUrl, selectedProvider);
+            if (!alive) return;
+            if (res?.models?.length) setModels(res.models);
+            if (res?.complete !== false || attempts >= 6) setModelsIncomplete(false);
+        }, 3000);
+        return () => {
+            alive = false;
+            clearInterval(timer);
+        };
+    }, [agentUrl, modelsIncomplete, selectedProvider]);
 
     const updateDropdownPosition = useCallback(() => {
         if (!providerMenuRef.current) return;
@@ -763,6 +784,7 @@ export function SolidAgentChat({
             const res = await fetchProviderModels(agentUrl, providerId);
             const nextModels = res?.models || [];
             setModels(nextModels);
+            setModelsIncomplete(res?.complete === false);
             const nextModes = res?.modes || [];
             setModes(nextModes);
             const nextControls = res?.controls || [];

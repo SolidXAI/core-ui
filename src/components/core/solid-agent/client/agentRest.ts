@@ -43,6 +43,8 @@ export type ProviderModelsResponse = {
     modes?: AgentModeInfo[];
     default_mode?: string;
     controls?: AdapterControlInfo[];
+    /** False while the runtime is still reading each model's own effort and Fast choices: fetch the list again. */
+    complete?: boolean;
 };
 
 export type ProviderAuthResponse = {
