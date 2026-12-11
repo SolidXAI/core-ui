@@ -1,4 +1,5 @@
 import React from "react";
+import DOMPurify from "dompurify";
 import { env } from "../../../adapters/env";
 
 interface PasswordHelperTextProps {
@@ -13,7 +14,7 @@ export const SolidPasswordHelperText: React.FC<PasswordHelperTextProps> = ({ tex
   return (
     <div className="mt-4 text-sm">
       {text ?
-        <div dangerouslySetInnerHTML={{ __html: text }}></div>
+        <div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(String(text)) }}></div>
         :
         <div className="w-full">
           <div className="flex flex-wrap -mx-2">
