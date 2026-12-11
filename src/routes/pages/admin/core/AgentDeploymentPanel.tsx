@@ -44,7 +44,7 @@ export function AgentDeploymentPanel({ value, onChange }: {
         <li><strong>Amazon ECS:</strong> Requires AWS access plus an ECS cluster, Fargate task definition, private subnet IDs, and security group IDs. The task definition must include the configured container (default: <code>agent</code>); remote workers also need PostgreSQL, an HTTPS manager URL, and a public gateway URL.</li>
         <li><strong>Process limits:</strong> Minimum processes keep workers warm; maximum processes caps this agent’s worker pool. Blank maximum uses the installation default. CPU units and memory (MiB) are resource overrides for Docker and ECS; blank values use runner defaults.</li>
       </ul>
-      <p>Runner and resource changes affect new workers. Restart workers to replace existing ones. Save with <strong>Save Agent</strong>; saving an active agent moves it to Draft, which must be activated to create the next config version.</p>
+      <p>After a runner or resource change, AgentHub replaces running workers automatically. Save with <strong>Save Agent</strong>. These settings apply straight away and are not part of published versions.</p>
     </aside>
   </section>;
 }

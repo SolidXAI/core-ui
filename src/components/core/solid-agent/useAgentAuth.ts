@@ -10,7 +10,9 @@ export type AgentAuthState =
 export function useAgentAuth(agentUrl: string, checkProcessAvailability = false): AgentAuthState {
     const [state, setState] = useState<AgentAuthState>(() => {
         const stored = readStored(agentUrl);
-        return stored ? { status: "signedIn", auth: stored } : { status: "signedOut", auth: null };
+        // With no stored login, wait for loadAgentAuth: it may sign in silently, and the paste form
+        // would otherwise flash first.
+        return stored ? { status: "signedIn", auth: stored } : { status: "checking", auth: null };
     });
 
     useEffect(() => {

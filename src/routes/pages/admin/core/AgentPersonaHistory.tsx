@@ -198,12 +198,12 @@ export function AgentPersonaHistory({ agentId, savedPrompt, refreshVersion }: {
 
   return <>
     <SolidDropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-      <SolidDropdownMenuTrigger className="persona-history__trigger" aria-label="Persona history" title="Persona history">
+      <SolidDropdownMenuTrigger className="persona-history__trigger" aria-label="System prompt history" title="System prompt history">
         <History size={17} aria-hidden="true" />
       </SolidDropdownMenuTrigger>
       <SolidDropdownMenuContent className="persona-history__menu" align="end" sideOffset={8}>
-        <div className="persona-history__menu-header"><span><strong>Persona history</strong><small>Saved changes to the system prompt</small></span>
-          <button type="button" className="persona-history__refresh" aria-label="Refresh persona history" title="Refresh history"
+        <div className="persona-history__menu-header"><span><strong>System prompt history</strong><small>Saved changes to the system prompt</small></span>
+          <button type="button" className="persona-history__refresh" aria-label="Refresh system prompt history" title="Refresh history"
             onClick={(event) => { event.preventDefault(); event.stopPropagation(); void loadVersions(); }}><RefreshCw size={15} /></button>
         </div>
         <div className="persona-history__menu-list">
@@ -216,8 +216,8 @@ export function AgentPersonaHistory({ agentId, savedPrompt, refreshVersion }: {
       </SolidDropdownMenuContent>
     </SolidDropdownMenu>
 
-    <SolidDialog open={dialogOpen} onOpenChange={setDialogOpen} ariaLabel="Compare persona versions"
-      className="persona-history__dialog" header={<span className="persona-history__dialog-title"><History size={18} /> Compare persona versions</span>}>
+    <SolidDialog open={dialogOpen} onOpenChange={setDialogOpen} ariaLabel="Compare system prompt versions"
+      className="persona-history__dialog" header={<span className="persona-history__dialog-title"><History size={18} /> Compare system prompt versions</span>}>
       <SolidDialogBody className="persona-history__dialog-body">
         <div className="persona-history__compare-controls">
           <VersionPicker versions={choices} value={left.id} onChange={setLeftId} side="left" />

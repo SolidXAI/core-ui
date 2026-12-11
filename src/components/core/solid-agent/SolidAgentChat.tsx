@@ -36,7 +36,8 @@ import type { AgentInputContext } from "./useAdminInputContext";
 import { useAgentChat } from "./useAgentChat";
 import { useAgentAuth } from "./useAgentAuth";
 import { AgentSignIn } from "./AgentSignIn";
-import { signOutOfAgent } from "./client/agentAuth";
+import { clearAgentAuth, getStoredActiveApiKey, signInWithApiKey, signOutOfAgent } from "./client/agentAuth";
+import { isPreviewUrl } from "./client/agentUrls";
 import { AgentModelIndicator, isVisionModel } from "./AgentModelIndicator";
 import { AgentContextPill } from "./AgentContextPill";
 import type { AgentModelAssignments } from "./types";
@@ -338,10 +339,20 @@ export function SolidAgentChat({
     const historyAbortRef = useRef<AbortController | null>(null);
     const historyInFlightRef = useRef(false);
     const [sessionToDelete, setSessionToDelete] = useState<AgentSessionSummary | null>(null);
+    const [deletingSession, setDeletingSession] = useState(false);
+    const [deleteError, setDeleteError] = useState<string | null>(null);
     const startingNewChatRef = useRef(false);
     const [historySearchQuery, setHistorySearchQuery] = useState("");
     const [seed, setSeed] = useState<{ text: string; key: number } | null>(null);
     const [staleAgentConfig, setStaleAgentConfig] = useState(false);
+    // A draft test runs on a worker started for one draft. After the draft is saved again, sign in again
+    // (with the API key kept in memory, if any) so the manager starts a worker for the new draft.
+    const restartPreview = useCallback(async () => {
+        const apiKey = getStoredActiveApiKey();
+        clearAgentAuth(agentUrl);
+        if (apiKey) await signInWithApiKey(agentUrl, apiKey);
+        setStaleAgentConfig(false);
+    }, [agentUrl]);
     const [agentConfigVersion, setAgentConfigVersion] = useState<number | null>(() => agentVersion ?? null);
     const [modelAssignments, setModelAssignments] = useState<AgentModelAssignments | null>(null);
     const [providers, setProviders] = useState<AgentProviderInfo[]>(() => {
@@ -1300,9 +1311,24 @@ export function SolidAgentChat({
         />
     );
 
+    // Approve or reject in one click, without scrolling back to the request card or typing a keyword.
+    const approvalBar = review?.kind === "approval" && !agent.sessionCancelled ? (
+        <div className={styles.approvalBar} role="group" aria-label="Approve or reject the tool call">
+            <span className={styles.approvalBarText}>
+                {review.toolName ? <>The agent wants to run <code>{review.toolName}</code>.</> : "The agent wants to run a tool."}
+            </span>
+            <button type="button" className={styles.btn} disabled={reviewDisabled}
+                onClick={() => runtime?.respondToReview("reject", "")}>Reject</button>
+            <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} disabled={reviewDisabled}
+                onClick={() => runtime?.respondToReview("approve", "")}>Approve</button>
+        </div>
+    ) : null;
+
     const composerComponent = agent.sessionCancelled && !isBusyTransitioning ? (
         <AgentSessionCancelledNotice onStartNewChat={() => void handleStartNewChat()} />
     ) : (
+        <>
+        {approvalBar}
         <AgentComposer
             key={review?.requestId ?? "chat"}
             working={agent.working}
@@ -1311,7 +1337,7 @@ export function SolidAgentChat({
                 browserHandoff
                     ? "The agent is waiting for you in the browser"
                     : review?.kind === "approval"
-                    ? "Type Approve or Reject…"
+                    ? "Or type Approve or Reject with a note…"
                     : review
                     ? "Type your answer…"
                     : isViewingHistory
@@ -1360,6 +1386,7 @@ export function SolidAgentChat({
                 />
             }
         />
+        </>
     );
 
     const toggleProviderMenu = () => setShowProviderMenu((open) => !open);
@@ -1487,7 +1514,7 @@ export function SolidAgentChat({
             </SolidDialog>}
             <SolidDialog
                 open={!!sessionToDelete}
-                onOpenChange={(open) => { if (!open) setSessionToDelete(null); }}
+                onOpenChange={(open) => { if (!open) { setSessionToDelete(null); setDeleteError(null); } }}
                 className={styles.inputDialog}
                 overlayClassName={styles.inputDialogOverlay}
                 header="Delete conversation?"
@@ -1496,14 +1523,27 @@ export function SolidAgentChat({
             >
                 <SolidDialogBody>
                     <p>This conversation will be permanently deleted.</p>
+                    {deleteError && <p role="alert" className={styles.inputError}>{deleteError}</p>}
                     <div className={styles.inputActions}>
-                        <SolidButton variant="secondary" onClick={() => setSessionToDelete(null)}>Cancel</SolidButton>
+                        <SolidButton variant="secondary" disabled={deletingSession} onClick={() => { setSessionToDelete(null); setDeleteError(null); }}>Cancel</SolidButton>
                         <SolidButton
                             variant="destructive"
+                            loading={deletingSession}
+                            disabled={deletingSession}
                             onClick={async () => {
                                 const session = sessionToDelete;
                                 if (!session) return;
-                                await deleteSession(agentUrl, session.session_id);
+                                setDeletingSession(true);
+                                setDeleteError(null);
+                                try {
+                                    await deleteSession(agentUrl, session.session_id);
+                                } catch (error) {
+                                    // Keep the conversation listed: it still exists on the agent.
+                                    setDeleteError(error instanceof Error ? error.message : "The conversation could not be deleted.");
+                                    return;
+                                } finally {
+                                    setDeletingSession(false);
+                                }
                                 setSessions((prev) => prev.filter((item) => item.session_id !== session.session_id));
                                 if (session.session_id === agent.historySessionId) runtime?.newChat();
                                 setSessionToDelete(null);
@@ -1646,7 +1686,8 @@ export function SolidAgentChat({
             {agentAuth.status === "checking" ? (
                 externalEmbed
                     ? <div className={styles.embedWait} role="status" aria-live="polite"><div className={styles.embedWaitCard}><span className={styles.embedSpinner} aria-hidden="true" /><strong>Please wait</strong><span>Checking your connection</span></div></div>
-                    : <div style={{ flex: "1 1 auto" }} />
+                    // Silent sign-in can wait up to 30 seconds for a worker to start.
+                    : <div className={styles.embedWait} role="status" aria-live="polite"><div className={styles.embedWaitCard}><span className={styles.embedSpinner} aria-hidden="true" /><strong>Signing you in</strong><span>Connecting to the agent</span></div></div>
             ) : agentAuth.status === "signedOut" ? (
                 // The agent forgot the token (expired/restarted) if it already reported an auth error.
                 externalEmbed ? <div className={styles.embedWait} role="status" aria-live="polite"><div className={styles.embedWaitCard}><span className={styles.embedSpinner} aria-hidden="true" /><strong>Please wait</strong><span>Connecting to your agent</span></div></div>
@@ -1667,11 +1708,16 @@ export function SolidAgentChat({
                         <WifiOff size={14} /> Reconnecting to the agent… Your messages will be sent once it is back.
                     </div>
                 )}
-                {agentRuntime === "agentHub" && staleAgentConfig && (
+                {agentRuntime === "agentHub" && staleAgentConfig && (isPreviewUrl(agentUrl) ? (
                     <div className={styles.banner} role="status">
-                        This session is using an older agent configuration. Ask an administrator to restart the agent, then sign in again to load the latest version.
+                        The draft changed since this test chat started.{" "}
+                        <button type="button" className={styles.bannerAction} onClick={() => void restartPreview()}>Restart with the latest draft</button>
                     </div>
-                )}
+                ) : (
+                    <div className={styles.banner} role="status">
+                        A newer version of this agent was published. Sign in again to use it.
+                    </div>
+                ))}
                 {agent.authError && (
                     <div className={`${styles.banner} ${styles.bannerError}`} role="alert">
                         {agent.authError}

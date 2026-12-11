@@ -164,6 +164,7 @@ export const GeneralSettings = () => {
             }),
           );
           trigger("");
+          window.dispatchEvent(new CustomEvent("solid:settings-updated"));
         }
       } catch (error: any) {
         console.log("Error updating settings:", error);
@@ -1355,7 +1356,7 @@ const AiSettingsSection = ({ aiConfig, onAiConfigChange }: AiSettingsSectionProp
         },
         {
             value: "default" as const,
-            label: "Intelligent Model",
+            label: "Main Model",
             content: (
                 <ModelConfigTab
                     modelEntry={aiConfig.models?.default ?? DEFAULT_MODEL_ENTRY}

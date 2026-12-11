@@ -13,10 +13,13 @@ const statusColors: Record<string, string> = {
   awaiting_input: "var(--th-warn)", queued: "var(--th-accent)", expired: "var(--th-text-3)",
 };
 
-export function Breakdown({ title, source, sub, detail, pie = false, initialView = "bars" }: {
+export function Breakdown({ title, source, sub, detail, pie = false, initialView = "bars", labelFor }: {
   title: string; source: Result; sub?: string; detail?: (r: Group) => string;
   pie?: boolean; initialView?: View;
+  /** Display text for a group value; keys and colours still use the raw value. */
+  labelFor?: (value: string) => string;
 }) {
+  const shown = (row: Group) => labelFor ? labelFor(label(row)) : label(row);
   const [selectedView, setView] = useState<View>(initialView);
   const rows = [...source.rows].sort((a, b) => count(b) - count(a));
   const total = rows.reduce((n, row) => n + count(row), 0);
@@ -40,7 +43,7 @@ export function Breakdown({ title, source, sub, detail, pie = false, initialView
               offset += share;
               return share > 0 && <circle key={label(row)} cx="100" cy="100" r="76" fill="none" stroke={color(row, i)} strokeWidth="26"
                 pathLength="100" strokeDasharray={`${share} ${100 - share}`} strokeDashoffset={-start} transform="rotate(-90 100 100)">
-                <title>{label(row)}: {formatCount(count(row))} ({(share).toFixed(1)}%)</title>
+                <title>{shown(row)}: {formatCount(count(row))} ({(share).toFixed(1)}%)</title>
               </circle>;
             })}
             <text x="100" y="98" textAnchor="middle" className="donut-total">{formatCount(total)}</text>
@@ -49,7 +52,7 @@ export function Breakdown({ title, source, sub, detail, pie = false, initialView
         </div>}
         <div className={"breakdown" + (view === "bars" ? " breakdown-bars" : "")}>
           {rows.map((row, i) => <div className="rank" key={label(row)}>
-            <span className="rank-label">{view !== "list" && <i className="rank-dot" style={{ background: color(row, i) }} />}{label(row)}</span>
+            <span className="rank-label">{view !== "list" && <i className="rank-dot" style={{ background: color(row, i) }} />}{shown(row)}</span>
             <strong>{formatCount(count(row))}{view === "pie" && <small className="rank-share">{total ? (count(row) / total * 100).toFixed(1) : "0.0"}%</small>}</strong>
             {view !== "pie" && <div className="track"><i style={{ width: (100 * count(row) / peak) + "%", background: view === "bars" ? color(row, i) : undefined }} /></div>}
             {detail && <small>{detail(row)}</small>}

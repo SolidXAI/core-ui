@@ -143,7 +143,7 @@ function runFailureMessage(error: RunDetail["error"]): string | null {
   if (error.message) return error.message;
   switch (error.code) {
     case "model_unavailable":
-      return "The agent’s reasoning model is unavailable. Check its model selection and the provider credentials in AI Settings.";
+      return "The agent’s main model is unavailable. Check its model selection and the provider credentials in AI Settings.";
     case "timeout":
       return "The agent run timed out before it could finish. Review the run and start a new job if needed.";
     case "agent_error":
@@ -407,10 +407,20 @@ function OpenRun({ run, revision, onChange }: { run: Run; revision: number; onCh
           if (humanReviewAllowsChoice(request, value)) void submit(value, request.kind === "approval" ? "" : value).catch(ignoreAction);
         }}
         onPrompt={ignoreAction} />
+      {request?.kind === "approval" && !["cancelled", "expired"].includes(status) &&
+        <div className={chatStyles.approvalBar} role="group" aria-label="Approve or reject the tool call">
+          <span className={chatStyles.approvalBarText}>
+            {request.toolName ? <>The agent wants to run <code>{request.toolName}</code>.</> : "The agent wants to run a tool."}
+          </span>
+          <button type="button" className={chatStyles.btn} disabled={submitting || !hasJob}
+            onClick={() => void submit("reject", "").catch(ignoreAction)}>Reject</button>
+          <button type="button" className={`${chatStyles.btn} ${chatStyles.btnPrimary}`} disabled={submitting || !hasJob}
+            onClick={() => void submit("approve", "").catch(ignoreAction)}>Approve</button>
+        </div>}
       <AgentComposer key={request?.requestId ?? "message"}
         working={resuming || ["queued", "running", "active"].includes(status)}
         disabled={submitting || !hasJob || ["cancelled", "expired"].includes(status)} canAttach={false} commands={[]}
-        placeholder={request ? request.kind === "approval" ? "Type Approve or Reject…" : "Type your answer…" : "Send a message…"}
+        placeholder={request ? request.kind === "approval" ? "Or type Approve or Reject with a note…" : "Type your answer…" : "Send a message…"}
         onSend={(text) => sendText(text)} onStop={cancelRun} />
     </div>
     </div>

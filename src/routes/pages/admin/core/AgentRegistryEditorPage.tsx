@@ -1,9 +1,9 @@
 import React from "react";
-import { ArrowLeft, Ellipsis, ExternalLink, Eye, FlaskConical, GitBranch, LayoutGrid, List, Pencil, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
+import { ArrowLeft, Ellipsis, ExternalLink, Eye, FlaskConical, GitBranch, LayoutGrid, List, Pencil, Plus, RefreshCw, Search, Settings2, Trash2 } from "lucide-react";
 import { useDispatch } from "react-redux";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { createSolidEntityApi } from "../../../../redux/api/solidEntityApi";
-import { solidPost } from "../../../../http/solidHttp";
+import { solidGet, solidPost, solidPut } from "../../../../http/solidHttp";
 import { useGetSolidSettingsQuery } from "../../../../redux/api/solidSettingsApi";
 import { hasAnyRole } from "../../../../helpers/rolesHelper";
 import { useSession } from "../../../../hooks/useSession";
@@ -13,6 +13,7 @@ import { AgentRegistryAuditPanel } from "./AgentRegistryAuditPanel";
 import { AgentDeploymentPanel, type AgentDeployment } from "./AgentDeploymentPanel";
 import { AgentPersonaHistory } from "./AgentPersonaHistory";
 import { AgentConfigVersionsPanel } from "./AgentConfigVersionsPanel";
+import { AgentCreateDialog } from "./AgentCreateDialog";
 import { AgentOldDataCleanupDialog } from "./AgentOldDataCleanupDialog";
 import { AgentHubTagsField, agentHubTagsFrom, agentHubTagsPayload, type AgentHubTag } from "./AgentHubTagsField";
 import { AgentHubModuleField, agentHubModuleFrom, agentHubModulePayload, type AgentHubModule } from "./AgentHubModuleField";
@@ -20,13 +21,13 @@ import { AgentResourceCardWidget, AgentResourceRowWidget } from "../../../../com
 import { AgentSessionsPanel } from "../../../../components/core/extension/solid-core/agentToolRegistry/AgentToolSessionsPanel";
 import { AgentProcessesPanel } from "../../../../components/core/extension/solid-core/agentToolRegistry/AgentProcessesPanel";
 import type { SolidKanbanCardWidgetProps } from "../../../../types/solid-core";
-import { SolidWorkflowStatusPill } from "../../../../components/core/form/SolidDraftPublishWorkflow";
 import { getModelsDevModels, useModelsDevCatalog } from "../../../../hooks/useModelsDevModels";
 import { isOtherProvider } from "../../../../components/common/SolidSettings/LlmSettings/AiModelConfigTab";
-import { SolidAutocomplete, SolidButton, SolidCodeEditor, SolidDialog, SolidDialogBody, SolidDropdownMenu, SolidDropdownMenuContent, SolidDropdownMenuItem, SolidDropdownMenuTrigger, SolidIconPicker, SolidInput, SolidTabGroup } from "../../../../components/shad-cn-ui";
+import { SolidAutocomplete, SolidButton, SolidCodeEditor, SolidDialog, SolidDialogBody, SolidDropdownMenu, SolidDropdownMenuContent, SolidDropdownMenuItem, SolidDropdownMenuTrigger, SolidIconPicker, SolidInput, SolidSwitch, SolidTabGroup } from "../../../../components/shad-cn-ui";
 import { SolidAgentEmbedded } from "../../../../components/core/solid-agent/SolidAgentEmbedded";
 import { SolidAgentMarkdown } from "../../../../components/core/solid-agent/SolidAgentMarkdown";
 import { AgentEmbeddingPanel } from "../../../../components/core/solid-agent/embed/AgentEmbeddingPanel";
+import { SOLID_SETTINGS_UPDATED_EVENT } from "../../../../components/common/SolidFaviconProvider";
 import "./AgentRegistryEditorPage.css";
 
 type Item = { id: number; name?: string; title?: string; displayName?: string; description?: string; iconName?: string; key?: string; module?: { id?: number; displayName?: string }; [key: string]: any };
@@ -63,21 +64,25 @@ const PROVIDER_LABELS: Record<string, string> = {
 };
 const BUILT_IN_PROVIDER_TYPES = ["openai", "anthropic"];
 
-type AiProviderConfig = { type?: string; apiKey?: unknown; region?: string };
+/** One AI provider as Core's /agent-registry/model-providers returns it: never the key itself. */
+type ModelProviderInfo = { id: string; type: string | null; region: string | null; hasKey: boolean };
 type AiModelConfig = { providerId?: string; model?: string };
+type ModelProvidersResponse = {
+  providers: ModelProviderInfo[];
+  models: { default: AiModelConfig | null; fast: AiModelConfig | null };
+};
 
 /**
- * Build picker options from the AI settings: every provider with an API key, its models from
+ * Build picker options from the AI providers: every provider with an API key, its models from
  * models.dev, plus the models chosen in settings and any already-saved values for this agent.
  */
 function buildModelOptions(
-  providers: Record<string, AiProviderConfig>,
-  settingsModels: Record<string, AiModelConfig | undefined>,
+  providers: ModelProviderInfo[],
+  settingsModels: Record<string, AiModelConfig | null | undefined>,
   catalog: Parameters<typeof getModelsDevModels>[0],
   savedValues: string[],
 ): ProviderModelOption[] {
-  const enabled = Object.entries(providers)
-    .filter(([, entry]) => typeof entry?.apiKey === "string" && entry.apiKey.trim().length > 0);
+  const enabled = providers.filter((entry) => entry.hasKey).map((entry) => [entry.id, entry] as const);
   const options: ProviderModelOption[] = [];
   const seen = new Set<string>();
   const add = (provider: string, model: string, note?: string) => {
@@ -100,9 +105,6 @@ function buildModelOptions(
 }
 
 const OTHER_MODEL = "__other_model__";
-const ACTIVATION_WAIT_MS = 10_000;
-const activationWaitKey = (agentId: number | string) => `agent-activation-wait:${agentId}`;
-const savedActivationReadyAt = (agentId: number | string) => Number(sessionStorage.getItem(activationWaitKey(agentId))) || null;
 
 function SearchableSelect({ value, options, placeholder, disabled, onChange }: {
   value: string;
@@ -136,7 +138,7 @@ function ModelPicker({ value, options, providers, providerConfig, onChange }: {
   value: string;
   options: ProviderModelOption[];
   providers: { label: string; value: string }[];
-  providerConfig: Record<string, AiProviderConfig>;
+  providerConfig: Record<string, ModelProviderInfo>;
   onChange: (value: string) => void;
 }) {
   const separator = value.indexOf(":");
@@ -291,7 +293,8 @@ function formatDefaultValue(value: unknown): string {
 }
 
 function apiError(error: any): string {
-  const value = error?.data?.data?.message ?? error?.data?.message ?? error?.message;
+  // RTK Query errors carry data; axios errors (draft save, publish) carry response.data.
+  const value = error?.data?.data?.message ?? error?.data?.message ?? error?.response?.data?.data?.message ?? error?.response?.data?.message ?? error?.message;
   return Array.isArray(value) ? value.join("; ") : typeof value === "string" ? value : "The save failed.";
 }
 
@@ -480,35 +483,31 @@ export function AgentRegistryEditorPage() {
       agentTools: resourceLinksFrom(toolLinks.currentData, "agentTools", "agentToolRegistry", "requiresApproval", toolFields),
     };
   }, [agentResult.currentData, skillLinks.currentData, toolLinks.currentData]);
-  const { data: settings, isError: settingsError } = useGetSolidSettingsQuery(undefined);
+  const { data: settings } = useGetSolidSettingsQuery(undefined);
   const skills = useCatalog(skillApi, `offset=0&limit=1000&populate[0]=tags&${fieldsQuery(skillFields)}`);
   const tools = useCatalog(toolApi, `offset=0&limit=1000&populate[0]=tags&${fieldsQuery(toolFields)}`);
   const roles = useCatalog(roleApi, "offset=0&limit=1000&populate[0]=module");
   const secrets = useCatalog(secretApi, "offset=0&limit=1000&fields[0]=id&fields[1]=key&fields[2]=displayName&fields[3]=description");
-  const [createAgent, { isLoading: creating }] = entityApi.useCreateSolidEntityMutation();
-  const [updateAgent, { isLoading: updating }] = entityApi.useUpdateSolidEntityMutation();
-  const [createSkillLink] = agentSkillApi.useCreateSolidEntityMutation();
-  const [deleteSkillLink] = agentSkillApi.useDeleteSolidEntityMutation();
-  const [updateSkillLink] = agentSkillApi.useUpdateSolidEntityMutation();
-  const [createToolLink] = agentToolApi.useCreateSolidEntityMutation();
-  const [deleteToolLink] = agentToolApi.useDeleteSolidEntityMutation();
-  const [updateToolLink] = agentToolApi.useUpdateSolidEntityMutation();
-  const [createRoleLink] = agentRoleApi.useCreateSolidEntityMutation();
-  const [deleteRoleLink] = agentRoleApi.useDeleteSolidEntityMutation();
-  const [createSecretLink] = agentSecretApi.useCreateSolidEntityMutation();
-  const [deleteSecretLink] = agentSecretApi.useDeleteSolidEntityMutation();
-  const [updateSecretLink] = agentSecretApi.useUpdateSolidEntityMutation();
+  // creating/updating keep their old names: many controls disable on them.
+  const [savingDraft, setSavingDraft] = React.useState(false);
+  const creating = savingDraft && id === "new";
+  const updating = savingDraft && id !== "new";
   const record = recordFrom(response) as Agent | undefined;
-  const [tab, setTab] = React.useState(searchParams.get("tab") === "config-versions" ? "config-versions" : "basics");
+  // "config-versions" is the old name, still used by links from the comparison page.
+  const [tab, setTab] = React.useState(["versions", "config-versions"].includes(searchParams.get("tab") ?? "") ? "versions" : "instructions");
+  const [operateOpen, setOperateOpen] = React.useState(false);
+  // A new agent starts with the short create dialog; "Use the full form" shows the whole editor instead.
+  const [fullCreateForm, setFullCreateForm] = React.useState(searchParams.get("form") === "full");
+  const [operateTab, setOperateTab] = React.useState("limits");
   const [previewSystemPrompt, setPreviewSystemPrompt] = React.useState(false);
   const [oldDataDialogOpen, setOldDataDialogOpen] = React.useState(false);
   const [cleanupVersion, setCleanupVersion] = React.useState(0);
   const jobs = jobApi.useGetSolidEntitiesQuery(
     `offset=0&limit=1000&filters[agent][id][$eq]=${encodeURIComponent(id)}&${fieldsQuery(["id", "status"])}`,
-    { skip: id === "new" || tab !== "jobs" });
+    { skip: id === "new" || !operateOpen || operateTab !== "jobs" });
   const refetch = () => {
     void agentResult.refetch(); void skillLinks.refetch(); void toolLinks.refetch();
-    if (tab === "jobs") void jobs.refetch();
+    if (operateOpen && operateTab === "jobs") void jobs.refetch();
   };
 
   const TEST_AGENT_PREFS_KEY = "solid-agent.test-dialog";
@@ -539,6 +538,8 @@ export function AgentRegistryEditorPage() {
   };
 
   const [testAgentOpen, setTestAgentOpen] = React.useState(() => readTestAgentPrefs(id).open);
+  // Admins test the saved draft by default; "published" chats with what users get.
+  const [testTarget, setTestTarget] = React.useState<"draft" | "published">("draft");
   const [preview, setPreview] = React.useState<{ item: Item; kind: "skill" | "tool" } | null>(null);
   const [testAgentWindowMode, setTestAgentWindowMode] = React.useState<"docked" | "maximized">(() => readTestAgentPrefs(id).mode);
   const [name, setName] = React.useState("");
@@ -548,6 +549,8 @@ export function AgentRegistryEditorPage() {
   const [inputs, setInputs] = React.useState<Input[]>([]);
   const [reasoningModelKey, setReasoningModelKey] = React.useState("");
   const [fastModelKey, setFastModelKey] = React.useState("");
+  // Off means the agent has no fast model and the runtime uses the main model for fast tasks.
+  const [separateFastModel, setSeparateFastModel] = React.useState(false);
   const [generationSettings, setGenerationSettings] = React.useState<GenerationSettings>(() => generationSettingsFrom({}));
   const [systemPrompt, setSystemPrompt] = React.useState("");
   const [stepLimit, setStepLimit] = React.useState(100);
@@ -577,34 +580,44 @@ export function AgentRegistryEditorPage() {
   const [versionName, setVersionName] = React.useState("");
   const [versionDescription, setVersionDescription] = React.useState("");
   const [activating, setActivating] = React.useState(false);
-  const [activationReadyAt, setActivationReadyAt] = React.useState<number | null>(() => id === "new" ? null : savedActivationReadyAt(id));
-  const [countdownNow, setCountdownNow] = React.useState(Date.now());
+  const [togglingEnabled, setTogglingEnabled] = React.useState(false);
+  // Status set by the On/Off switch, shown until the record is next loaded.
+  const [statusOverride, setStatusOverride] = React.useState<string | null>(null);
+  React.useEffect(() => { setStatusOverride(null); }, [record]);
+  const [modelProviders, setModelProviders] = React.useState<ModelProvidersResponse | null>(null);
+  const [modelProvidersError, setModelProvidersError] = React.useState(false);
+  React.useEffect(() => {
+    let active = true;
+    const load = () => solidGet("/agent-registry/model-providers")
+      .then((response) => {
+        if (!active) return;
+        setModelProviders(response.data?.data ?? response.data);
+        setModelProvidersError(false);
+      })
+      .catch(() => { if (active) setModelProvidersError(true); });
+    load();
+    // Pick up a provider added in Settings in another tab or dialog without reloading the editor.
+    window.addEventListener(SOLID_SETTINGS_UPDATED_EVENT, load);
+    return () => { active = false; window.removeEventListener(SOLID_SETTINGS_UPDATED_EVENT, load); };
+  }, []);
+  // What is live versus the draft being edited (Core compares the draft with the published snapshot).
+  const [publishState, setPublishState] = React.useState<{ publishedVersionNumber: number | null; hasUnpublishedChanges: boolean } | null>(null);
   const baseline = React.useRef("");
+  // New agents get the Settings default model and the creator's roles once; the user can change both.
+  const defaultsApplied = React.useRef({ model: false, roles: false });
 
   React.useEffect(() => {
-    if (id === "new") {
-      setActivationReadyAt(null);
-      return;
-    }
-    const readyAt = savedActivationReadyAt(id);
-    setActivationReadyAt(readyAt !== null && readyAt > Date.now() ? readyAt : null);
-    if (readyAt !== null && readyAt <= Date.now()) sessionStorage.removeItem(activationWaitKey(id));
+    defaultsApplied.current = { model: false, roles: false };
   }, [id]);
 
   React.useEffect(() => {
-    if (!activationReadyAt) return;
-    const tick = () => {
-      const now = Date.now();
-      setCountdownNow(now);
-      if (now >= activationReadyAt) {
-        sessionStorage.removeItem(activationWaitKey(id));
-        setActivationReadyAt(null);
-      }
-    };
-    tick();
-    const timer = window.setInterval(tick, 100);
-    return () => window.clearInterval(timer);
-  }, [activationReadyAt, id]);
+    if (!record?.id) { setPublishState(null); return; }
+    let active = true;
+    solidGet(`/agent-registry/${record.id}/publish-state`)
+      .then((response) => { if (active) setPublishState(response.data?.data ?? response.data); })
+      .catch(() => { if (active) setPublishState(null); });
+    return () => { active = false; };
+  }, [record]);
 
   const currentForm = () => JSON.stringify({ name, title, description, iconName, inputs, reasoningModelKey, fastModelKey, ...generationSettings, systemPrompt, ...deployment,
     stepLimit: Number(stepLimit), turnStepLimit: Number(turnStepLimit), costLimit: Number(costLimit), webhookUrl: webhookUrl.trim(), tags, moduleId: module?.id ?? null, skillIds, toolIds, roleIds, secretIds,
@@ -616,6 +629,7 @@ export function AgentRegistryEditorPage() {
     setName(record.name ?? ""); setTitle(record.title ?? ""); setDescription(record.description ?? "");
     setIconName(record.iconName ?? ""); setInputs(parseInputs(record.requiredInputs));
     setReasoningModelKey(record.reasoningModelKey ?? ""); setFastModelKey(record.fastModelKey ?? "");
+    setSeparateFastModel(Boolean(record.fastModelKey));
     setGenerationSettings(generationSettingsFrom(record));
     setSystemPrompt(record.systemPrompt ?? ""); setStepLimit(record.stepLimit ?? 100);
     setTurnStepLimit(record.turnStepLimit ?? 20); setCostLimit(Number(record.costLimit ?? 3));
@@ -656,62 +670,59 @@ export function AgentRegistryEditorPage() {
     return () => window.removeEventListener("focus", refresh);
   }, [skills.refetch, tools.refetch]);
 
-  const configValue = getSettingsMap(settings).solidXGenAiCodeBuilderConfig;
-  let aiConfig: { providers?: Record<string, AiProviderConfig>; models?: { default?: AiModelConfig; main?: AiModelConfig; fast?: AiModelConfig } } = {};
-  try {
-    aiConfig = (typeof configValue === "string" ? JSON.parse(configValue) : configValue) ?? {};
-  } catch { /* Invalid configuration has no enabled providers. */ }
   const { catalog: modelsCatalog } = useModelsDevCatalog();
+  const aiProviders = modelProviders?.providers ?? [];
+  const providerConfig = Object.fromEntries(aiProviders.map((entry) => [entry.id, entry]));
   const savedModelKeys = [record?.reasoningModelKey, record?.fastModelKey].filter((key): key is string => !!key);
   const modelOptions = buildModelOptions(
-    aiConfig.providers ?? {},
-    { Reasoning: aiConfig.models?.default ?? aiConfig.models?.main, Fast: aiConfig.models?.fast },
+    aiProviders,
+    { Main: modelProviders?.models.default, Fast: modelProviders?.models.fast },
     modelsCatalog,
     savedModelKeys,
   );
-  const providerOptions = Object.entries(aiConfig.providers ?? {})
-    .filter(([, entry]) => typeof entry?.apiKey === "string" && entry.apiKey.trim().length > 0)
-    .map(([provider]) => ({ label: modelsCatalog?.[provider]?.name ?? PROVIDER_LABELS[provider] ?? provider, value: provider }));
+  const providerOptions = aiProviders
+    .filter((entry) => entry.hasKey)
+    .map((entry) => ({ label: modelsCatalog?.[entry.id]?.name ?? PROVIDER_LABELS[entry.id] ?? entry.id, value: entry.id }));
   const isValidModelKey = (value: string) => {
     const separator = value.indexOf(":");
     return separator > 0 && providerOptions.some((provider) => provider.value === value.slice(0, separator)) &&
       !!value.slice(separator + 1).trim();
   };
+  const settingsDefaultModel = modelProviders?.models.default;
+  const settingsDefaultModelKey = settingsDefaultModel?.providerId && settingsDefaultModel.model
+    ? `${settingsDefaultModel.providerId}:${settingsDefaultModel.model}` : "";
+  const defaultModelKey = isValidModelKey(settingsDefaultModelKey) ? settingsDefaultModelKey : "";
+  React.useEffect(() => {
+    if (id !== "new" || defaultsApplied.current.model || !defaultModelKey) return;
+    defaultsApplied.current.model = true;
+    setReasoningModelKey((current) => current || defaultModelKey);
+  }, [id, defaultModelKey]);
+  const creatorRoleNames = (session?.user?.roles ?? []).map(String).sort().join("\n");
+  React.useEffect(() => {
+    if (id !== "new" || !isAdmin || defaultsApplied.current.roles || !creatorRoleNames || !roles.records.length) return;
+    const names = new Set(creatorRoleNames.split("\n"));
+    const creatorRoleIds = roles.records.filter((role) => names.has(String(role.name))).map((role) => role.id);
+    if (!creatorRoleIds.length) return;
+    defaultsApplied.current.roles = true;
+    setRoleIds((current) => current.length ? current : creatorRoleIds);
+  }, [id, isAdmin, creatorRoleNames, roles.records]);
   const toggle = (setter: React.Dispatch<React.SetStateAction<number[]>>, value: number) =>
     setter((current) => current.includes(value) ? current.filter((id) => id !== value) : [...current, value]);
   const addAll = (setter: React.Dispatch<React.SetStateAction<number[]>>, values: number[]) =>
     setter((current) => Array.from(new Set([...current, ...values])));
 
-  const syncLinks = async (agentId: number, previous: Link[] | undefined, selected: number[], field: string,
-    create: any, remove: any, update: any, extra: Record<string, unknown> | ((targetId: number) => Record<string, unknown>) = {}) => {
-    const links = items(previous) as Link[];
-    const oldIds = links.map((link) => (link as any)[field]?.id).filter(Boolean);
-    for (const link of links) {
-      if (!selected.includes((link as any)[field]?.id)) await remove(link.id).unwrap();
-    }
-    for (const targetId of selected) {
-      const values = typeof extra === "function" ? extra(targetId) : extra;
-      if (!oldIds.includes(targetId)) {
-        await create({ agentRegistryId: agentId, [`${field}Id`]: targetId, ...values }).unwrap();
-        continue;
-      }
-      const existing = links.find((link) => (link as any)[field]?.id === targetId);
-      if (existing && Object.entries(values).some(([key, value]) => (existing as any)[key] !== value)) {
-        await update({ id: existing.id, data: { agentRegistryId: agentId, [`${field}Id`]: targetId, ...values } }).unwrap();
-      }
-    }
-  };
-
-  const save = async (nextStatus?: "draft" | "active" | "disabled", versionDetails: { name?: string; description?: string } = {}): Promise<boolean> => {
-    if (nextStatus === "active" && activationReadyAt && Date.now() < activationReadyAt) return false;
+  /** Save the draft; with publish, also publish it as the next version (which turns the agent on). */
+  const save = async (publish = false, versionDetails: { name?: string; description?: string } = {}): Promise<boolean> => {
     if (creatingTag) return false;
     const next: Record<string, string> = {};
     if (!name.trim()) next.name = "Name is required.";
     if (!title.trim()) next.title = "Title is required.";
     if (!module) next.module = "Module is required. Select a module before saving this agent.";
-    if (!systemPrompt.trim()) next.systemPrompt = "Persona instructions are required.";
-    if (!isValidModelKey(reasoningModelKey)) next.reasoningModelKey = "Choose an enabled reasoning provider and model.";
-    if (!isValidModelKey(fastModelKey)) next.fastModelKey = "Choose an enabled fast provider and model.";
+    if (!systemPrompt.trim()) next.systemPrompt = "System prompt is required.";
+    if (!isValidModelKey(reasoningModelKey)) next.reasoningModelKey = "Choose an enabled provider and model for the main model.";
+    if (separateFastModel && !isValidModelKey(fastModelKey)) next.fastModelKey = "Choose an enabled provider and model for the fast model, or use the main model.";
+    // The runtime lets someone chat only through a role the agent shares; admins get no bypass.
+    if (isAdmin && !roleIds.length) next.roles = "Choose at least one role that can use this agent.";
     for (const [key, label, max] of generationFields) {
       const value = generationSettings[key];
       if (value === null) continue;
@@ -730,7 +741,12 @@ export function AgentRegistryEditorPage() {
     }
     setErrors(next);
     if (Object.keys(next).length) {
-      setTab(next.secrets ? "secrets" : next.systemPrompt ? "persona" : next.limits && isAdmin ? "policies" : "basics");
+      // Open the first tab with an error; limits and deployment errors live in the Operate panel.
+      const tabFor = (key: string) => key === "inputs" ? "capabilities" : key === "roles" || key === "secrets" ? "access"
+        : key === "limits" || key === "deployment" ? "operate" : "instructions";
+      const target = ["instructions", "capabilities", "access"].find((value) => Object.keys(next).some((key) => tabFor(key) === value));
+      if (target) setTab(target);
+      else if (isAdmin) { setOperateTab(next.limits ? "limits" : "deployment"); setOperateOpen(true); }
       dispatch(showToast({ severity: "error", summary: "Missing information", detail: Object.values(next).join(" ") }));
       return false;
     }
@@ -741,59 +757,57 @@ export function AgentRegistryEditorPage() {
     } catch (error) {
       next.inputs = error instanceof Error ? error.message : "Check the default input values.";
       setErrors(next);
-      setTab("basics");
+      setTab("capabilities");
       return false;
     }
     const payload = {
       name: name.trim(), title: title.trim(), description: description.trim(), iconName,
       requiredInputs: JSON.stringify(normalizedInputs),
-      reasoningModelKey, fastModelKey, ...generationSettings, systemPrompt, stepLimit: Number(stepLimit),
+      reasoningModelKey, fastModelKey: separateFastModel ? fastModelKey : null, ...generationSettings,
+      ...(separateFastModel ? {} : { temperatureFastModel: null, topPFastModel: null, reasoningEffortFastModel: null }),
+      systemPrompt, stepLimit: Number(stepLimit),
       turnStepLimit: Number(turnStepLimit), costLimit: Number(costLimit), webhookUrl: webhookUrl.trim() || null,
       runner: deployment.runner ?? null, minProcesses: Number(deployment.minProcesses ?? 0),
       maxProcesses: deployment.maxProcesses ?? null, processCpu: deployment.processCpu ?? null,
       processMemory: deployment.processMemory ?? null,
       ...agentHubTagsPayload(tags),
       ...agentHubModulePayload(module),
-      status: nextStatus === "active" ? record?.status ?? "draft" : nextStatus ?? "draft",
+      // No status: Core keeps it as is on save. Publish and the On/Off switch are the only ways to change it.
     };
     let newlyCreatedId: number | undefined;
-    let scalarSaved = false;
     let activationAttempted = false;
     try {
-      const result = record?.id ? await updateAgent({ id: record.id, data: payload }).unwrap() : await createAgent(payload).unwrap();
-      scalarSaved = true;
-      const savedId = Number(record?.id ?? recordFrom(result)?.id);
+      // The agent's fields and every link are saved in one transaction: if any part fails, nothing changes.
+      const draft = {
+        agent: payload,
+        links: {
+          skills: skillIds.map((targetId) => ({ id: targetId, alwaysInclude: alwaysIncludeValues[targetId] ?? true })),
+          tools: toolIds.map((targetId) => ({ id: targetId, requiresApproval: requiresApprovalValues[targetId] ?? false })),
+          roles: roleIds,
+          secrets: secretIds.map((targetId) => ({ id: targetId, envVarName: secretEnvVarNames[targetId] ?? "" })),
+        },
+      };
+      setSavingDraft(true);
+      const response = await (record?.id ? solidPut(`/agent-registry/${record.id}/draft`, draft) : solidPost("/agent-registry/draft", draft))
+        .finally(() => setSavingDraft(false));
+      const savedId = Number(record?.id ?? (response.data?.data ?? response.data)?.id);
       if (!savedId) throw new Error("Agent saved, but its ID was not returned.");
       if (!record?.id) newlyCreatedId = savedId;
-      await syncLinks(savedId, record?.agentSkills, skillIds, "agentSkillRegistry", createSkillLink, deleteSkillLink, updateSkillLink,
-        (targetId) => ({ alwaysInclude: alwaysIncludeValues[targetId] ?? true }));
-      await syncLinks(savedId, record?.agentTools, toolIds, "agentToolRegistry", createToolLink, deleteToolLink, updateToolLink,
-        (targetId) => ({ requiresApproval: requiresApprovalValues[targetId] ?? false }));
-      await syncLinks(savedId, record?.agentRoles, roleIds, "roleMetadata", createRoleLink, deleteRoleLink, undefined);
-      await syncLinks(savedId, record?.agentSecrets, secretIds, "secret", createSecretLink, deleteSecretLink, updateSecretLink,
-        (targetId) => ({ envVarName: secretEnvVarNames[targetId] ?? "" }));
-      if (nextStatus === "active") {
+      // The draft save bypasses the entity API, so mark cached agent data stale.
+      dispatch(entityApi.util.invalidateTags([{ type: "agentRegistry", id: "LIST" }, { type: "agentRegistry", id: savedId }]));
+      if (publish) {
         activationAttempted = true;
         await solidPost(`/agent-registry/${savedId}/activate`, versionDetails);
         // Activation bypasses the entity API, so mark the agent lists (the chat's agent switcher included) stale.
         dispatch(entityApi.util.invalidateTags([{ type: "agentRegistry", id: "LIST" }]));
       }
-      if (!nextStatus || nextStatus === "draft") {
-        const readyAt = Date.now() + ACTIVATION_WAIT_MS;
-        sessionStorage.setItem(activationWaitKey(savedId), String(readyAt));
-        setCountdownNow(Date.now());
-        setActivationReadyAt(readyAt);
-      } else {
-        sessionStorage.removeItem(activationWaitKey(savedId));
-        setActivationReadyAt(null);
-      }
-      dispatch(showToast({ severity: "success", summary: nextStatus === "active" ? "Agent activated" : nextStatus ? "Agent status updated" : "Saved", detail: nextStatus === "active" ? "A new config version was created and the agent was activated." : nextStatus ? `Agent moved to ${nextStatus}.` : "Agent and its associations saved." }));
+      dispatch(showToast({ severity: "success", summary: publish ? "Published" : "Saved", detail: publish ? "Your changes are live as a new version." : publishState?.publishedVersionNumber != null ? "Saved as a draft. Users keep the published version until you publish." : "Agent and its associations saved." }));
       setAuditVersion((version) => version + 1);
       if (record?.id) refetch();
       else navigate(`/admin/core/solid-core/agent-registry/editor/${savedId}`, { replace: true });
       return true;
     } catch (error) {
-      dispatch(showToast({ severity: "error", summary: activationAttempted ? "Agent saved; activation failed" : scalarSaved ? "Agent saved; links incomplete" : "Save failed", detail: apiError(error) }));
+      dispatch(showToast({ severity: "error", summary: activationAttempted ? "Agent saved; publish failed" : "Save failed", detail: apiError(error) }));
       if (record?.id) refetch();
       else if (newlyCreatedId) navigate(`/admin/core/solid-core/agent-registry/editor/${newlyCreatedId}`, { replace: true });
       return false;
@@ -842,35 +856,64 @@ export function AgentRegistryEditorPage() {
   };
   const linkSetting = (label: string, checked: boolean, onChange: (checked: boolean) => void, hint: string, disabled = false) =>
     <label className="agent-editor__link-setting" title={hint}><input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} /><span><strong>{label}</strong><small>{hint}</small></span></label>;
-  const agentStatus = record?.status ?? "draft";
-  const activationRemainingMs = Math.max(0, (activationReadyAt ?? 0) - countdownNow);
-  const activationRemainingSeconds = Math.ceil(activationRemainingMs / 1000);
-  const activationWaiting = agentStatus === "draft" && activationRemainingSeconds > 0;
+  const agentStatus = statusOverride ?? record?.status ?? "draft";
+  const everPublished = publishState?.publishedVersionNumber != null;
+  const hasChanges = isDirty || !!publishState?.hasUnpublishedChanges;
+  const isOn = agentStatus === "active";
+  const setEnabled = async (enabled: boolean) => {
+    if (!record?.id) return;
+    setTogglingEnabled(true);
+    try {
+      await solidPut(`/agent-registry/${record.id}/enabled`, { enabled });
+      // Keep the form as it is: reloading the record would throw away unsaved edits.
+      setStatusOverride(enabled ? "active" : "disabled");
+      dispatch(entityApi.util.invalidateTags([{ type: "agentRegistry", id: "LIST" }]));
+      dispatch(showToast({ severity: "success", summary: enabled ? "Agent turned on" : "Agent turned off",
+        detail: enabled ? "Users get the published version again." : "No new chats or jobs can start." }));
+    } catch (error) {
+      dispatch(showToast({ severity: "error", summary: enabled ? "Could not turn the agent on" : "Could not turn the agent off", detail: apiError(error) }));
+    } finally {
+      setTogglingEnabled(false);
+    }
+  };
+  // Non-admins can't test drafts (AgentHub refuses them); a never-published agent has only a draft.
+  const testDraft = isAdmin && (testTarget === "draft" || (publishState?.publishedVersionNumber == null && record?.status !== "active"));
+  const openPublishDialog = () => {
+    setIncludeVersionDetails(false);
+    setVersionName("");
+    setVersionDescription("");
+    setActivateDialogOpen(true);
+  };
+  // Four tabs for authoring. Runtime operations (limits, deployment, processes, jobs, sessions) live in the
+  // admin-only Operate panel so the everyday editor stays short.
   const tabs = [
-    { value: "basics", label: "Basics", content: <div className="agent-editor__stack">
+    { value: "instructions", label: "Instructions", content: <div className="agent-editor__stack">
+      <section className="agent-editor__section"><h2>Details</h2>
       <div className="agent-editor__grid">{field("Name", name, setName, "name", true)}{field("Title", title, setTitle, "title", true)}
         {field("Description", description, setDescription, "description")}<div className="agent-editor__field"><span>Icon</span><SolidIconPicker value={iconName} onChange={setIconName} /></div>
         <AgentHubModuleField className="agent-editor__field" value={module} onChange={(value) => { setModule(value); setErrors((current) => ({ ...current, module: "" })); }} disabled={creating || updating || isLoading || isFetching || isError} clearable={false} required error={errors.module} />
       </div>
-      <AgentHubTagsField value={tags} onChange={setTags} module={module} disabled={creating || updating || isLoading || isFetching || isError} onBusyChange={setCreatingTag} />
-      <section className="agent-editor__section"><div className="agent-editor__section-head"><div><h2>Inputs</h2><p>Define the variables this agent can use. Mark inputs optional or provide a default value when people do not need to enter them.</p></div>
-        {inputs.length > 0 && <SolidButton type="button" variant="secondary" onClick={() => setInputs((current) => [...current, { name: "", description: "", dataType: "string", defaultValue: null, optional: false }])}><Plus size={15} /> Add input</SolidButton>}
-      </div>
-      {!inputs.length ? <div className="agent-editor__empty">This agent has no inputs. <button type="button" onClick={() => setInputs([{ name: "", description: "", dataType: "string", defaultValue: null, optional: false }])}><Plus size={15} /> Add an input variable</button></div>
-        : <div className="agent-editor__inputs">{inputs.map((input, index) => <div className="agent-editor__input-row" key={index}>
-          <SolidInput aria-label={`Input ${index + 1} name`} placeholder="Variable name" value={input.name} onChange={(event) => setInputs((current) => current.map((item, i) => i === index ? { ...item, name: event.target.value } : item))} />
-          <SolidInput aria-label={`Input ${index + 1} description`} placeholder="Description" value={input.description} onChange={(event) => setInputs((current) => current.map((item, i) => i === index ? { ...item, description: event.target.value } : item))} />
-          <SolidInput aria-label={`Input ${index + 1} default value`} placeholder="Default value" value={formatDefaultValue(input.defaultValue)} onChange={(event) => setInputs((current) => current.map((item, i) => i === index ? { ...item, defaultValue: event.target.value } : item))} />
-          <select aria-label={`Input ${index + 1} data type`} value={input.dataType} onChange={(event) => setInputs((current) => current.map((item, i) => i === index ? { ...item, dataType: event.target.value } : item))}>
-            {["string", "number", "integer", "boolean", "date", "datetime", "object", "array"].map((type) => <option key={type} value={type}>{type}</option>)}
-          </select>
-          <label className="agent-editor__input-optional"><input type="checkbox" checked={input.optional} onChange={(event) => setInputs((current) => current.map((item, i) => i === index ? { ...item, optional: event.target.checked } : item))} /> Optional</label>
-          <button type="button" aria-label={`Remove input ${index + 1}`} onClick={() => setInputs((current) => current.filter((_, i) => i !== index))}><Trash2 size={17} /></button>
-        </div>)}</div>}
-      {errors.inputs && <small className="agent-editor__error">{errors.inputs}</small>}</section>
-      <section className="agent-editor__section agent-editor__models"><h2>Models</h2><p>Choose a configured provider and model for each role. Select Other to enter a model ID manually.</p><div className="agent-editor__grid">
-        {([["Reasoning model", reasoningModelKey, setReasoningModelKey, "reasoningModelKey"], ["Fast model", fastModelKey, setFastModelKey, "fastModelKey"]] as const).map(([label, value, setter, key]) =>
-          <div className="agent-editor__field" key={key}><span>{label}</span><ModelPicker value={value} options={modelOptions} providers={providerOptions} providerConfig={aiConfig.providers ?? {}} onChange={setter} />
+      <AgentHubTagsField value={tags} onChange={setTags} module={module} disabled={creating || updating || isLoading || isFetching || isError} onBusyChange={setCreatingTag} /></section>
+      <section className="agent-editor__section agent-editor__persona"><div className="agent-editor__section-head"><div><h2>System prompt *</h2><p>Describe the agent's role, behavior, and instructions in Markdown.</p></div>
+      <div className="agent-editor__persona-actions"><button type="button" className="agent-editor__persona-preview-toggle" aria-pressed={previewSystemPrompt} aria-label={previewSystemPrompt ? "Edit system prompt" : "Preview system prompt"} title={previewSystemPrompt ? "Edit system prompt" : "Preview system prompt"} onClick={() => setPreviewSystemPrompt((current) => !current)}>
+        {previewSystemPrompt ? <Pencil size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+      </button>{record?.id && <AgentPersonaHistory agentId={record.id} savedPrompt={record.systemPrompt ?? ""} refreshVersion={auditVersion} />}</div></div>
+      {previewSystemPrompt ? <div className="agent-editor__persona-preview" role="region" aria-label="System prompt preview">{systemPrompt.trim() ? <SolidAgentMarkdown text={systemPrompt} /> : <p className="agent-editor__hint">Nothing to preview yet.</p>}</div>
+        : <SolidCodeEditor value={systemPrompt} readOnly={isBuiltin} onChange={(value) => { setSystemPrompt(value ?? ""); setErrors((current) => ({ ...current, systemPrompt: "" })); }} language="markdown" wordWrap="on" fontSize={11} height="max(34rem, calc(100dvh - 18rem))" />}
+      {errors.systemPrompt && <small className="agent-editor__error">{errors.systemPrompt}</small>}</section>
+      <section className="agent-editor__section agent-editor__models"><h2>Models</h2><p>Choose a configured provider and model. Select Other to enter a model ID manually. The fast model is optional: without one, the main model also reads the inputs from the user's message.</p><div className="agent-editor__grid">
+        {([["Main model", reasoningModelKey, setReasoningModelKey, "reasoningModelKey"], ["Fast model (optional)", fastModelKey, setFastModelKey, "fastModelKey"]] as const).map(([label, value, setter, key]) =>
+          <div className="agent-editor__field" key={key}><span>{label}</span>
+            {key === "fastModelKey" && <label className="agent-editor__input-optional"><input type="checkbox" checked={!separateFastModel} onChange={(event) => {
+              const useReasoningModel = event.target.checked;
+              setSeparateFastModel(!useReasoningModel);
+              if (useReasoningModel) {
+                setFastModelKey("");
+                setGenerationSettings((current) => ({ ...current, temperatureFastModel: null, topPFastModel: null, reasoningEffortFastModel: null }));
+                setErrors((current) => ({ ...current, fastModelKey: "" }));
+              }
+            }} /> Use the main model</label>}
+            {(key !== "fastModelKey" || separateFastModel) && <ModelPicker value={value} options={modelOptions} providers={providerOptions} providerConfig={providerConfig} onChange={setter} />}
             {errors[key] && <small className="agent-editor__error">{errors[key]}</small>}
             {value && <div className="agent-editor__generation-settings">
               <p className="agent-editor__hint">Advanced settings · Leave blank for provider defaults.</p>
@@ -886,66 +929,65 @@ export function AgentRegistryEditorPage() {
                   {errors[field] && <small className="agent-editor__error">{errors[field]}</small>}
                 </label>)}
             </div>}</div>)}
-      </div>{settingsError ? <p className="agent-editor__hint">Settings could not be loaded. Try refreshing this page.</p>
-        : !providerOptions.length && <p className="agent-editor__hint">No enabled providers are available. Check the AI settings and your permission to view encrypted settings.</p>}</section>
-      <section className="agent-editor__section agent-editor__workflow" aria-labelledby="agent-lifecycle-title">
-        <div className="agent-editor__section-head"><div><h2 id="agent-lifecycle-title">Agent lifecycle</h2><p>Track this agent through its available stages. Select a stage to update its status.</p></div><div className="agent-editor__workflow-meta">{record?.configVersion != null && <span className="agent-editor__config-version" aria-label={`Configuration version ${record.configVersion}`}>Config v{record.configVersion}</span>}<SolidWorkflowStatusPill label={agentStatus} /></div></div>
-        <div className="agent-editor__workflow-stages" aria-label={`Current agent stage: ${agentStatus}`}>
-          {([[
-            "draft", "Draft", "Editable configuration; not available to users."],
-            ["active", "Active", "Available to authorized users and the AgentHub runtime."],
-            ["disabled", "Disabled", "Unavailable for new interactions."],
-          ] as const).map(([value, label, description], index) => <React.Fragment key={value}>
-            {index > 0 && <div className="agent-editor__workflow-connector" aria-hidden="true" />}
-            <button type="button" className={`agent-editor__workflow-stage${agentStatus === value ? " is-current" : ""}`} aria-current={agentStatus === value ? "step" : undefined}
-              aria-pressed={agentStatus === value} disabled={creating || updating || activating || agentStatus === value || (value === "active" && activationWaiting)} onClick={() => {
-                if (value === "active") {
-                  setIncludeVersionDetails(false);
-                  setVersionName("");
-                  setVersionDescription("");
-                  setActivateDialogOpen(true);
-                } else void save(value);
-              }}>
-              {value === "active" && activationWaiting ? <span className="agent-editor__activation-countdown" aria-label={`Active available in ${activationRemainingSeconds} seconds`}>
-                <svg viewBox="0 0 36 36" aria-hidden="true"><circle className="agent-editor__activation-countdown-track" cx="18" cy="18" r="15" /><circle className="agent-editor__activation-countdown-progress" cx="18" cy="18" r="15" pathLength="100" strokeDasharray="100" strokeDashoffset={100 - activationRemainingMs / ACTIVATION_WAIT_MS * 100} /></svg>
-                <span>{activationRemainingSeconds}</span>
-              </span> : <span className="agent-editor__workflow-stage-mark">{index + 1}</span>}
-              <div className="agent-editor__workflow-stage-copy"><strong>{label}</strong><small>{description}</small><small className="agent-editor__workflow-stage-cta">{agentStatus === value ? "Current stage" : value === "active" && activationWaiting ? `Available in ${activationRemainingSeconds}s` : "Click to move to this stage"}</small></div>
-              {agentStatus === value && <span className="agent-editor__workflow-current">Current</span>}
-            </button>
-          </React.Fragment>)}
-        </div>
-        <small className="agent-editor__workflow-save-hint">Changing stage saves the current form and its linked skills, tools, roles, and secrets.</small>
-      </section>
-      <AgentDeploymentPanel value={deployment} onChange={setDeployment} />
+      </div>{modelProvidersError ? <p className="agent-editor__hint">AI providers could not be loaded. Try refreshing this page.</p>
+        : modelProviders && !providerOptions.length && <p className="agent-editor__hint">No AI provider has an API key yet. An administrator can add one in Settings, under AI Settings.</p>}</section>
     </div> },
-    { value: "persona", label: "System Prompt", content: <section className="agent-editor__section agent-editor__persona"><div className="agent-editor__section-head"><div><h2>System prompt *</h2><p>Describe the agent's role, behavior, and instructions in Markdown.</p></div>
-      <div className="agent-editor__persona-actions"><button type="button" className="agent-editor__persona-preview-toggle" aria-pressed={previewSystemPrompt} aria-label={previewSystemPrompt ? "Edit system prompt" : "Preview system prompt"} title={previewSystemPrompt ? "Edit system prompt" : "Preview system prompt"} onClick={() => setPreviewSystemPrompt((current) => !current)}>
-        {previewSystemPrompt ? <Pencil size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
-      </button>{record?.id && <AgentPersonaHistory agentId={record.id} savedPrompt={record.systemPrompt ?? ""} refreshVersion={auditVersion} />}</div></div>
-      {previewSystemPrompt ? <div className="agent-editor__persona-preview" role="region" aria-label="System prompt preview">{systemPrompt.trim() ? <SolidAgentMarkdown text={systemPrompt} /> : <p className="agent-editor__hint">Nothing to preview yet.</p>}</div>
-        : <SolidCodeEditor value={systemPrompt} readOnly={isBuiltin} onChange={(value) => { setSystemPrompt(value ?? ""); setErrors((current) => ({ ...current, systemPrompt: "" })); }} language="markdown" wordWrap="on" fontSize={11} height="max(34rem, calc(100dvh - 18rem))" />}
-      {errors.systemPrompt && <small className="agent-editor__error">{errors.systemPrompt}</small>}</section> },
-    { value: "skills", label: "Skills", content: <LinkPicker label="Skills" description="Skills available to this agent." readOnly={isBuiltin} options={skills.records} selected={linked(skillIds, skills.records, items(record?.agentSkills).map((link) => link.agentSkillRegistry).filter(Boolean))}
-      onRefresh={() => void skills.refetch()} onAddMany={(ids) => addAll(setSkillIds, ids)} onRemove={(id) => toggle(setSkillIds, id)} createUrl="/admin/core/solid-core/agent-skill-registry/editor/new"
-      onView={(item) => setPreview({ item, kind: "skill" })} editUrlFor={(item) => `/admin/core/solid-core/agent-skill-registry/editor/${item.id}`}
-      linkFor={(id) => linkForTarget(record?.agentSkills, "agentSkillRegistry", id)}
-      view={resourceView} onViewChange={setResourceView} renderRow={(item) => <AgentResourceRowWidget rowData={item} />}
-      render={(item) => <AgentResourceCardWidget {...({ rowData: item } as SolidKanbanCardWidgetProps)} />}
-      renderSettings={(item) => <div className="agent-editor__link-settings">{linkSetting("Always include", alwaysIncludeValues[item.id] ?? true,
-          (checked) => setAlwaysIncludeValues((current) => ({ ...current, [item.id]: checked })), "Add the full skill to the agent prompt. Turn off to load it on demand.", isBuiltin)}</div>} /> },
-    { value: "tools", label: "Tools", content: <LinkPicker label="Tools" description="Tools available to this agent." readOnly={isBuiltin} options={tools.records} selected={linked(toolIds, tools.records, items(record?.agentTools).map((link) => link.agentToolRegistry).filter(Boolean))}
+    { value: "capabilities", label: "Capabilities", content: <div className="agent-editor__stack">
+      <LinkPicker label="Tools" description="Tools available to this agent." readOnly={isBuiltin} options={tools.records} selected={linked(toolIds, tools.records, items(record?.agentTools).map((link) => link.agentToolRegistry).filter(Boolean))}
       onRefresh={() => void tools.refetch()} onAddMany={(ids) => addAll(setToolIds, ids)} onRemove={(id) => toggle(setToolIds, id)} createUrl="/admin/core/solid-core/agent-tool-registry/editor/new"
       onView={(item) => setPreview({ item, kind: "tool" })} editUrlFor={(item) => `/admin/core/solid-core/agent-tool-registry/editor/${item.id}`}
       linkFor={(id) => linkForTarget(record?.agentTools, "agentToolRegistry", id)}
       view={resourceView} onViewChange={setResourceView} renderRow={(item) => <AgentResourceRowWidget rowData={item} />}
       render={(item) => <AgentResourceCardWidget {...({ rowData: item } as SolidKanbanCardWidgetProps)} />}
       renderSettings={(item) => <div className="agent-editor__link-settings">{linkSetting("Require approval", requiresApprovalValues[item.id] ?? false,
-          (checked) => setRequiresApprovalValues((current) => ({ ...current, [item.id]: checked })), "Pause before running this tool until a user approves it.")}</div>} /> },
-    { value: "policies", label: "Policies", content: <div className="agent-editor__stack"><section className="agent-editor__section"><h2>Roles</h2><p>Grant the agent the roles it may use.</p>
-      {Object.entries(groups).map(([groupName, groupRoles]) => <fieldset className="agent-editor__role-group" key={groupName}><legend>{groupName}</legend>
-        {(groupRoles ?? []).map((role) => <label key={role.id}><input type="checkbox" checked={roleIds.includes(role.id)} onChange={() => toggle(setRoleIds, role.id)} /> {role.name}</label>)}
-      </fieldset>)}{!roles.records.length && <div className="agent-editor__empty">No roles available.</div>}</section>
+          (checked) => setRequiresApprovalValues((current) => ({ ...current, [item.id]: checked })), "Pause before running this tool until a user approves it.")}</div>} />
+      <LinkPicker label="Skills" description="Skills available to this agent." readOnly={isBuiltin} options={skills.records} selected={linked(skillIds, skills.records, items(record?.agentSkills).map((link) => link.agentSkillRegistry).filter(Boolean))}
+      onRefresh={() => void skills.refetch()} onAddMany={(ids) => addAll(setSkillIds, ids)} onRemove={(id) => toggle(setSkillIds, id)} createUrl="/admin/core/solid-core/agent-skill-registry/editor/new"
+      onView={(item) => setPreview({ item, kind: "skill" })} editUrlFor={(item) => `/admin/core/solid-core/agent-skill-registry/editor/${item.id}`}
+      linkFor={(id) => linkForTarget(record?.agentSkills, "agentSkillRegistry", id)}
+      view={resourceView} onViewChange={setResourceView} renderRow={(item) => <AgentResourceRowWidget rowData={item} />}
+      render={(item) => <AgentResourceCardWidget {...({ rowData: item } as SolidKanbanCardWidgetProps)} />}
+      renderSettings={(item) => <div className="agent-editor__link-settings">{linkSetting("Always include", alwaysIncludeValues[item.id] ?? true,
+          (checked) => setAlwaysIncludeValues((current) => ({ ...current, [item.id]: checked })), "Add the full skill to the agent prompt. Turn off to load it on demand.", isBuiltin)}</div>} />
+      <section className="agent-editor__section"><div className="agent-editor__section-head"><div><h2>Inputs</h2><p>Define the variables this agent can use. Mark inputs optional or provide a default value when people do not need to enter them.</p></div>
+        {inputs.length > 0 && <SolidButton type="button" variant="secondary" onClick={() => setInputs((current) => [...current, { name: "", description: "", dataType: "string", defaultValue: null, optional: false }])}><Plus size={15} /> Add input</SolidButton>}
+      </div>
+      {!inputs.length ? <div className="agent-editor__empty">This agent has no inputs. <button type="button" onClick={() => setInputs([{ name: "", description: "", dataType: "string", defaultValue: null, optional: false }])}><Plus size={15} /> Add an input variable</button></div>
+        : <div className="agent-editor__inputs">{inputs.map((input, index) => <div className="agent-editor__input-row" key={index}>
+          <SolidInput aria-label={`Input ${index + 1} name`} placeholder="Variable name" value={input.name} onChange={(event) => setInputs((current) => current.map((item, i) => i === index ? { ...item, name: event.target.value } : item))} />
+          <SolidInput aria-label={`Input ${index + 1} description`} placeholder="Description" value={input.description} onChange={(event) => setInputs((current) => current.map((item, i) => i === index ? { ...item, description: event.target.value } : item))} />
+          <SolidInput aria-label={`Input ${index + 1} default value`} placeholder="Default value" value={formatDefaultValue(input.defaultValue)} onChange={(event) => setInputs((current) => current.map((item, i) => i === index ? { ...item, defaultValue: event.target.value } : item))} />
+          <select aria-label={`Input ${index + 1} data type`} value={input.dataType} onChange={(event) => setInputs((current) => current.map((item, i) => i === index ? { ...item, dataType: event.target.value } : item))}>
+            {["string", "number", "integer", "boolean", "date", "datetime", "object", "array"].map((type) => <option key={type} value={type}>{type}</option>)}
+          </select>
+          <label className="agent-editor__input-optional"><input type="checkbox" checked={input.optional} onChange={(event) => setInputs((current) => current.map((item, i) => i === index ? { ...item, optional: event.target.checked } : item))} /> Optional</label>
+          <button type="button" aria-label={`Remove input ${index + 1}`} onClick={() => setInputs((current) => current.filter((_, i) => i !== index))}><Trash2 size={17} /></button>
+        </div>)}</div>}
+      {errors.inputs && <small className="agent-editor__error">{errors.inputs}</small>}</section>
+    </div> },
+    { value: "access", label: "Access", content: <div className="agent-editor__stack">
+      {isAdmin && <section className="agent-editor__section" aria-labelledby="agent-access-title"><h2 id="agent-access-title">Who can use this agent *</h2>
+        <p>Only people with at least one of these roles can chat with this agent or run it. This includes admins.</p>
+        {Object.entries(groups).map(([groupName, groupRoles]) => <fieldset className="agent-editor__role-group" key={groupName}><legend>{groupName}</legend>
+          {(groupRoles ?? []).map((role) => <label key={role.id}><input type="checkbox" checked={roleIds.includes(role.id)} onChange={() => { toggle(setRoleIds, role.id); setErrors((current) => ({ ...current, roles: "" })); }} /> {role.name}</label>)}
+        </fieldset>)}{!roles.records.length && <div className="agent-editor__empty">No roles available.</div>}
+        {errors.roles && <small className="agent-editor__error">{errors.roles}</small>}</section>}
+      <LinkPicker label="Secrets" description="Grant access to existing secrets. Secret values are never shown here." options={secrets.records} selected={linked(secretIds, secrets.records, items(record?.agentSecrets).map((link) => link.secret).filter(Boolean))}
+      onRefresh={() => void secrets.refetch()}
+      onAddMany={(ids) => { ids.forEach((secretId) => { const secret = secrets.records.find((item) => item.id === secretId); if (secret) { setSecretIds((current) => Array.from(new Set([...current, secretId]))); setSecretEnvVarNames((current) => ({ ...current, [secretId]: String(secret.key ?? secret.name ?? secret.displayName ?? "") })); } }); }}
+      createUrl="/admin/core/solid-core/secret/form/new" onRemove={(id) => toggle(setSecretIds, id)}
+      compact
+      renderSettings={() => errors.secrets ? <small className="agent-editor__error">{errors.secrets}</small> : null}
+      render={(item) => <div className="agent-editor__secret"><strong title={item.displayName ?? item.name ?? item.key}>{item.displayName ?? item.name ?? item.key}</strong>
+        <button type="button" aria-label={`Edit environment variable name for ${item.displayName ?? item.key}`} onClick={() => beginSecretEnvVarEdit(item)}><Pencil size={16} /></button></div>} />
+      {record?.id && isAdmin && <div className="agent-editor__stack"><h2 className="agent-editor__group-title">Embed this agent in another app</h2><AgentEmbeddingPanel agentId={record.id}
+      fields={parseInputs(record.requiredInputs)} active={record.status === "active"}
+      hubUrl={String(getSettingsMap(settings).solidxAgentHubBackendUrl ?? "")} /></div>}
+    </div> },
+    ...(record?.id ? [{ value: "versions", label: "Versions", content: <AgentConfigVersionsPanel agentId={record.id} active={tab === "versions"} publishedVersionNumber={publishState?.publishedVersionNumber} canRestore={isAdmin && !isBuiltin} onRestored={() => { setAuditVersion((version) => version + 1); void refetch(); }} /> }] : []),
+  ];
+  const operateTabs = [
+    { value: "limits", label: "Limits", content: <div className="agent-editor__stack">
       <section className="agent-editor__section"><h2>Execution limits</h2><div className="agent-editor__grid">
         {[["Step limit", stepLimit, setStepLimit], ["Turn step limit", turnStepLimit, setTurnStepLimit], ["Cost limit", costLimit, setCostLimit]].map(([label, value, setter]) =>
           <label className="agent-editor__field" key={label as string}><span>{label as string}</span><input type="number" min={label === "Cost limit" ? 0 : 1} step={label === "Cost limit" ? 0.01 : 1} value={value as number} onChange={(event) => (setter as (value: number) => void)(Number(event.target.value))} />{label === "Cost limit" && <small className="agent-editor__hint">Cost is an estimate and is not guaranteed to be correct.</small>}</label>)}
@@ -953,34 +995,45 @@ export function AgentRegistryEditorPage() {
       <section className="agent-editor__section"><h2>Session completion webhook</h2><p>AgentHub sends signed session summary events to this URL when a session finishes.</p>
         <label className="agent-editor__field"><span>Webhook URL</span><input type="url" value={webhookUrl} placeholder="https://your-service.example/api/webhooks/agenthub/session-finished" onChange={(event) => setWebhookUrl(event.target.value)} /></label>
       </section></div> },
-    { value: "secrets", label: "Secrets", content: <LinkPicker label="Secrets" description="Grant access to existing secrets. Secret values are never shown here." options={secrets.records} selected={linked(secretIds, secrets.records, items(record?.agentSecrets).map((link) => link.secret).filter(Boolean))}
-      onRefresh={() => void secrets.refetch()}
-      onAddMany={(ids) => { ids.forEach((secretId) => { const secret = secrets.records.find((item) => item.id === secretId); if (secret) { setSecretIds((current) => Array.from(new Set([...current, secretId]))); setSecretEnvVarNames((current) => ({ ...current, [secretId]: String(secret.key ?? secret.name ?? secret.displayName ?? "") })); } }); }}
-      createUrl="/admin/core/solid-core/secret/form/new" onRemove={(id) => toggle(setSecretIds, id)}
-      compact
-      renderSettings={() => errors.secrets ? <small className="agent-editor__error">{errors.secrets}</small> : null}
-      render={(item) => <div className="agent-editor__secret"><strong title={item.displayName ?? item.name ?? item.key}>{item.displayName ?? item.name ?? item.key}</strong>
-        <button type="button" aria-label={`Edit environment variable name for ${item.displayName ?? item.key}`} onClick={() => beginSecretEnvVarEdit(item)}><Pencil size={16} /></button></div>} /> },
-    ...(record?.id ? [{ value: "processes", label: "Processes", content: <AgentProcessesPanel key={cleanupVersion} agentId={record.id} agentLabel={record.name ?? record.title} /> }] : []),
-    ...((record?.id ? [
-      ["jobs", "Jobs", jobs.currentData?.records],
-    ] : []) as [string, string, Item[]][]).map(([value, label, related]) => ({ value, label, content: <section className="agent-editor__section"><h2>{label}</h2>
+    { value: "deployment", label: "Deployment", content: <AgentDeploymentPanel value={deployment} onChange={setDeployment} /> },
+    ...(record?.id ? [
+      { value: "processes", label: "Processes", content: <AgentProcessesPanel key={cleanupVersion} agentId={record.id} agentLabel={record.name ?? record.title} /> },
+      { value: "jobs", label: "Jobs", content: <section className="agent-editor__section"><h2>Jobs</h2>
       {jobs.isLoading || jobs.isFetching ? <div className="agent-editor__empty">Loading jobs…</div>
         : jobs.isError ? <div className="agent-editor__empty">Jobs could not be loaded.</div>
-        : items(related).length ? <div className="agent-editor__related">{items(related).map((item) => <article key={item.id}><strong>{item.name ?? item.title ?? `#${item.id}`}</strong><span>{item.status ?? ""}</span></article>)}</div>
-        : <div className="agent-editor__empty">No {label.toLowerCase()} for this agent yet.</div>}</section> })),
-    ...(record?.id ? [{ value: "sessions", label: "Sessions", content: <AgentSessionsPanel key={cleanupVersion} agentId={record.id} agentLabel={record.name ?? record.title} /> }] : []),
-    ...(record?.id ? [{ value: "config-versions", label: "Version History", content: <AgentConfigVersionsPanel agentId={record.id} active={tab === "config-versions"} /> }] : []),
-    ...(record?.id ? [{ value: "embedding", label: "Embedding", content: <AgentEmbeddingPanel agentId={record.id}
-      fields={parseInputs(record.requiredInputs)} active={record.status === "active"}
-      hubUrl={String(getSettingsMap(settings).solidxAgentHubBackendUrl ?? "")} /> }] : []),
+        : items(jobs.currentData?.records).length ? <div className="agent-editor__related">{items(jobs.currentData?.records).map((item) => <article key={item.id}><strong>{item.name ?? item.title ?? `#${item.id}`}</strong><span>{item.status ?? ""}</span></article>)}</div>
+        : <div className="agent-editor__empty">No jobs for this agent yet.</div>}</section> },
+      { value: "sessions", label: "Sessions", content: <AgentSessionsPanel key={cleanupVersion} agentId={record.id} agentLabel={record.name ?? record.title} /> },
+    ] : []),
   ];
-  const visibleTabs = isAdmin ? tabs : tabs.filter(({ value }) => !["policies", "processes", "jobs", "sessions", "embedding"].includes(value));
-  const content = <SolidTabGroup tabs={visibleTabs} value={tab} onValueChange={setTab} className="agent-editor__tabs" listClassName="agent-editor__tab-list" panelClassName="agent-editor__tab-panel" />;
+  const publishHint = !everPublished
+    ? "Saving keeps a draft. It is not available to users until you publish; admins can try it with Test Agent."
+    : isOn ? "Saving changes only the draft. Users keep the published version until you publish again. Turning the agent off or on never publishes."
+      : "Saving changes only the draft. Publishing also turns the agent on.";
+  // One compact bar, so the tabs below keep most of the screen.
+  const publishing = <section className="agent-editor__section agent-editor__workflow" aria-labelledby="agent-lifecycle-title">
+        <div className="agent-editor__workflow-status">
+          <div className="agent-editor__workflow-title"><h2 id="agent-lifecycle-title">Publishing</h2>
+            {everPublished ? <span className="agent-editor__config-version" aria-label={`Published version ${publishState!.publishedVersionNumber}`}>Live v{publishState!.publishedVersionNumber}</span>
+              : <span className="agent-editor__config-version">Not published yet</span>}
+            {everPublished && hasChanges && <span className="agent-editor__unpublished" role="status">Unpublished changes</span>}</div>
+          <p>{publishHint}</p>
+        </div>
+        <div className="agent-editor__publish-row">
+          {everPublished && <label className="agent-editor__enabled-switch" title={isOn ? `Users get version ${publishState!.publishedVersionNumber}.` : "No one can start a chat or job. Turn it on to serve the published version again."}>
+            <SolidSwitch checked={isOn} disabled={togglingEnabled || activating || creating || updating} onChange={(next) => void setEnabled(next)} />
+            <span><strong>{isOn ? "On" : "Off"}</strong><small>{isOn ? `Users get v${publishState!.publishedVersionNumber}` : "Users cannot use it"}</small></span>
+          </label>}
+          <SolidButton type="button" disabled={!record?.id || creating || updating || activating || togglingEnabled || (everPublished && !hasChanges)}
+            title={!record?.id ? "Save this agent first" : everPublished && !hasChanges ? "The published version already matches this agent" : "Save and publish your changes as a new version"}
+            onClick={openPublishDialog}>{!everPublished ? "Publish" : isOn ? "Publish changes" : "Publish and turn on"}</SolidButton>
+        </div>
+      </section>;
+  const content = <div className="agent-editor__content">{publishing}<SolidTabGroup tabs={tabs} value={tab} onValueChange={setTab} className="agent-editor__tabs" listClassName="agent-editor__tab-list" panelClassName="agent-editor__tab-panel" /></div>;
   return <main className="agent-editor"><header className="agent-editor__header"><div className="agent-editor__heading-with-refresh"><h1>{record?.id ? "Edit Agent" : "Create Agent"}</h1>{isBuiltin && <span className="agent-editor__config-version">Built-in</span>}{record?.id && <button type="button" className={`agent-editor__refresh${isFetching ? " is-loading" : ""}`} aria-label="Refresh agent" title="Refresh agent" disabled={isFetching || updating} onClick={requestRefresh}><RefreshCw size={14} /></button>}</div><div className="agent-editor__actions">
     <SolidButton variant="secondary" leftIcon={<ArrowLeft size={16} />} onClick={() => navigate(-1)}>Back</SolidButton>
     {record?.id && <SolidButton variant="secondary" leftIcon={<FlaskConical size={16} />} onClick={openAgentTest}>Test Agent</SolidButton>}
-    {record?.id && isAdmin && <SolidButton variant="secondary" leftIcon={<Trash2 size={16} />} onClick={() => setOldDataDialogOpen(true)}>Delete Old Data</SolidButton>}
+    {isAdmin && <SolidButton variant="secondary" leftIcon={<Settings2 size={16} />} onClick={() => setOperateOpen(true)}>Operate</SolidButton>}
     <SolidButton loading={creating || updating} disabled={creatingTag || isLoading || isFetching || isError || (id !== "new" && !record?.id)} onClick={() => void save()}>Save Agent</SolidButton>
   </div></header>
     {preview && <ResourcePreviewDialog item={preview.item} kind={preview.kind} onClose={() => setPreview(null)} />}
@@ -988,23 +1041,38 @@ export function AgentRegistryEditorPage() {
       onOpenChange={setOldDataDialogOpen} onDeleted={() => {
         setCleanupVersion((version) => version + 1);
         void agentResult.refetch();
-        if (tab === "jobs") void jobs.refetch();
+        if (operateOpen && operateTab === "jobs") void jobs.refetch();
       }} />}
+    {id === "new" && <AgentCreateDialog open={!fullCreateForm} onCancel={() => navigate(-1)} onUseFullForm={() => setFullCreateForm(true)}
+      onCreated={({ id: createdId, missing }) => {
+        dispatch(entityApi.util.invalidateTags([{ type: "agentRegistry", id: "LIST" }]));
+        dispatch(showToast(missing.length
+          ? { severity: "warn", summary: "Agent created", detail: `Some template items are not installed, so they were left out: ${missing.map((item) => `${item.kind} ${item.name}`).join(", ")}.` }
+          : { severity: "success", summary: "Agent created", detail: "It is a draft. Test it with Test Agent, then publish it." }));
+        navigate(`/admin/core/solid-core/agent-registry/editor/${createdId}`, { replace: true });
+      }} />}
+    {isAdmin && <SolidDialog open={operateOpen} onOpenChange={setOperateOpen} className="agent-editor__operate" ariaLabel="Operate this agent"
+      header={<div className="agent-editor__operate-head"><div><strong>Operate</strong><small>Runtime settings and activity for administrators. Limits and deployment are saved with Save Agent.</small></div>
+        {record?.id && <SolidButton type="button" size="sm" variant="secondary" leftIcon={<Trash2 size={15} />} onClick={() => setOldDataDialogOpen(true)}>Delete Old Data</SolidButton>}</div>}>
+      <SolidDialogBody className="agent-editor__operate-body">
+        <SolidTabGroup tabs={operateTabs} value={operateTab} onValueChange={setOperateTab} className="agent-editor__tabs" listClassName="agent-editor__tab-list" panelClassName="agent-editor__tab-panel" />
+      </SolidDialogBody>
+    </SolidDialog>}
     <SolidDialog open={confirmRefresh} onOpenChange={setConfirmRefresh} header="Discard unsaved changes?" style={{ width: "min(28rem, 94vw)" }}
       footer={<><SolidButton type="button" variant="secondary" onClick={() => setConfirmRefresh(false)}>Cancel</SolidButton><SolidButton type="button" disabled={isFetching} onClick={() => { setConfirmRefresh(false); void refetch(); }}>Refresh and discard</SolidButton></>}>
       <SolidDialogBody><p>You have unsaved changes. Refreshing will discard them and load the latest agent content.</p></SolidDialogBody>
     </SolidDialog>
-    <SolidDialog open={activateDialogOpen} onOpenChange={(open) => { if (!activating) setActivateDialogOpen(open); }} header="Activate agent with a new config version?" style={{ width: "min(34rem, 94vw)" }}
-      footer={<><SolidButton type="button" variant="secondary" disabled={activating} onClick={() => setActivateDialogOpen(false)}>Cancel</SolidButton><SolidButton type="button" loading={activating || creating || updating} disabled={creatingTag || creating || updating || activating || activationWaiting} onClick={async () => {
+    <SolidDialog open={activateDialogOpen} onOpenChange={(open) => { if (!activating) setActivateDialogOpen(open); }} header="Publish this agent?" style={{ width: "min(34rem, 94vw)" }}
+      footer={<><SolidButton type="button" variant="secondary" disabled={activating} onClick={() => setActivateDialogOpen(false)}>Cancel</SolidButton><SolidButton type="button" loading={activating || creating || updating} disabled={creatingTag || creating || updating || activating} onClick={async () => {
         setActivating(true);
-        const saved = await save("active", includeVersionDetails ? { name: versionName.trim(), description: versionDescription.trim() } : {});
+        const saved = await save(true, includeVersionDetails ? { name: versionName.trim(), description: versionDescription.trim() } : {});
         setActivating(false);
         if (saved) setActivateDialogOpen(false);
-      }}>Create version and activate</SolidButton></>}>
+      }}>Publish</SolidButton></>}>
       <SolidDialogBody><div className="agent-editor__activation-dialog">
         <div className="agent-editor__activation-intro">
           <span className="agent-editor__activation-icon"><GitBranch size={18} /></span>
-          <div><strong>A new config version will be created</strong><p>Activating saves this agent as the next version and makes it available to users.</p></div>
+          <div><strong>Your changes become the next version</strong><p>Publishing saves this agent and makes this version the one users get. Earlier versions stay in Config versions, where you can compare or restore them.</p></div>
         </div>
         <label className={`agent-editor__version-details-toggle${includeVersionDetails ? " is-selected" : ""}`}>
           <input type="checkbox" checked={includeVersionDetails} onChange={(event) => setIncludeVersionDetails(event.target.checked)} />
@@ -1047,7 +1115,16 @@ export function AgentRegistryEditorPage() {
         : { position: "fixed", top: 16, right: 16, bottom: 16, left: "auto", width: "min(28rem, calc(100vw - 32px))", maxWidth: "none", height: "auto", maxHeight: "none", transform: "none", borderRadius: 14, padding: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}
     >
       <div className="agent-editor__test-dialog-body">
-        <SolidAgentEmbedded agentRuntime="agentHub" agentId={record.id} agentVersion={record.configVersion} title={record.name ?? "SolidX Agent"} requiredInputs={parseInputs(record.requiredInputs)} height="100%" className="agent-editor__test-chat"
+        {isAdmin && <div className="agent-editor__test-target" role="radiogroup" aria-label="Version to test">
+          {([["draft", "Draft", "Your saved changes, including unpublished ones. Only you can use this test chat."],
+            ["published", "Published", "The version users get."]] as const).map(([value, label, hint]) => {
+            const unavailable = value === "published" && publishState?.publishedVersionNumber == null && record.status !== "active";
+            return <button key={value} type="button" role="radio" aria-checked={testDraft === (value === "draft")} title={unavailable ? "This agent has not been published yet." : hint}
+              disabled={unavailable} className={testDraft === (value === "draft") ? "is-selected" : ""} onClick={() => setTestTarget(value)}>{label}</button>;
+          })}
+          {testDraft && isDirty && <small>Save to include your latest edits.</small>}
+        </div>}
+        <SolidAgentEmbedded key={testDraft ? "draft" : "published"} preview={testDraft} agentRuntime="agentHub" agentId={record.id} agentVersion={record.configVersion} title={record.name ?? "SolidX Agent"} requiredInputs={parseInputs(record.requiredInputs)} height="100%" className="agent-editor__test-chat"
           windowControls={{
             mode: testAgentWindowMode,
             onDock: () => { setTestAgentWindowMode("docked"); writeTestAgentPrefs(record.id, { mode: "docked" }); },

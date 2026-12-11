@@ -339,7 +339,7 @@ const ProviderModal = ({ visible, onHide, providers, onProvidersChange, editKey 
                 lineHeight: 1.4,
               }}
             >
-              Restart all agents using this provider for changes to take effect.
+              AgentHub agents that use this provider switch to the new settings automatically, usually within a minute.
             </div>
           )}
         </div>
@@ -457,7 +457,7 @@ export const ProvidersTab = ({ providers, onProvidersChange, showAddModal, onAdd
   );
 };
 
-// --- Model Config Tab (used for Intelligent Model & Fast Model) ---
+// --- Model Config Tab (used for Main Model & Fast Model) ---
 
 interface ModelConfigTabProps {
   modelEntry: ModelEntry;

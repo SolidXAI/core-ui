@@ -154,7 +154,7 @@ export function AgentToolRegistryEditorPage() {
     try {
       if (record?.id) {
         const result = await updateTool({ id: record.id, data: payload }).unwrap();
-        dispatch(showToast({ severity: "success", summary: nextStatus ? "Tool status updated" : "Saved", detail: nextStatus ? `Tool moved to ${nextStatus}. Restart linked agent processes to apply the change.` : "Tool updated successfully." }));
+        dispatch(showToast({ severity: "success", summary: nextStatus ? "Tool status updated" : "Saved", detail: nextStatus ? `Tool moved to ${nextStatus}. Live agents that use it pick up the change automatically, usually within a minute.` : "Tool updated successfully." }));
         setAuditRefreshVersion((version) => version + 1);
         refetch();
         return (extractEntityRecord(result) ?? { ...record, ...payload }) as ToolRecord;
@@ -218,7 +218,7 @@ export function AgentToolRegistryEditorPage() {
       {record?.status && <section className={`agent-tool-editor__runtime-status${record.status === "load_failed" ? " agent-tool-editor__runtime-status--failed" : ""}`} role={record.status === "load_failed" ? "alert" : "status"}>
         <div className="agent-tool-editor__runtime-heading"><strong>Runtime status</strong><span>{record.status.replace(/[_-]+/g, " ")}</span></div>
         {record.status === "load_failed" ? <>
-          <p>The AgentHub runtime could not load this tool. After correcting its source or checksum, restart linked agent processes so the runtime retries loading it.</p>
+          <p>The AgentHub runtime could not load this tool. Agents run the tool code saved in their published version, so after correcting its source, publish each agent that uses it.</p>
           {record.lastLoadError && <pre>{record.lastLoadError}</pre>}
         </> : <p>{record.lastLoadError || "No tool load error has been reported."}</p>}
       </section>}
@@ -254,7 +254,7 @@ export function AgentToolRegistryEditorPage() {
           })}
         </div>
         {record.status === "load_failed" && <small className="agent-tool-editor__workflow-hint">Fix the source or checksum, then run configuration and initialization checks before retrying activation.</small>}
-        <small className="agent-tool-editor__workflow-hint">Activation checks use the saved tool configuration. Restart linked agent processes to apply status changes.</small>
+        <small className="agent-tool-editor__workflow-hint">Activation checks use the saved tool configuration. Status changes reach live agents automatically; code changes reach an agent when you next publish it.</small>
       </section>}
     </fieldset> },
     { value: "tool", label: "Tool", content: <div className="agent-tool-editor__tool">

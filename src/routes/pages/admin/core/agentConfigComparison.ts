@@ -8,6 +8,8 @@ export type ConfigComparison = {
   schemaVersion: number;
   agent: { id: number; name: string; title?: string };
   versions: { left: ConfigVersion; right: ConfigVersion };
+  /** "snapshot": both versions have a stored configuration; "auditLog": rebuilt from the 180-day audit log. */
+  source?: "snapshot" | "auditLog";
   sections: {
     systemPrompt: ComparisonRow & { title: string };
     tools?: { title: string; status: ComparisonStatus; rows: ComparisonRow[] };

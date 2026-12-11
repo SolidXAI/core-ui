@@ -73,7 +73,7 @@ export function humanReviewText(request: HumanReview, text: string) {
     if (request.kind === "browser_control") throw new Error("Use the browser panel to give the browser back to the agent.");
     if (request.kind !== "approval") return { choice: "answer", text };
     const decision = /^(approve|reject)(?:[\s:]+([\s\S]*))?$/i.exec(text);
-    if (!decision) throw new Error("Type Approve or Reject, followed by an optional note.");
+    if (!decision) throw new Error("Use the Approve or Reject button, or start your message with Approve or Reject to add a note.");
     return { choice: decision[1].toLowerCase(), text: decision[2]?.trim() ?? "" };
 }
 

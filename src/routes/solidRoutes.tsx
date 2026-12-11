@@ -23,6 +23,7 @@ import { AgentSkillRegistryEditorPage } from "./pages/admin/core/AgentSkillRegis
 import { AgentToolRegistryEditorPage } from "./pages/admin/core/AgentToolRegistryEditorPage";
 import { AgentRegistryEditorPage } from "./pages/admin/core/AgentRegistryEditorPage";
 import { AgentJobsInboxPage } from "./pages/admin/core/AgentJobsInboxPage";
+import { AgentProvidersPage } from "./pages/admin/core/AgentProvidersPage";
 import { AgentConfigComparisonPage } from "./pages/admin/core/AgentConfigComparisonPage";
 import { WorkflowExecutionDetailPage } from "./pages/admin/core/WorkflowExecutionDetailPage";
 import { MediaUploadPage } from "./pages/admin/core/MediaUploadPage";
@@ -112,6 +113,7 @@ export function getSolidRoutes(options: SolidRoutesOptions = {}): RouteObject[] 
     { path: "/admin/core/solid-core/agent-registry/editor/:id", element: <AgentRegistryEditorPage />, handle: { title: "Agent Registry Editor", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/agent/dashboard", element: <Suspense fallback="Loading agent analytics…"><AgentDashboardPage /></Suspense>, handle: { title: "Agent dashboard", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/agent-session/inbox", element: <AgentJobsInboxPage />, handle: { title: "Jobs inbox", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/agent-hub/providers", element: <AgentProvidersPage />, handle: { title: "AI providers", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/agent-registry/editor/compare-config", element: <AgentConfigComparisonPage />, handle: { title: "Compare Agent Config Versions", manageDocumentMeta: true } },
     { path: "/admin/core/settings", element: pick("settings", <SettingsPage />), handle: { title: "Settings", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/datasources", element: <DatasourcesPage />, handle: { title: "Datasources", manageDocumentMeta: true } },

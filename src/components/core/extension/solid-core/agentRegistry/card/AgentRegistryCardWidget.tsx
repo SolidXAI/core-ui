@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { SolidKanbanCardWidgetProps } from "../../../../../../types/solid-core";
 import { SolidMaterialSymbol } from "../../../../../common/SolidMaterialSymbol";
+import { describeModelKey, useModelsDevCatalog, type ModelsDevCatalog } from "../../../../../../hooks/useModelsDevModels";
 import styles from "./AgentRegistryCardWidget.module.css";
 
 function TruncatedText({ text, className, as: Tag }: { text: string; className: string; as: "h3" | "p" }) {
@@ -106,11 +107,21 @@ function TruncatedText({ text, className, as: Tag }: { text: string; className: 
   );
 }
 
-function modelLabel(value: unknown): string {
-  if (typeof value !== "string" || !value.trim()) return "";
-  const [provider, ...model] = value.trim().split(":");
-  return model.length ? `${provider} · ${model.join(":")}` : value.trim();
+/** The model's display name, with the provider in the tooltip, never the raw `provider:model` key. */
+function modelLabel(catalog: ModelsDevCatalog | null, value: unknown): { text: string; tooltip: string } | null {
+  const described = describeModelKey(catalog, value);
+  if (!described) return null;
+  return { text: described.model, tooltip: described.provider ? `${described.model} (${described.provider})` : described.model };
 }
+
+/** Plain words for the stored agent status. */
+const STATUS_LABELS: Record<string, string> = {
+  active: "Live",
+  draft: "Not published",
+  disabled: "Off",
+  inactive: "Off",
+  load_failed: "Failed to load",
+};
 
 /** Card renderer for Agent Registry records. */
 export function AgentRegistryCardWidget({ rowData }: SolidKanbanCardWidgetProps) {
@@ -125,10 +136,17 @@ export function AgentRegistryCardWidget({ rowData }: SolidKanbanCardWidgetProps)
   const configVersion = Number(rowData?.configVersion);
   const normalizedDescription = description.toLocaleLowerCase();
   const summary = normalizedDescription === title.toLocaleLowerCase() || normalizedDescription === name.toLocaleLowerCase() ? "" : description;
+  const { catalog } = useModelsDevCatalog();
+  const mainModel = modelLabel(catalog, rowData?.reasoningModelKey);
+  // A fast model equal to the main one (or none) adds nothing to the card.
+  const fastModel = rowData?.fastModelKey && rowData.fastModelKey !== rowData?.reasoningModelKey
+    ? modelLabel(catalog, rowData.fastModelKey) : null;
   const models = [
-    { label: "Reasoning", value: modelLabel(rowData?.reasoningModelKey) },
-    { label: "Fast", value: modelLabel(rowData?.fastModelKey) },
-  ].filter((model) => model.value);
+    { label: "Main", value: mainModel },
+    { label: "Fast", value: fastModel },
+  ].filter((model): model is { label: string; value: { text: string; tooltip: string } } => !!model.value);
+  const statusKey = status.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+  const statusLabel = STATUS_LABELS[statusKey] ?? status.replace(/[_-]+/g, " ");
 
   return (
     <article className={styles.card}>
@@ -140,22 +158,21 @@ export function AgentRegistryCardWidget({ rowData }: SolidKanbanCardWidgetProps)
 
       <div className={styles.heading}>
         <TruncatedText as="h3" className={styles.title} text={title} />
-        {name !== title && <span className={styles.name} title={name}>{name}</span>}
       </div>
 
       {summary && <TruncatedText as="p" className={styles.description} text={summary} />}
 
       {models.length > 0 && <div className={styles.models} aria-label="Configured models">
-        {models.map((model) => <div className={styles.modelRow} key={model.label} title={`${model.label}: ${model.value}`}>
-          <span>{model.label}</span><strong>{model.value}</strong>
+        {models.map((model) => <div className={styles.modelRow} key={model.label} title={`${model.label} model: ${model.value.tooltip}`}>
+          <span>{model.label}</span><strong>{model.value.text}</strong>
         </div>)}
       </div>}
 
       <div className={styles.footer}>
         <div className={styles.meta}>
-          {status && <span className={`${styles.status} ${styles[`status_${status.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`] || ""}`}>{status.replace(/[_-]+/g, " ")}</span>}
+          {status && <span className={`${styles.status} ${styles.statusWorded} ${styles[`status_${statusKey}`] || ""}`}>{statusLabel}</span>}
           {isBuiltin && <span className={styles.badge}>Built-in</span>}
-          {Number.isFinite(configVersion) && configVersion > 0 && <span className={styles.badge} aria-label={`Configuration version ${configVersion}`}>Config v{configVersion}</span>}
+          {Number.isFinite(configVersion) && configVersion > 0 && <span className={styles.badge} aria-label={`Published version ${configVersion}`}>Version {configVersion}</span>}
         </div>
       </div>
     </article>

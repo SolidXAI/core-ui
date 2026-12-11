@@ -18,7 +18,8 @@ import { requestAdminViewRefresh } from "../../../helpers/adminViewRefresh";
 const PREFS_KEY = "solid-agent.window";
 const MIN_DOCK = 360;
 const MAX_DOCK = 720;
-const _DEBUG_AGENT_EVENTS = true;
+// Set to true locally to log SolidX agent events in the browser console.
+const _DEBUG_AGENT_EVENTS = false;
 type WindowPrefs = { dockWidth: number; open?: boolean; mode?: Exclude<AgentMode, "bubble"> };
 
 function readPrefs(): WindowPrefs {
@@ -283,7 +284,7 @@ export default function SolidAgentHost() {
     if (!available || !agentUrl) return null;
 
     // Inside Test Hub the chat is pinned to the Test Hub agent and the agent switcher is hidden. Elsewhere, an agent
-    // chosen earlier that is no longer active (moved back to draft, or disabled) falls back to Solid Native.
+    // chosen earlier that is no longer active (disabled or deleted) falls back to Solid Native.
     const chosenAgentName = agent?.selectedAgentName || agent?.requestedAgentName;
     const chosenAgentIsActive = !registryLoaded || registeredAgents.some((a) => a.name === chosenAgentName);
     const activeAgentName = isTestHub

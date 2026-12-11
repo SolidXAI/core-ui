@@ -132,7 +132,7 @@ export function AgentToolActivationDialog({ open, toolId, checksum, toolName, on
         <CheckStep title="Configuration" step={config} number={1} />
         <CheckStep title="Initialization" step={init} number={2} />
         {activated ? <div className="agent-tool-activation__success" role="status"><ShieldCheck size={20} />
-          <div><strong>Tool activated</strong><p>Both checks passed. Restart linked agent processes to apply the change.</p></div>
+          <div><strong>Tool activated</strong><p>Both checks passed. Live agents that use this tool pick it up automatically, usually within a minute. They run the tool code from their published version.</p></div>
         </div> : !busy && <p className="agent-tool-activation__failure" role="alert">{activationError ? `Checks passed, but activation failed: ${activationError}` : "The tool remains inactive. Resolve the reported issue and retry the checks."}</p>}
       </div>
     </SolidDialogBody>

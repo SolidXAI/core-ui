@@ -48,7 +48,14 @@ export type ProviderAuthResponse = {
 };
 
 /** Calls the agent at the `httpUrl` named at sign-in, with `Authorization: Bearer <agentToken>`; null when signed out or on error. */
-async function agentFetch<T>(agentUrl: string, path: string, init: RequestInit = {}, retried = false): Promise<T | null> {
+async function agentFetch<T>(agentUrl: string, path: string, init: RequestInit = {}): Promise<T | null> {
+    const res = await agentResponse(agentUrl, path, init);
+    if (!res?.ok) return null;
+    return res.status === 204 ? (null as T) : ((await res.json()) as T);
+}
+
+/** The raw response, or null when signed out; callers that must tell failure from success use this. */
+async function agentResponse(agentUrl: string, path: string, init: RequestInit = {}, retried = false): Promise<Response | null> {
     const auth = await loadAgentAuth(agentUrl);
     if (!auth) return null;
     const res = await fetch(`${auth.httpUrl.replace(/\/$/, "")}${path}`, {
@@ -60,11 +67,10 @@ async function agentFetch<T>(agentUrl: string, path: string, init: RequestInit =
         if ((await loadAgentAuth(agentUrl))?.agentToken === auth.agentToken) clearAgentAuth(agentUrl);
         if (!retried && isExternalAgentAuth(agentUrl)) {
             if (!(await loadAgentAuth(agentUrl))) await renewExternalAgentAuth(agentUrl);
-            return agentFetch<T>(agentUrl, path, init, true);
+            return agentResponse(agentUrl, path, init, true);
         }
     }
-    if (!res.ok) return null;
-    return res.status === 204 ? (null as T) : ((await res.json()) as T);
+    return res;
 }
 
 /** One page of a session's stored events, oldest first (page 1 = most recent page). */
@@ -322,7 +328,11 @@ export async function renameSession(agentUrl: string, sessionId: string, title: 
     }
 }
 
-export function deleteSession(agentUrl: string, sessionId: string) {
+/** Deletes a session; throws when the agent did not confirm, so callers keep it listed. */
+export async function deleteSession(agentUrl: string, sessionId: string): Promise<void> {
+    const res = await agentResponse(agentUrl, `/api/agent/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" });
+    if (!res) throw new Error("You are signed out of the agent. Sign in again, then retry.");
+    if (!res.ok) throw new Error(`The agent could not delete this conversation (HTTP ${res.status}).`);
     try {
         const titles = getStoredSessionTitles(agentUrl);
         if (sessionId in titles) {
@@ -332,7 +342,6 @@ export function deleteSession(agentUrl: string, sessionId: string) {
     } catch {
         // ignore
     }
-    return agentFetch<unknown>(agentUrl, `/api/agent/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" });
 }
 
 /** Upload files through the agent runtime into SolidX media storage. */

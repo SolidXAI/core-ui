@@ -74,6 +74,31 @@ export const getModelsDevModels = (catalog: ModelsDevCatalog | null, providerIds
   return match ? toModelList(catalog![match].models) : [];
 };
 
+/** The provider entry models.dev uses for `providerId`, following the usual aliases. */
+const findModelsDevProvider = (catalog: ModelsDevCatalog | null, providerId: string): ModelsDevProvider | undefined => {
+  const normalized = providerId.trim().toLowerCase();
+  if (!catalog || !normalized) return undefined;
+  return catalog[normalized] ?? catalog[MODELS_DEV_PROVIDER_ALIASES[normalized] ?? ""];
+};
+
+/**
+ * Human names for a saved `provider:model` key, for example "Claude Sonnet 4.5" and "Anthropic".
+ * Falls back to the raw ids when the catalog is not loaded or does not know the model.
+ */
+export const describeModelKey = (catalog: ModelsDevCatalog | null, key: unknown): { model: string; provider: string } | null => {
+  if (typeof key !== "string" || !key.trim()) return null;
+  const separator = key.indexOf(":");
+  if (separator < 0) return { model: key.trim(), provider: "" };
+  const providerId = key.slice(0, separator).trim();
+  const modelId = key.slice(separator + 1).trim();
+  if (!modelId) return null;
+  const provider = findModelsDevProvider(catalog, providerId);
+  return {
+    model: provider?.models?.[modelId]?.name || modelId,
+    provider: provider?.name || providerId,
+  };
+};
+
 /** Load the full models.dev catalog (cached for the page lifetime). */
 export const useModelsDevCatalog = () => {
   const [catalog, setCatalog] = useState<ModelsDevCatalog | null>(null);

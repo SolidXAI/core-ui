@@ -130,3 +130,19 @@ button.config-compare__mark:disabled { cursor:default; opacity:.7; }
   .config-compare__value-change { grid-template-columns:minmax(0,1fr); }
   .config-compare__value-change > .config-compare__arrow { justify-self:center; transform:rotate(90deg); }
 }
+
+.config-versions__live {
+  margin-left: 0.375rem;
+  padding: 0.0625rem 0.375rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--green-800, #166534);
+  background: var(--green-100, #dcfce7);
+}
+
+.config-versions__legacy {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--text-color-secondary, #6b7280);
+}

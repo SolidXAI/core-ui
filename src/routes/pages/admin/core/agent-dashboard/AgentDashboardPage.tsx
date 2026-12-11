@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { loadAgents, loadReport, type Agent, type Group, type Period, type Report, type Result } from "./analytics";
 import { Card, CardHeader, Segmented, Skeleton } from "./ui";
-import { formatCost, formatCount, formatDurationMs, formatTokens } from "./format";
+import { eventTypeLabel, formatCost, formatCount, formatDurationMs, formatTokens } from "./format";
 import { Breakdown } from "./Breakdown";
 import "./th-ui.css";
 
@@ -75,7 +75,7 @@ function ReportBody({ report: r, agents, selected, period }: { report: Report; a
     <div className="panels">
       <Trend source={r.daily.issue ? r.sessionDaily : r.daily} period={period} sessions={Boolean(r.daily.issue)} />
       <Panel title="Cost breakdown" sub="Recorded during the selected period" source={r.events}>
-        <dl>{[["Reasoning completions", formatCost(value(ev("LlmComplete"), "cost_sum"))],
+        <dl>{[["Main model calls", formatCost(value(ev("LlmComplete"), "cost_sum"))],
           ["Context compaction", formatCost(value(ev("ContextCompacted"), "cost_sum"))],
           ["Cost per completed turn", turns ? formatCost(cost / turns) : "-"],
           ["Fast-model cost", "Unmetered"]].map(([k,v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
@@ -88,8 +88,8 @@ function ReportBody({ report: r, agents, selected, period }: { report: Report; a
           <td key={field}>{format(value(usage.get(id), field))}</td>)}</tr>)}</tbody></table></div>
     </Panel>
     <div className="panels">
-      <Breakdown pie title="Reasoning models" sub="Recorded responses by reasoning key" source={r.reasoning} detail={row => formatTokens(value(row,"inputTokens_sum")) + " input · " + formatTokens(value(row,"outputTokens_sum")) + " output tokens"} />
-      <Breakdown pie title="Fast models" sub="Recorded responses by fast-model key" source={r.fast} />
+      <Breakdown pie title="Main models" sub="Recorded responses by model" source={r.reasoning} detail={row => formatTokens(value(row,"inputTokens_sum")) + " input · " + formatTokens(value(row,"outputTokens_sum")) + " output tokens"} />
+      <Breakdown pie title="Fast models" sub="Recorded responses by model" source={r.fast} />
       <Breakdown pie initialView="pie" title="Session status" source={r.sessionStatus} /><Breakdown title="Session triggers" source={r.triggers} />
       <Breakdown pie initialView="pie" title="Background jobs" source={r.jobs} detail={row => formatCount(value(row,"attempts_sum")) + " dispatch attempts"} />
       <Breakdown pie initialView="pie" title="Human requests" source={r.requests} />
@@ -97,8 +97,8 @@ function ReportBody({ report: r, agents, selected, period }: { report: Report; a
       <Breakdown pie initialView="pie" title="Tool return codes" sub="Zero indicates success" source={r.toolCodes} />
       <Breakdown title="Browser sessions" source={r.browsers} />
       <Breakdown title="Context archives" source={r.archives} detail={row => formatTokens(value(row,"tokenEstimate_sum")) + " estimated tokens"} />
-      <Breakdown pie title="Configured reasoning models" sub="Sessions by model key" source={r.configured} />
-      <Breakdown title="Event types" source={r.events} />
+      <Breakdown pie title="Configured main models" sub="Sessions by model" source={r.configured} />
+      <Breakdown title="Event types" source={r.events} labelFor={eventTypeLabel} />
     </div>
   </>;
 }

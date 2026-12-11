@@ -4,7 +4,7 @@ import styles from "./SolidAgent.module.css";
 import { SolidAgentChat } from "./SolidAgentChat";
 import { useAgentAvailability } from "./useAgentAvailability";
 import type { AgentRuntimeType } from "./types";
-import { withAgentId } from "./client/agentUrls";
+import { withAgentId, withPreview } from "./client/agentUrls";
 import { useAdminInputContext, type AgentInputContext } from "./useAdminInputContext";
 import type { AgentInputDefinition } from "./embed/agentEmbedProtocol";
 import type { BeforeUserMessageSendRequest, EmbedMessageContext } from "./embed/agentEmbedProtocol";
@@ -33,6 +33,8 @@ type SharedProps = {
     className?: string;
     /** AgentHub configuration version to display in the header. */
     agentVersion?: number;
+    /** AgentHub admins only: chat with the agent's saved but unpublished draft instead of the published version. */
+    preview?: boolean;
     /** Adds the standard chat window controls with actions managed by the embedding surface. */
     windowControls?: {
         mode: "docked" | "maximized";
@@ -72,17 +74,20 @@ export function SolidAgentEmbedded(props: Props) {
     if (!props.externalEmbed && !ready) return null;
     const backendUrl = agentUrls[agentRuntime] ?? null;
     // The chat URL names the agent, so each agent has its own login.
-    const agentUrl = props.externalEmbed?.agentUrl ?? (backendUrl ? withAgentId(backendUrl, agentId) : null);
+    const agentUrl = props.externalEmbed?.agentUrl ?? (backendUrl ? withPreview(withAgentId(backendUrl, agentId), props.preview) : null);
     const unavailable = !props.externalEmbed && loadFailed
         ? { heading: "Could not check agent availability", detail: "The agent settings could not be loaded. Close this window and try again." }
         : !props.externalEmbed && !enabled
-        ? { heading: "Agent chat is disabled", detail: "Enable SolidX Agent Enabled in Settings to test this agent." }
+        // AGENT_HUB_ENABLED and the backend URLs are server environment values; Settings only displays them.
+        ? agentRuntime === "agentHub"
+            ? { heading: "AgentHub chat is turned off", detail: "An administrator needs to set AGENT_HUB_ENABLED=true in the SolidX server environment and restart the server. It cannot be changed in Settings." }
+            : { heading: "Agent chat is turned off", detail: "An administrator can turn on SolidX Agent Enabled in Settings, under AI Settings." }
         : !props.externalEmbed && !canUse
             ? { heading: "Permission required", detail: "Your account needs the agent:invoke permission to test this agent." }
             : agentRuntime === "agentHub" && agentId === undefined
                 ? { heading: "No agent selected", detail: "Select an agent to start a test conversation." }
                 : !agentUrl
-                    ? { heading: "Backend URL is missing", detail: `Configure the ${agentRuntime === "agentHub" ? "SolidX Agent Hub" : "SolidX Agent"} Backend URL in Settings to use this agent.` }
+                    ? { heading: "Backend URL is missing", detail: `An administrator needs to set ${agentRuntime === "agentHub" ? "AGENT_HUB_BACKEND_URL" : "SOLIDX_AGENT_BACKEND_URL"} in the SolidX server environment and restart the server. Settings shows this value but cannot change it.` }
                     : null;
     if (unavailable) {
         return (

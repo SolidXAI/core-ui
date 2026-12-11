@@ -462,7 +462,7 @@ export function AgentModelIndicator({
                                 </div>
                             ) : hasAssignments ? (
                                 <>
-                                    <ModelRow name="Reasoning" assignment={assignments?.reasoning ?? null} />
+                                    <ModelRow name="Main" assignment={assignments?.reasoning ?? null} />
                                     <ModelRow name="Fast" assignment={assignments?.fast ?? null} />
                                 </>
                             ) : null}

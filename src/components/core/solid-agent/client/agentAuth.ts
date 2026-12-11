@@ -1,5 +1,6 @@
 import { getSession } from "../../../../adapters/auth/getSession";
-import { agentIdOf, agentNameOf, toHttpBase } from "./agentUrls";
+import { solidPost } from "../../../../http/solidHttp";
+import { agentIdOf, agentNameOf, isPreviewUrl, toHttpBase } from "./agentUrls";
 
 /**
  * Agent login (same flow as the SolidX agent-ui).
@@ -12,6 +13,12 @@ import { agentIdOf, agentNameOf, toHttpBase } from "./agentUrls";
  * frame and REST call. One entry per agent URL (backend + agent id).
  * An entry is also tied to the Solid user who created it, so another user in the same tab never
  * reuses it.
+ *
+ * Silent sign-in: a user signed in to SolidX never has to paste a key. When there is no login for an
+ * agent, the UI asks Core for a short-lived personal key (POST /iam/api-keys/agent-chat, about 12
+ * hours) and signs in with it. The key is kept in memory only, shared by every agent in the tab, and
+ * replaced shortly before it expires. Pasting a key stays as the fallback, for example when Core
+ * refuses or after the user signs out of the agent.
  */
 
 export type AgentUser = { id?: number | string; username?: string; email?: string; mobile?: string; [key: string]: unknown };
@@ -63,12 +70,15 @@ export async function renewExternalAgentAuth(agentUrl: string): Promise<void> {
 
 const ACTIVE_API_KEY_STORAGE = "solidx.active-agent-api-key";
 let inMemoryActiveApiKey: string | null = null;
+/** Set when the active key is a short-lived chat key from Core; null for a pasted key. */
+let activeKeyExpiresAt: number | null = null;
 
 export function getStoredActiveApiKey(): string | null {
     return inMemoryActiveApiKey;
 }
 
-export function setStoredActiveApiKey(key: string | null) {
+export function setStoredActiveApiKey(key: string | null, expiresAt: number | null = null) {
+    if (key !== inMemoryActiveApiKey) activeKeyExpiresAt = expiresAt;
     inMemoryActiveApiKey = key;
     try {
         // Ensure raw API key is never persisted in browser storage
@@ -137,13 +147,103 @@ export async function loadAgentAuth(agentUrl: string): Promise<AgentAuth | null>
     }
     // Shared tab auth: if we have the active API key stored for this tab, silently obtain token for this agent
     const activeKey = getStoredActiveApiKey();
-    if (activeKey) {
+    const keyStillFresh = activeKeyExpiresAt === null || activeKeyExpiresAt - Date.now() > KEY_RENEW_MARGIN_MS;
+    if (activeKey && keyStillFresh) {
         const res = await signInWithApiKey(agentUrl, activeKey);
         if (res.ok) {
             return readStored(agentUrl);
         }
+        // A pasted key that stopped working: let the user paste another. A chat key is only
+        // replaced when the agent rejected the key itself; any other refusal would repeat.
+        if (activeKeyExpiresAt === null) return null;
+        if (res.status !== 401) {
+            silentErrors.set(loginScope(agentUrl), { error: describeRefusal(res), at: Date.now() });
+            return null;
+        }
     }
-    return null;
+    if (userId === null || silentSignInOff()) return null;
+    // loadAgentAuth runs before every chat call; after a failure, wait before asking Core again.
+    const failed = silentErrors.get(loginScope(agentUrl));
+    if (failed && Date.now() - failed.at < SILENT_RETRY_MS) return null;
+    return signInSilently(agentUrl);
+}
+
+/** A chat key is replaced when it has less than this left, so a chat never starts on a dying key. */
+const KEY_RENEW_MARGIN_MS = 60 * 60 * 1000;
+const SILENT_OFF_STORAGE = "solidx.agent-silent-sign-in-off";
+const SILENT_RETRY_MS = 60 * 1000;
+const silentErrors = new Map<string, { error: string; at: number }>();
+let pendingChatKey: Promise<{ apiKey: string; expiresAt: number } | { error: string }> | null = null;
+
+function silentSignInOff(): boolean {
+    try {
+        return sessionStorage.getItem(SILENT_OFF_STORAGE) === "1";
+    } catch {
+        return false;
+    }
+}
+
+function setSilentSignInOff(off: boolean) {
+    try {
+        if (off) sessionStorage.setItem(SILENT_OFF_STORAGE, "1");
+        else sessionStorage.removeItem(SILENT_OFF_STORAGE);
+    } catch {
+        // Storage blocked: silent sign-in simply stays on.
+    }
+}
+
+/** Why the automatic sign-in for this agent failed, if it did; shown above the paste form. */
+export function silentSignInError(agentUrl: string): string | null {
+    return silentErrors.get(loginScope(agentUrl))?.error ?? null;
+}
+
+function describeRefusal(result: { error: string; status: number }) {
+    return result.status === 403
+        ? "Your account does not have access to this agent. Ask an administrator to add one of your roles to it."
+        : result.error;
+}
+
+/** One request to Core at a time, shared by every agent in the tab. */
+function requestChatKey() {
+    if (!pendingChatKey) {
+        pendingChatKey = (async () => {
+            try {
+                const response = await solidPost("/iam/api-keys/agent-chat", {});
+                const data = response.data?.data ?? response.data;
+                const expiresAt = Date.parse(data?.expiresAt);
+                if (typeof data?.apiKey !== "string" || !data.apiKey || !Number.isFinite(expiresAt)) {
+                    return { error: "SolidX did not return a chat key." };
+                }
+                return { apiKey: data.apiKey as string, expiresAt };
+            } catch (error: any) {
+                const status = error?.response?.status;
+                const message = error?.response?.data?.message;
+                if (status === 403 && !message) return { error: "Your role is not allowed to start AgentHub chats. Ask an administrator, or paste an API key." };
+                return { error: typeof message === "string" ? message : "SolidX could not sign you in to the agent automatically." };
+            } finally {
+                // Later calls reuse the key through the in-memory active key, not this promise.
+                setTimeout(() => { pendingChatKey = null; }, 0);
+            }
+        })();
+    }
+    return pendingChatKey;
+}
+
+async function signInSilently(agentUrl: string): Promise<AgentAuth | null> {
+    const scope = loginScope(agentUrl);
+    const key = await requestChatKey();
+    if ("error" in key) {
+        silentErrors.set(scope, { error: key.error, at: Date.now() });
+        return null;
+    }
+    setStoredActiveApiKey(key.apiKey, key.expiresAt);
+    const result = await signInWithApiKey(agentUrl, key.apiKey, { silent: true });
+    if (!result.ok) {
+        silentErrors.set(scope, { error: describeRefusal(result), at: Date.now() });
+        return null;
+    }
+    silentErrors.delete(scope);
+    return readStored(agentUrl);
 }
 
 export function clearAgentAuth(agentUrl: string) {
@@ -168,6 +268,8 @@ export function clearAgentAuth(agentUrl: string) {
  */
 export async function signOutOfAgent(agentUrl: string) {
     const stored = readStored(agentUrl);
+    // Without this the chat would sign straight back in with a new key.
+    setSilentSignInOff(true);
     clearAgentAuth(agentUrl);
     setStoredActiveApiKey(null);
     if (!stored) return;
@@ -181,6 +283,8 @@ export async function signOutOfAgent(agentUrl: string) {
 /** Forget every agent login in this tab (e.g. on logout). */
 export function clearAllAgentAuth() {
     setStoredActiveApiKey(null);
+    setSilentSignInOff(false);
+    silentErrors.clear();
     try {
         Object.keys(sessionStorage)
             .filter((key) => key.startsWith(STORAGE_PREFIX))
@@ -218,7 +322,7 @@ export async function isAgentProcessAvailable(auth: AgentAuth): Promise<boolean>
 const pendingSignIns = new Map<string, Promise<AgentSignInResult>>();
 
 /** Exchanges a Solid API key for an agentToken and stores it for this tab. */
-export async function signInWithApiKey(agentUrl: string, apiKey: string): Promise<AgentSignInResult> {
+export async function signInWithApiKey(agentUrl: string, apiKey: string, options: { silent?: boolean } = {}): Promise<AgentSignInResult> {
     const key = apiKey.trim();
     if (!key) return { ok: false, error: "Enter your API key.", status: 0 };
     const scope = loginScope(agentUrl);
@@ -232,6 +336,8 @@ export async function signInWithApiKey(agentUrl: string, apiKey: string): Promis
             const agentName = agentNameOf(agentUrl);
             if (agentId !== undefined) payload.agentId = agentId;
             if (agentName) payload.agentName = agentName;
+            // Test the unpublished draft on a worker only this admin can reach.
+            if (isPreviewUrl(agentUrl)) payload.preview = true;
 
             const attempt = () => fetch(`${toHttpBase(agentUrl)}/api/agent/api-keys/me`, {
                 method: "POST",
@@ -265,6 +371,11 @@ export async function signInWithApiKey(agentUrl: string, apiKey: string): Promis
             };
             sessionStorage.setItem(storageKey(agentUrl), JSON.stringify(auth));
             setStoredActiveApiKey(key);
+            if (!options.silent) {
+                // A sign-in by hand turns automatic sign-in back on for this tab.
+                setSilentSignInOff(false);
+                silentErrors.delete(scope);
+            }
             notify(agentUrl);
             return { ok: true };
         } catch (error) {

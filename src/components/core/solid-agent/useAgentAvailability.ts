@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { SOLID_SETTINGS_UPDATED_EVENT } from "../../common/SolidFaviconProvider";
 import { solidGet } from "../../../http/solidHttp";
 import { getSettingsMap } from "../../../helpers/settingsPayload";
 import type { AgentRuntimeType } from "./types";
@@ -61,6 +62,18 @@ async function loadAvailability(): Promise<AgentAvailability> {
  */
 export function useAgentAvailability(enabled = true): AgentAvailability {
     const [state, setState] = useState<AgentAvailability>({ ready: false, enabled: false, loadFailed: false, agentUrl: null, agentUrls: NO_URLS, canUse: false });
+    // Bumped when settings are saved, so turning the agent on or off shows without a page reload.
+    const [settingsVersion, setSettingsVersion] = useState(0);
+
+    useEffect(() => {
+        if (!enabled || typeof window === "undefined") return;
+        const onSettingsUpdated = () => {
+            resetAgentAvailability();
+            setSettingsVersion((version) => version + 1);
+        };
+        window.addEventListener(SOLID_SETTINGS_UPDATED_EVENT, onSettingsUpdated);
+        return () => window.removeEventListener(SOLID_SETTINGS_UPDATED_EVENT, onSettingsUpdated);
+    }, [enabled]);
 
     useEffect(() => {
         if (!enabled) return;
@@ -77,7 +90,7 @@ export function useAgentAvailability(enabled = true): AgentAvailability {
         return () => {
             alive = false;
         };
-    }, [enabled]);
+    }, [enabled, settingsVersion]);
 
     return state;
 }

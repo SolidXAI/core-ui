@@ -68,7 +68,7 @@ export default function solidXGenAiCodeBuilderConfigWidget({ setting, value, upd
     },
     {
       value: "default" as const,
-      label: "Intelligent Model",
+      label: "Main Model",
       content: (
         <ModelConfigTab
           modelEntry={aiConfig.models?.default ?? DEFAULT_MODEL_ENTRY}

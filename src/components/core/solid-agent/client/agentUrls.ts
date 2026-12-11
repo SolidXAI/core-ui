@@ -21,6 +21,20 @@ export function withAgent(url: string, target?: { agentId?: number; agentName?: 
     return qs ? `${base}?${qs}` : base;
 }
 
+/**
+ * The same agent URL, marked to test the agent's unpublished draft (`&preview=1`). The mark makes it a
+ * separate agent URL, so a draft test has its own login and never shares a token with the published agent.
+ */
+export function withPreview(url: string, preview?: boolean): string {
+    if (!preview || isPreviewUrl(url)) return url;
+    return `${url}${url.includes("?") ? "&" : "?"}preview=1`;
+}
+
+/** Whether an agent URL asks for the agent's draft (admins only; AgentHub refuses others). */
+export function isPreviewUrl(url: string): boolean {
+    return /[?&]preview=1(?:&|$)/.test(url);
+}
+
 /** The agent id named by an agent URL, if any. */
 export function agentIdOf(url: string): number | undefined {
     const match = url.match(/[?&]agentId=(\d+)/);

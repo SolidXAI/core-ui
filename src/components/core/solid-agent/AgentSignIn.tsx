@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Eye, EyeOff, KeyRound } from "lucide-react";
 import { SolidSpinner } from "../../shad-cn-ui/SolidSpinner";
 import styles from "./SolidAgent.module.css";
-import { signInWithApiKey } from "./client/agentAuth";
+import { signInWithApiKey, silentSignInError } from "./client/agentAuth";
 
 type Props = {
     agentUrl: string;
@@ -18,7 +18,8 @@ export function AgentSignIn({ agentUrl, expired = false }: Props) {
     const [apiKey, setApiKey] = useState("");
     const [reveal, setReveal] = useState(false);
     const [busy, setBusy] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    // Why the automatic sign-in failed, if it did, so the user knows why they are asked for a key.
+    const [error, setError] = useState<string | null>(() => silentSignInError(agentUrl));
 
     const submit = async (event: React.FormEvent) => {
         event.preventDefault();
@@ -49,6 +50,7 @@ export function AgentSignIn({ agentUrl, expired = false }: Props) {
                 <strong className={styles.signInTitle}>Sign in to the agent</strong>
                 <p className={styles.signInText}>
                     {expired ? "Your agent session expired. " : ""}
+                    {error ? "SolidX could not sign you in automatically. " : ""}
                     Paste your Solid API key. It is checked by the agent and not stored in the browser; you stay signed in until
                     you close this tab.
                 </p>

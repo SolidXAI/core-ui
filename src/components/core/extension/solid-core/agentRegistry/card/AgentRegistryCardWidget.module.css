@@ -221,6 +221,11 @@
   text-transform: capitalize;
 }
 
+/* Agent cards pass already-worded labels ("Not published"), so keep their case. */
+.statusWorded {
+  text-transform: none;
+}
+
 .status_active {
   border-color: color-mix(in srgb, #16a34a 24%, transparent);
   background: color-mix(in srgb, #16a34a 10%, var(--surface-card, #fff));

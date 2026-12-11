@@ -44,12 +44,12 @@ export function AgentProcessNeedsRestartListWidget({ rowData }: SolidListFieldWi
     <div className="flex min-w-0 flex-col items-start gap-1" style={{ maxWidth: "28ch" }}>
       <span title={processId} style={{ maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{processId || "—"}</span>
       {isReady && restartNeeded && (
-        <span title="This process is running an older agent configuration." style={{
+        <span title="This worker runs an older configuration. AgentHub replaces it automatically once a new worker is ready." style={{
           display: "inline-flex", alignItems: "center", gap: ".25rem", borderRadius: 999,
           padding: ".12rem .45rem", color: "#92400e", background: "#fef3c7",
           fontSize: ".7rem", fontWeight: 600, lineHeight: 1.3,
         }}>
-          <CircleAlert size={12} /> Needs Restart
+          <CircleAlert size={12} /> Being replaced
         </span>
       )}
       {managerError && <span title="Check the AgentHub manager URL and its configured administrator roles." style={{
