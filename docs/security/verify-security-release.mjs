@@ -15,7 +15,8 @@
 //   and ends with a verdict: SAFE, SAFE AFTER ACTIONS, or BLOCKED.
 //
 //   VERIFY, after upgrading (do a fresh install first: rm -rf node_modules package-lock.json && npm install):
-//     node verify-security-release.mjs <ui-app> [--allow quill,...]
+//     node verify-security-release.mjs <ui-app> [--target 1|2] [--allow quill,...]
+//   --target 1 verifies a Release 1 install: findings only Release 2 fixes print as "later", not FAIL.
 //   1. Release 1 packages are gone  2. every flagged package is at/above its fixed-in version
 //   3. npm audit shows only accepted risks (default: quill)  4. themes were synced  5. no undeclared imports
 //   of packages core-ui stopped providing. Exits 1 if anything fails.
@@ -360,13 +361,17 @@ function precheck(appDir, target) {
 
 // ---------------------------------------------------------------------------------------------- verify
 
-function verify(appDir, allowed) {
+function verify(appDir, allowed, target) {
   // npm audit also reports the parent of a vulnerable package; core-ui is reported because of quill.
   const auditParents = new Set(["@solidxai/core-ui"]);
   let failures = 0;
+  let deferred = 0;
   const fail = (msg) => { failures++; console.log(`  FAIL  ${msg}`); };
   const ok = (msg) => console.log(`  ok    ${msg}`);
   const info = (msg) => console.log(`  info  ${msg}`);
+  // With --target 1, a finding outside Release 1's scope is reported, not failed: Release 2 fixes it.
+  const later = (msg) => { deferred++; console.log(`  later ${msg}: left for Release 2`); };
+  const failOrLater = (isR1, msg) => (target >= 2 || isR1 ? fail(msg) : later(msg));
 
   const lockPath = path.join(appDir, "package-lock.json");
   if (!fs.existsSync(lockPath)) {
@@ -382,7 +387,7 @@ function verify(appDir, allowed) {
     installed.get(name).push({ version: meta.version, where: key });
   }
 
-  console.log(`\nVerifying ${appDir}\n`);
+  console.log(`\nVerifying ${appDir} against Release ${target}${target === 1 ? " only (Release 2 findings are listed as 'later')" : " (includes Release 1)"}\n`);
 
   console.log("1. Release 1: legacy packages removed");
   for (const name of BANNED) {
@@ -399,8 +404,9 @@ function verify(appDir, allowed) {
       const major = majorOf(h.version);
       if (!(major in lines)) { info(`${name}@${h.version}: major ${major} has no rule, review manually (${h.where})`); continue; }
       const min = lines[major];
-      if (min === null) fail(`${name}@${h.version}: major ${major} is not allowed (${h.where})`);
-      else if (!gte(h.version, min)) fail(`${name}@${h.version} < ${min} (${h.where})`);
+      const isR1 = fixedByCoreUiRelease(name, h.version) === 1;
+      if (min === null) failOrLater(isR1, `${name}@${h.version}: major ${major} is not allowed (${h.where})`);
+      else if (!gte(h.version, min)) failOrLater(isR1, `${name}@${h.version} < ${min} (${h.where})`);
       else ok(`${name}@${h.version} >= ${min}`);
     }
   }
@@ -414,11 +420,14 @@ function verify(appDir, allowed) {
   }
   const vulns = Object.entries(audit.vulnerabilities ?? {});
   if (!audit.vulnerabilities) fail("npm audit returned no JSON (offline or registry error?)");
+  // A finding is in Release 1's scope when Release 1 removes or fixes an installed copy of that package.
+  const inRelease1 = (name) => (installed.get(name) ?? []).some((h) => fixedByCoreUiRelease(name, h.version) === 1);
+  const viaNames = (v) => v.via.map((x) => (typeof x === "string" ? x : x.name));
   for (const [name, v] of vulns) {
     const label = `${name} (${v.severity}) ${v.range}`;
     if (allowed.has(name)) info(`${label}: accepted risk, see exception register`);
-    else if (auditParents.has(name) && v.via.every((x) => typeof x === "string" && allowed.has(x))) info(`${label}: reported only via ${v.via.join(", ")}`);
-    else fail(label);
+    else if (auditParents.has(name) && viaNames(v).every((x) => allowed.has(x))) info(`${label}: reported only via ${viaNames(v).join(", ")}`);
+    else failOrLater(inRelease1(name) || viaNames(v).some((x) => x !== name && inRelease1(x)), label);
   }
   if (audit.vulnerabilities && vulns.length === 0) ok("no vulnerabilities");
 
@@ -435,7 +444,9 @@ function verify(appDir, allowed) {
   for (const [p, where] of hits) where.forEach((f) => fail(`${f} imports ${p}, which is not in the app's package.json`));
   if (!hits.size) ok(`${files.length} source files scanned, no undeclared imports of removed packages`);
 
-  console.log(failures ? `\n${failures} check(s) FAILED\n` : "\nAll checks passed\n");
+  console.log(failures ? `\n${failures} check(s) FAILED` : `\nAll Release ${target} checks passed`);
+  if (deferred) console.log(`${deferred} finding(s) left for Release 2 (not failures for --target 1)`);
+  console.log("");
   return failures ? 1 : 0;
 }
 
@@ -447,13 +458,10 @@ const valueOf = (name) => (flag(name) >= 0 ? args[flag(name) + 1] : undefined);
 const positional = args.filter((a, i) => !a.startsWith("--") && !["--target", "--allow"].includes(args[i - 1]));
 const appDir = path.resolve(positional[0] ?? ".");
 
-if (flag("--precheck") >= 0) {
-  const target = Number(valueOf("--target") ?? 2);
-  if (![1, 2].includes(target)) {
-    console.error("--target must be 1 or 2");
-    process.exit(2);
-  }
-  process.exit(precheck(appDir, target));
-} else {
-  process.exit(verify(appDir, new Set((valueOf("--allow") ?? "quill").split(","))));
+const target = Number(valueOf("--target") ?? 2);
+if (![1, 2].includes(target)) {
+  console.error("--target must be 1 or 2");
+  process.exit(2);
 }
+if (flag("--precheck") >= 0) process.exit(precheck(appDir, target));
+else process.exit(verify(appDir, new Set((valueOf("--allow") ?? "quill").split(",")), target));

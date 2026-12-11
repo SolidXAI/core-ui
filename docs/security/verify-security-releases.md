@@ -63,14 +63,17 @@ cd /Users/ll/projects/solid-library-management/solid-ui
 rm -rf node_modules package-lock.json && npm install
 ```
 
-To verify only Release 1, check out `kotak-sbom-remediation-release-1` in core-ui and skip the Release 2 rows below.
+To verify only Release 1, check out `kotak-sbom-remediation-release-1` in core-ui, run the script with `--target 1`, and skip the Release 2 rows below.
 
 ## A. Dependency and CVE checks (automated, about 1 minute)
 
 ```bash
 cd /Users/ll/projects/core-ui
-node docs/security/verify-security-release.mjs ../solid-library-management/solid-ui
+node docs/security/verify-security-release.mjs ../solid-library-management/solid-ui              # Release 2 (includes 1)
+node docs/security/verify-security-release.mjs ../solid-library-management/solid-ui --target 1   # Release 1 install only
 ```
+
+With `--target 1`, findings that only Release 2 fixes print as `later ... left for Release 2` instead of `FAIL`, and the run passes if Release 1 itself is complete. Without it, a Release 1 install fails on every Release 2 item (about 20 on a typical app).
 
 The script [`verify-security-release.mjs`](verify-security-release.mjs) checks the installed tree, not package.json ranges:
 
