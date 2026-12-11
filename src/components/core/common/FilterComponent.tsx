@@ -120,7 +120,7 @@ const FilterRuleComponent = ({ viewData, fields, rule, onChange, onAddRule, onAd
           </div>
         </div>
         <div className='solid-filter-rule-value'>
-          <div className='solid-filter-control-wrap'>
+          <div className='solid-filter-control-wrap solid-filter-value-layout'>
             {rule.fieldName ?
               <SolidFilterFields viewData={viewData} fieldMetadata={viewData.data.solidFieldsMetadata[rule.fieldName]} onChange={onChange} index={rule.id} rule={rule}></SolidFilterFields>
               : <div className='solid-filter-empty-pair'>
