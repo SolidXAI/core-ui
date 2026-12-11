@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.1.24-beta.4] - 2026-12-11
+
+### Other
+
+- Kotak SBOM remediation release 2 (#333)
+
 ## [0.1.24-beta.3] - 2026-12-11
 
 ### Other
