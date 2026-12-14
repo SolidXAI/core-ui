@@ -1,4 +1,5 @@
 import React from "react";
+import { Link } from "react-router-dom";
 import { solidGet, solidPost } from "../../../../http/solidHttp";
 import { SolidButton, SolidDialog, SolidDialogBody, SolidInput } from "../../../../components/shad-cn-ui";
 import { SolidMaterialSymbol } from "../../../../components/common/SolidMaterialSymbol";
@@ -6,7 +7,7 @@ import { AgentHubModuleField, type AgentHubModule } from "./AgentHubModuleField"
 import "./AgentCreateDialog.css";
 
 type AgentTemplate = { key: string; title: string; description: string; iconName: string };
-type TemplatesResponse = { templates: AgentTemplate[]; defaultModule: string | null };
+type TemplatesResponse = { templates: AgentTemplate[]; defaultModule: string | null; mainModelReady?: boolean };
 export type CreatedAgent = { id: number; missing: { kind: string; name: string }[] };
 
 function errorMessage(error: unknown): string {
@@ -70,7 +71,7 @@ export function AgentCreateDialog({ open, onCreated, onCancel, onUseFullForm }: 
       <SolidButton type="button" variant="ghost" disabled={creating} onClick={onUseFullForm}>Use the full form</SolidButton>
       <span className="agent-create__spacer" />
       <SolidButton type="button" variant="secondary" disabled={creating} onClick={onCancel}>Cancel</SolidButton>
-      <SolidButton type="button" loading={creating} disabled={creating || !catalog} onClick={() => void create()}>Create agent</SolidButton>
+      <SolidButton type="button" loading={creating} disabled={creating || !catalog || catalog.mainModelReady === false} onClick={() => void create()}>Create agent</SolidButton>
     </div>}>
     <SolidDialogBody><form className="agent-create" onSubmit={(event) => { event.preventDefault(); void create(); }}>
       <label className="agent-create__field"><span>Name *</span>
@@ -87,7 +88,11 @@ export function AgentCreateDialog({ open, onCreated, onCancel, onUseFullForm }: 
             <span><strong>{template.title}</strong><small>{template.description}</small></span>
           </label>)}
       </fieldset>
-      <p className="agent-create__hint">The agent uses the default main model from Settings, and people with your roles can use it. You can change both in the editor.</p>
+      {catalog?.mainModelReady === false
+        ? <div className="agent-create__notice" role="alert"><strong>Choose a default main model first</strong>
+          <span>New agents start with it. Pick one, from a provider that has an API key, then come back here.</span>
+          <Link to="/admin/core/solid-core/agent-hub/providers?tab=default">Open AI providers, Main Model</Link></div>
+        : <p className="agent-create__hint">The agent uses the default main model from Settings, and people with your roles can use it. You can change both in the editor.</p>}
       {error && <p className="agent-create__error" role="alert">{error}</p>}
       <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
     </form></SolidDialogBody>

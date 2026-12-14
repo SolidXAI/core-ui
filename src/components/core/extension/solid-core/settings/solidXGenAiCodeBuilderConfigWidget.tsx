@@ -40,8 +40,8 @@ function toSolidAiConfig(value: unknown): SolidAiConfig {
   }
 }
 
-export default function solidXGenAiCodeBuilderConfigWidget({ setting, value, updateValue }: SolidSettingsWidgetProps) {
-  const [activeTab, setActiveTab] = useState<"providers" | "default" | "fast">("providers");
+export default function solidXGenAiCodeBuilderConfigWidget({ setting, value, updateValue, initialTab }: SolidSettingsWidgetProps & { initialTab?: "providers" | "default" | "fast" }) {
+  const [activeTab, setActiveTab] = useState<"providers" | "default" | "fast">(initialTab ?? "providers");
   const [showAddProvider, setShowAddProvider] = useState(false);
 
   const aiConfig = useMemo(() => toSolidAiConfig(value), [value]);

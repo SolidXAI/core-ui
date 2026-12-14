@@ -14,3 +14,6 @@
 .agent-create__spacer { flex:1 1 auto; }
 /* Same look as the editor's selects; without it the Module field showed the browser's bare select. */
 .agent-create__field select { min-height:2.5rem; padding:.5rem .7rem; border:1px solid var(--surface-border,var(--border)); border-radius:.5rem; background:var(--surface-ground,var(--background)); color:inherit; font:inherit; font-weight:400; }
+.agent-create__notice { display:flex; flex-direction:column; gap:.3rem; padding:.75rem .9rem; border:1px solid color-mix(in srgb,var(--orange-500,#f59e0b) 45%,var(--surface-border,var(--border))); border-radius:.6rem; background:color-mix(in srgb,var(--orange-500,#f59e0b) 8%,transparent); font-size:.82rem; }
+.agent-create__notice span { color:var(--text-color-secondary,var(--muted-foreground)); }
+.agent-create__notice a { color:var(--primary-color,var(--primary)); font-weight:600; }

@@ -1,6 +1,6 @@
 import React from "react";
 import { useDispatch } from "react-redux";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { solidPost } from "../../../../http/solidHttp";
 import { useBulkUpdateSolidSettingsMutation, useGetSolidSettingsQuery } from "../../../../redux/api/solidSettingsApi";
 import { getSettingsMap } from "../../../../helpers/settingsPayload";
@@ -38,6 +38,10 @@ function errorText(error: unknown): string {
  */
 export function AgentProvidersPage() {
   const dispatch = useDispatch();
+  // ?tab=default or ?tab=fast opens the provider editor on that model, e.g. from the create dialog.
+  const [searchParams] = useSearchParams();
+  const requestedTab = searchParams.get("tab");
+  const initialTab = requestedTab === "default" || requestedTab === "fast" ? requestedTab : undefined;
   const { data: settings, isLoading, isError, refetch } = useGetSolidSettingsQuery(undefined);
   const [bulkUpdate, { isLoading: saving }] = useBulkUpdateSolidSettingsMutation();
   const savedValue = getSettingsMap(settings)[SETTING_KEY];
@@ -102,7 +106,7 @@ export function AgentProvidersPage() {
       : !canView ? <p className="agent-providers__hint">You need permission to view encrypted settings to manage AI providers. Ask an administrator.</p>
       : <>
         <section className="agent-providers__section">
-          <SolidXGenAiCodeBuilderConfigWidget setting={{ key: SETTING_KEY }} value={value} settingsMap={getSettingsMap(settings)}
+          <SolidXGenAiCodeBuilderConfigWidget initialTab={initialTab} setting={{ key: SETTING_KEY }} value={value} settingsMap={getSettingsMap(settings)}
             formValues={{ [SETTING_KEY]: value }} editable updateValue={(_key: string, next: unknown) => setDraft(next)} updateFileValue={() => undefined} />
         </section>
         <section className="agent-providers__section" aria-labelledby="agent-providers-test-title">
