@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.1.24-beta.5] - 2026-12-14
+
+### Other
+
+- drop six unused dependencies (#335)
+
 ## [0.1.24-beta.4] - 2026-12-11
 
 ### Other
