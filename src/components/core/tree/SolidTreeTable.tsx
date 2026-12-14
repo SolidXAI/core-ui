@@ -298,7 +298,7 @@ export function SolidTreeTable({
 
   return (
     <div className="solid-tree-table-root">
-      <div className="solid-data-table-viewport min-h-0 rounded-md border border-border/60 bg-background">
+      <div className="solid-data-table-viewport min-h-0 rounded-md border border-border/60">
         <div className="relative min-h-full">
           <table className={cx("w-full text-sm border-collapse", tableClassName)} style={tableStyle}>
             <thead className="solid-data-table-head ">
