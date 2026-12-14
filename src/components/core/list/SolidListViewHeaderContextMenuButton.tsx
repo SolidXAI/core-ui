@@ -7,7 +7,7 @@ import { showToast } from "../../../redux/features/toastSlice";
 import { SolidDropdownMenuItem } from "../../shad-cn-ui";
 import { SolidIcon, parseSolidIconMeta } from "../../shad-cn-ui/SolidIcon";
 
-export const SolidListViewHeaderContextMenuButton = ({ button, params, solidListViewMetaData, handleCustomButtonClick, selectedRecords, filters, onActionComplete }: any) => {
+export const SolidListViewHeaderContextMenuButton = ({ button, params, solidListViewMetaData, handleCustomButtonClick, selectedRecords, filters, getListQuery, onActionComplete }: any) => {
 
     const { data: session, status } = useSession();
     const dispatch = useDispatch();
@@ -44,6 +44,7 @@ export const SolidListViewHeaderContextMenuButton = ({ button, params, solidList
                 }
                 const event = {
                     params,
+                    listQuery: structuredClone(getListQuery?.() ?? { filters }),
                     solidListViewMetaData: solidListViewMetaData.data,
                     selectedRecords,
                     filters,

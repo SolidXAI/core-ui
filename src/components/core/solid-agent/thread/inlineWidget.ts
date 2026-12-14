@@ -1,16 +1,19 @@
-/** A widget the agent sent as its text reply: `{"widgetName": "...", "data": {...} | "<json>"}`. */
+/**
+ * A widget the agent sent as its text reply: `{"widgetName": "...", "data": {...} | "<json>"}`.
+ * A reply may also carry several, in order: `{"widgets": [<envelope>, ...]}`.
+ */
 export type InlineChatWidget = { widget: string; data: Record<string, any> };
 export type InlineChatWidgetState =
-    | { state: "widget"; value: InlineChatWidget }
+    | { state: "widget"; value: InlineChatWidget; widgets: InlineChatWidget[] }
     | { state: "pending" }
     | { state: "text" };
 
-const WIDGET_NAME_KEY = "widgetName";
+const ENVELOPE_KEYS = ["widgetName", "widgets"];
 
 /**
  * True while a streamed reply can still become a widget envelope. The agent
- * protocol puts widgetName first, so this checks that key incrementally instead
- * of treating every partial JSON object as a widget.
+ * protocol puts widgetName (or widgets) first, so this checks that key incrementally
+ * instead of treating every partial JSON object as a widget.
  */
 function isPendingWidgetEnvelope(content: string): boolean {
     let candidate = content.trimStart();
@@ -31,11 +34,12 @@ function isPendingWidgetEnvelope(content: string): boolean {
 
     const closingQuote = afterBrace.indexOf('"', 1);
     if (closingQuote === -1) {
-        return WIDGET_NAME_KEY.startsWith(afterBrace.slice(1));
+        const partialKey = afterBrace.slice(1);
+        return ENVELOPE_KEYS.some((key) => key.startsWith(partialKey));
     }
 
     const firstKey = afterBrace.slice(1, closingQuote);
-    if (firstKey !== WIDGET_NAME_KEY) return false;
+    if (!ENVELOPE_KEYS.includes(firstKey)) return false;
 
     const afterKey = afterBrace.slice(closingQuote + 1).trimStart();
     return afterKey === "" || afterKey.startsWith(":");
@@ -106,7 +110,45 @@ function parseEnvelopeAt(text: string, start: number): { parsed: any; end: numbe
     return null;
 }
 
-/** Returns the widget in a reply, or null when the reply is not that JSON (it then renders as text). */export function parseWidgetContent(content: unknown): InlineChatWidget | null {
+/** Normalizes one parsed `{"widgetName", "data"}` object, or returns null when it is not one. */
+function toInlineWidget(parsed: any): InlineChatWidget | null {
+    if (!parsed || typeof parsed !== "object" || typeof parsed.widgetName !== "string") {
+        return null;
+    }
+
+    const widgetName = parsed.widgetName.trim().toLowerCase();
+    let data = parsed.data;
+
+    if (typeof data === "string") {
+        try {
+            data = JSON.parse(data);
+        } catch {
+            // Assistant envelopes carry text or raw strings for specific widgets
+            if (widgetName === "markdown") data = { text: data };
+            else if (widgetName === "code") data = { code: data };
+            else if (widgetName === "json") data = { json: data };
+            else data = { text: data, raw: data };
+        }
+    }
+
+    // Support data being an array directly
+    if (Array.isArray(data)) {
+        if (widgetName === "table") data = { rows: data };
+        else if (widgetName === "checklist" || widgetName === "progress") data = { items: data };
+        else data = { items: data, data };
+    }
+
+    if (!data || typeof data !== "object") return null;
+    return { widget: widgetName, data };
+}
+
+/** Returns the first widget in a reply, or null when the reply is not that JSON (it then renders as text). */
+export function parseWidgetContent(content: unknown): InlineChatWidget | null {
+    return parseWidgetListContent(content)?.[0] ?? null;
+}
+
+/** Returns every widget in a reply, in order, or null when the reply is not that JSON (it then renders as text). */
+export function parseWidgetListContent(content: unknown): InlineChatWidget[] | null {
     if (typeof content !== "string") return null;
     const trimmed = content.trim();
     if (!trimmed) return null;
@@ -127,6 +169,13 @@ function parseEnvelopeAt(text: string, start: number): { parsed: any; end: numbe
         } catch {
             // ignore
         }
+    }
+
+    if (parsed && typeof parsed === "object" && Array.isArray(parsed.widgets)) {
+        const widgets = parsed.widgets
+            .map(toInlineWidget)
+            .filter((widget: InlineChatWidget | null): widget is InlineChatWidget => widget !== null);
+        return widgets.length > 0 ? widgets : null;
     }
 
     // If candidate wasn't a standalone JSON object, look for embedded {"widgetName" envelope
@@ -178,40 +227,14 @@ function parseEnvelopeAt(text: string, start: number): { parsed: any; end: numbe
         }
     }
 
-    if (!parsed || typeof parsed !== "object" || typeof parsed.widgetName !== "string") {
-        return null;
-    }
-
-    const widgetName = parsed.widgetName.trim().toLowerCase();
-    let data = parsed.data;
-
-    if (typeof data === "string") {
-        try {
-            data = JSON.parse(data);
-        } catch {
-            // Assistant envelopes carry text or raw strings for specific widgets
-            if (widgetName === "markdown") data = { text: data };
-            else if (widgetName === "code") data = { code: data };
-            else if (widgetName === "json") data = { json: data };
-            else data = { text: data, raw: data };
-        }
-    }
-
-    // Support data being an array directly
-    if (Array.isArray(data)) {
-        if (widgetName === "table") data = { rows: data };
-        else if (widgetName === "checklist" || widgetName === "progress") data = { items: data };
-        else data = { items: data, data };
-    }
-
-    if (!data || typeof data !== "object") return null;
-    return { widget: widgetName, data };
+    const widget = toInlineWidget(parsed);
+    return widget ? [widget] : null;
 }
 
 /** Classifies live assistant content without exposing an incomplete JSON envelope as text. */
 export function classifyWidgetContent(content: unknown): InlineChatWidgetState {
-    const widget = parseWidgetContent(content);
-    if (widget) return { state: "widget", value: widget };
+    const widgets = parseWidgetListContent(content);
+    if (widgets) return { state: "widget", value: widgets[0], widgets };
     if (typeof content === "string" && isPendingWidgetEnvelope(content)) return { state: "pending" };
     return { state: "text" };
 }
@@ -227,16 +250,19 @@ export function isSameAssistantContent(a: string | undefined, b: string | undefi
     if (!trimA || !trimB) return false;
     if (trimA === trimB) return true;
 
-    const wa = parseWidgetContent(trimA);
-    const wb = parseWidgetContent(trimB);
-    if (wa && wb) {
-        if (wa.widget !== wb.widget) return false;
+    const listA = parseWidgetListContent(trimA);
+    const listB = parseWidgetListContent(trimB);
+    if (listA && listB) {
+        if (listA.length !== listB.length) return false;
         try {
-            return JSON.stringify(wa.data) === JSON.stringify(wb.data);
+            return listA.every((widget, i) =>
+                widget.widget === listB[i].widget && JSON.stringify(widget.data) === JSON.stringify(listB[i].data));
         } catch {
             return false;
         }
     }
+    const wa = listA?.length === 1 ? listA[0] : null;
+    const wb = listB?.length === 1 ? listB[0] : null;
     if (wa?.widget === "markdown" && typeof wa.data?.text === "string" && wa.data.text.trim() === trimB) {
         return true;
     }

@@ -4,9 +4,9 @@ import { ExtensionComponentTypes } from "../../../../types/extension-registry";
 import { SolidChatWidgetProps } from "../../../../types/solid-core";
 import styles from "../SolidAgent.module.css";
 import { AgentEventTypes, type AgentChatItem, type AgentContext } from "../types";
-import { classifyWidgetContent, resolveChatWidgetFallback } from "./inlineWidget";
+import { classifyWidgetContent, resolveChatWidgetFallback, type InlineChatWidget } from "./inlineWidget";
 
-export { classifyWidgetContent, parseWidgetContent, type InlineChatWidget, type InlineChatWidgetState } from "./inlineWidget";
+export { classifyWidgetContent, parseWidgetContent, parseWidgetListContent, type InlineChatWidget, type InlineChatWidgetState } from "./inlineWidget";
 
 /** Registry name of the widget that renders an event when `event_data.widget` is absent. */
 export const getDefaultChatWidgetName = (eventType: string): string => {
@@ -87,10 +87,10 @@ type SolidAgentChatItemProps = {
 };
 
 /**
- * Renders one thread item. The widget named in `event_data.widget` wins; then a widget the agent
- * sent as its text reply (`{"widgetName", "data"}`, see parseWidgetContent; a reply that does not
- * parse renders as text, unchanged); then a tool-name or user-message metadata match; otherwise
- * the default widget for the event type. All resolve
+ * Renders one thread item. The widget named in `event_data.widget` wins; then the widgets the agent
+ * sent as its text reply (`{"widgetName", "data"}` or `{"widgets": [...]}`, see parseWidgetListContent;
+ * a reply that does not parse renders as text, unchanged); then a tool-name or user-message metadata
+ * match; otherwise the default widget for the event type. All resolve
  * through the extension registry, so a UI module can register new chat widgets or override a
  * default by registering the same name.
  */
@@ -101,12 +101,37 @@ export const SolidAgentChatItem = ({ item, agentName, agentContext, showMessageM
         () => (isText ? classifyWidgetContent(content) : { state: "text" as const }),
         [isText, content],
     );
-    const inline = inlineState.state === "widget" ? inlineState.value : null;
+    const inlineWidgets = inlineState.state === "widget" ? inlineState.widgets : null;
 
     // A widget envelope is not valid JSON until its closing delimiters arrive.
     // Keep it out of the markdown fallback during that live-only interval.
     if (item.live && inlineState.state === "pending") return null;
 
+    const baseWidgetId = item.widgetId ?? item.id;
+    if (!inlineWidgets || inlineWidgets.length === 1) {
+        return renderChatWidget({ item, inline: inlineWidgets?.[0] ?? null, widgetId: baseWidgetId, agentName, agentContext, showMessageMeta, onReply, onPrompt, onStartNewSession });
+    }
+    // The first widget keeps the item's id so replies to single-widget replies are addressed as before.
+    return (
+        <>
+            {inlineWidgets.map((inline, index) => {
+                const widgetId = index === 0 ? baseWidgetId : `${baseWidgetId}:${index}`;
+                return (
+                    <React.Fragment key={widgetId}>
+                        {renderChatWidget({ item, inline, widgetId, agentName, agentContext, showMessageMeta, onReply, onPrompt, onStartNewSession })}
+                    </React.Fragment>
+                );
+            })}
+        </>
+    );
+};
+
+type RenderChatWidgetParams = SolidAgentChatItemProps & {
+    inline: InlineChatWidget | null;
+    widgetId: string;
+};
+
+function renderChatWidget({ item, inline, widgetId, agentName, agentContext, showMessageMeta, onReply, onPrompt, onStartNewSession }: RenderChatWidgetParams) {
     const toolWidgetName = item.eventType === AgentEventTypes.toolCalling
         ? getToolCallChatWidgetName(item.eventData?.tool_name)
         : null;
@@ -135,7 +160,6 @@ export const SolidAgentChatItem = ({ item, agentName, agentContext, showMessageM
         });
     const resolvedWidgetName = selectedWidget ? widgetName : fallback!.widgetName;
     const DynamicWidget = selectedWidget ?? getExtensionComponent(resolvedWidgetName, widgetType);
-    const widgetId = item.widgetId ?? item.id;
     const eventData = fallback ? fallback.eventData : (inline ? inline.data : item.eventData);
 
     const widgetProps: SolidChatWidgetProps = {
@@ -157,4 +181,4 @@ export const SolidAgentChatItem = ({ item, agentName, agentContext, showMessageM
             {DynamicWidget && <DynamicWidget {...widgetProps} />}
         </SolidChatWidgetErrorBoundary>
     );
-};
+}

@@ -363,6 +363,7 @@ const SolidGroup = ({ children, attrs }: any) => {
         "solid-form-layout-group",
         "px-2",
         "pt-2",
+        "mb-4",
         attrs.label ? "solid-form-layout-group--labeled" : "",
         attrs.className,
     ]
@@ -887,6 +888,17 @@ const SolidFormView = (params: SolidFormViewProps) => {
     const entityDisplayName =
         solidFormViewMetaData?.data?.solidView?.model?.displayName || params.modelName;
     const [refreshChatterMessage, setRefreshChatterMessage] = useState<boolean>(true);
+    useEffect(() => {
+        if (isEntityDeleteSuceess) {
+            dispatch(showToast({
+                severity: "success",
+                summary: ERROR_MESSAGES.DELETED,
+                detail: ERROR_MESSAGES.ENTITY_DELETE,
+                life: 3000,
+            }));
+        }
+    }, [dispatch, isEntityDeleteSuceess]);
+
     useEffect(() => {
         if (
             isEntityCreateSuccess == true ||

@@ -23,7 +23,10 @@ export type ButtonPresentation = {
 
 export function resolveButtonPresentation(attrs?: ButtonAttrs): ButtonPresentation {
   const rawIcon = typeof attrs?.icon === "string" ? attrs.icon.trim() : "";
-  const rawLabel = typeof attrs?.label === "string" ? attrs.label.trim() : "";
+  const configuredLabel = typeof attrs?.label === "string" ? attrs.label.trim() : "";
+  // Preserve the new name for existing views whose persisted metadata predates the rename.
+  const rawLabel = attrs?.action === "AgentSessionExpireSelectedHeaderAction" && configuredLabel === "Cancel Selected"
+    ? "Cancel Sessions" : configuredLabel;
   const iconPos = attrs?.iconPos === "right" ? "right" : "left";
 
   const showIcon = rawIcon.length > 0;

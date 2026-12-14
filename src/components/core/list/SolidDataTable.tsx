@@ -219,6 +219,7 @@ export function SolidDataTable({
                       <input
                         type="checkbox"
                         checked={allSelected}
+                        ref={(input) => { if (input) input.indeterminate = !allSelected && pageRows.some((row: any) => selectedKeys.has(String(row?.[dataKey]))); }}
                         onChange={(e) => toggleSelectAll(e.currentTarget.checked)}
                         aria-label="Select all rows"
                       />

@@ -1360,6 +1360,60 @@
   box-shadow: 0 0 0 3px var(--agent-tint);
   background: var(--agent-bg);
 }
+/* Shown instead of the composer when the session was cancelled. */
+.sessionCancelled {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 12px 14px;
+  border: 1px solid var(--agent-border);
+  border-radius: 14px;
+  background: var(--agent-page);
+}
+.sessionCancelledIcon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--agent-tint);
+  color: var(--agent-muted);
+}
+.sessionCancelledText {
+  flex: 1 1 160px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--agent-muted);
+}
+.sessionCancelledText strong { font-size: 13.5px; font-weight: 600; color: var(--agent-fg); }
+.sessionCancelledBtn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--agent-primary);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sessionCancelledBtn:hover { background: color-mix(in srgb, var(--agent-primary) 85%, #000); }
+.sessionCancelledBtn:focus-visible { outline: 2px solid var(--agent-primary); outline-offset: 2px; }
 .composerDragging .composerBox {
   background: var(--agent-tint);
   border-color: var(--agent-primary);

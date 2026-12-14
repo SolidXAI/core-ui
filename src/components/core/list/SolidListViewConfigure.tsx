@@ -61,6 +61,7 @@ export const SolidListViewConfigure = (
         setDialogVisible,
         setShowSaveFilterPopup,
         filters,
+        getListQuery,
         hasAnyActiveFilters,
         handleFetchUpdatedRecords,
         setRecoverDialogVisible,
@@ -263,6 +264,7 @@ export const SolidListViewConfigure = (
                                         handleCustomButtonClick={handleCustomButtonClick}
                                         selectedRecords={selectedRecords}
                                         filters={filters}
+                                        getListQuery={getListQuery}
                                         onActionComplete={() => setIsCogMenuOpen(false)}
                                     />
                                 ))}
@@ -277,6 +279,7 @@ export const SolidListViewConfigure = (
                                             handleCustomButtonClick={handleCustomButtonClick}
                                             selectedRecords={selectedRecords}
                                             filters={filters}
+                                            getListQuery={getListQuery}
                                             onActionComplete={() => setIsCogMenuOpen(false)}
                                         />
                                     ))}
