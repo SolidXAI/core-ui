@@ -53,9 +53,9 @@ const CodeBlock = ({ inline, className, children, ...props }: any) => {
 };
 
 const MarkdownViewer: React.FC<MarkdownViewerProps> = ({ data }) => (
+  <div className="markdown-view prose prose-invert max-w-none">
   <ReactMarkdown
     remarkPlugins={[remarkGfm]} // Enable GitHub-style tables
-    className="markdown-view prose prose-invert max-w-none"
     components={{
       code: CodeBlock,
       table: (props) => (
@@ -79,6 +79,7 @@ const MarkdownViewer: React.FC<MarkdownViewerProps> = ({ data }) => (
   >
     {data}
   </ReactMarkdown>
+  </div>
 );
 
 export default MarkdownViewer;
