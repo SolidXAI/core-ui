@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUp, FileText, Paperclip, Square, X } from "lucide-react";
 import styles from "../SolidAgent.module.css";
 import type { AgentAttachment, AgentCommand } from "../types";
-import { AGENT_ATTACHMENT_ACCEPT, MAX_AGENT_ATTACHMENTS, formatFileSize, readAgentAttachments } from "../agentAttachments";
+import { AGENT_ATTACHMENT_ACCEPT, AGENT_HUB_ATTACHMENT_ACCEPT, MAX_AGENT_ATTACHMENTS, formatFileSize, readAgentAttachments } from "../agentAttachments";
 
 type Props = {
     working: boolean;
@@ -17,6 +17,7 @@ type Props = {
     modelIndicator?: React.ReactNode;
     contextPill?: React.ReactNode;
     canAttach?: boolean;
+    allowPdf?: boolean;
 };
 
 /**
@@ -35,6 +36,7 @@ export function AgentComposer({
     modelIndicator,
     contextPill,
     canAttach = true,
+    allowPdf = false,
 }: Props) {
     const [text, setText] = useState("");
     const [active, setActive] = useState(0);
@@ -82,7 +84,7 @@ export function AgentComposer({
 
     const addFiles = async (files: File[]) => {
         if (!canAttach || !files.length || disabled || sending) return;
-        const { added, errors } = await readAgentAttachments(files, attachments);
+        const { added, errors } = await readAgentAttachments(files, attachments, allowPdf);
         if (added.length) setAttachments((prev) => [...prev, ...added]);
         setAttachErrors(errors);
     };
@@ -245,7 +247,7 @@ export function AgentComposer({
                         ref={fileInputRef}
                         type="file"
                         multiple
-                        accept={AGENT_ATTACHMENT_ACCEPT}
+                        accept={allowPdf ? AGENT_HUB_ATTACHMENT_ACCEPT : AGENT_ATTACHMENT_ACCEPT}
                         hidden
                         onChange={(event) => {
                             void addFiles(Array.from(event.target.files ?? []));

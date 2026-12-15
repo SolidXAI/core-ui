@@ -1332,6 +1332,7 @@ export function SolidAgentChat({
             onSend={sendWithAttachments}
             onStop={() => runtime?.cancel()}
             canAttach={!review && canAttach}
+            allowPdf={agentRuntime === "agentHub"}
             modelIndicator={
                 <AgentModelIndicator
                     assignments={modelAssignments}
