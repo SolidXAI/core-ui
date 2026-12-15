@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.1.24-beta.6] - 2026-12-15
+
+### Added
+
+- enable PDF attachments in AgentComposer and SolidAgentChat
+- enhance attachment upload functionality and add local agent context file
+
+### Other
+
+- UI outdated r4 (#337)
+
 ## [0.1.24-beta.5] - 2026-12-14
 
 ### Other
