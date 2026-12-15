@@ -1,6 +1,7 @@
 @layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
-@import "tailwindcss/utilities.css" layer(utilities);
+@import "tailwindcss/utilities.css";
+@layer base { *, ::before, ::after, ::backdrop { --tw-border-style: none; } }
 @source "../";
 @theme {
   --breakpoint-sm: 576px;
