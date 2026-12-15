@@ -4875,8 +4875,8 @@ html.dark .solid-data-table-row:hover,
 }
 
 /* Dark mode: frozen cells match their row's stripe and hover tint. */
-html.dark .solid-data-table-row:nth-child > .solid-tree-sticky-cell,
-[data-theme="dark"] .solid-data-table-row:nth-child > .solid-tree-sticky-cell {
+html.dark .solid-data-table-row > .solid-tree-sticky-cell,
+[data-theme="dark"] .solid-data-table-row > .solid-tree-sticky-cell {
   background: color-mix(in srgb, var(--accent) 12%, var(--card)) !important;
 }
 
