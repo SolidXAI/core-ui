@@ -192,7 +192,7 @@ export function SolidDataTable({
         maxHeight: viewportHeight || "100%",
       }}
     >
-      <div className={cx("solid-data-table-viewport min-h-0 rounded-md border border-border/60 bg-background", isAutoHeight && "solid-data-table-viewport-auto")}>
+      <div className={cx("solid-data-table-viewport min-h-0 rounded-md border border-border/60", isAutoHeight && "solid-data-table-viewport-auto")}>
         <table className={cx("w-full text-sm border-collapse", tableClassName)}>
           <thead className="solid-data-table-head">
             <tr>

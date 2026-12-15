@@ -4561,6 +4561,11 @@ html.dark .solid-header-cog-trigger:not(.solid-btn):hover,
   background: color-mix(in srgb, var(--accent) 46%, transparent);
 }
 
+/* Frozen cells (e.g. the right-hand actions column) have a solid inline background, so they must take the row tint too. */
+.solid-data-table-row:hover > .solid-tree-sticky-cell {
+  background: color-mix(in srgb, var(--accent) 46%, var(--card)) !important;
+}
+
 .solid-table-density-compact .solid-data-table-th,
 .solid-table-density-compact .solid-data-table-td {
   height: 34px;
@@ -4867,6 +4872,17 @@ html.dark .solid-data-table-row:nth-child(even),
 html.dark .solid-data-table-row:hover,
 [data-theme="dark"] .solid-data-table-row:hover {
   background: color-mix(in srgb, var(--accent) 34%, #1e293b 18%);
+}
+
+/* Dark mode: frozen cells match their row's stripe and hover tint. */
+html.dark .solid-data-table-row > .solid-tree-sticky-cell,
+[data-theme="dark"] .solid-data-table-row > .solid-tree-sticky-cell {
+  background: color-mix(in srgb, var(--accent) 12%, var(--card)) !important;
+}
+
+html.dark .solid-data-table-row:hover > .solid-tree-sticky-cell,
+[data-theme="dark"] .solid-data-table-row:hover > .solid-tree-sticky-cell {
+  background: color-mix(in srgb, var(--accent) 34%, color-mix(in srgb, #1e293b 27%, var(--card))) !important;
 }
 
 html.dark .solid-data-table-row:has(input[type="checkbox"]:checked),
