@@ -247,7 +247,7 @@ export const DynamicJsonEditorFormViewWidget = ({ formik, fieldContext }: SolidF
                 </label>
             )}
 
-            <div className="rounded bg-[var(--surface-card)] p-4 shadow-sm">
+            <div className="rounded-sm bg-[var(--surface-card)] p-4 shadow-xs">
 
                 <div className="flex flex-col gap-2">
                     {
@@ -255,7 +255,7 @@ export const DynamicJsonEditorFormViewWidget = ({ formik, fieldContext }: SolidF
                         data.map((row, idx) => (
                             <div
                                 key={idx}
-                                className={`flex ${fieldLayoutInfo.attrs?.className ? `flex-${fieldLayoutInfo.attrs?.className}` : 'flex-row'} rounded border p-3 gap-2`}
+                                className={`flex ${fieldLayoutInfo.attrs?.className ? `flex-${fieldLayoutInfo.attrs?.className}` : 'flex-row'} rounded-sm border p-3 gap-2`}
                             >
                                 {Object.keys(fieldJsonSchema).map((key) => (
                                     <div key={key} className="flex flex-col gap-1">
@@ -415,7 +415,7 @@ export const DynamicJsonEditorFormEditWidget = ({ formik, fieldContext }: SolidF
                 </label>
             )}
 
-            <div className="rounded bg-[var(--surface-card)] p-4 shadow-sm">
+            <div className="rounded-sm bg-[var(--surface-card)] p-4 shadow-xs">
                 <div className="flex justify-between items-center mb-4">
                     {!disabled && !readOnly ? (
                         <SolidButton
@@ -434,7 +434,7 @@ export const DynamicJsonEditorFormEditWidget = ({ formik, fieldContext }: SolidF
                         data.map((row, idx) => (
                             <div
                                 key={idx}
-                                className={`flex ${fieldLayoutInfo.attrs?.className ? `flex-${fieldLayoutInfo.attrs?.className}` : 'flex-row'} rounded border p-3 gap-2`}
+                                className={`flex ${fieldLayoutInfo.attrs?.className ? `flex-${fieldLayoutInfo.attrs?.className}` : 'flex-row'} rounded-sm border p-3 gap-2`}
                             >
                                 <div className="flex gap-4 items-center">
                                     {Object.keys(fieldJsonSchema).map((key) => (
@@ -462,7 +462,7 @@ export const DynamicJsonEditorFormEditWidget = ({ formik, fieldContext }: SolidF
 
                 {
                     fieldLayoutInfo.attrs?.jsonSchemaShowPreview &&
-                    <pre className="mt-4 overflow-auto rounded bg-gray-100 p-3">
+                    <pre className="mt-4 overflow-auto rounded-sm bg-gray-100 p-3">
                         {JSON.stringify(data, null, 2)}
                     </pre>
                 }
@@ -495,7 +495,7 @@ export const CodeEditorFormEditWidget = ({ formik, fieldContext }: SolidFormFiel
                 </label>
             )}
 
-            <div className="border border-gray-300 rounded overflow-hidden">
+            <div className="border border-gray-300 rounded-sm overflow-hidden">
                 <SolidCodeEditor
                     value={value}
                     onChange={(val) => {

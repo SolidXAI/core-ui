@@ -1,3 +1,32 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css";
+@layer base { *, ::before, ::after, ::backdrop { --tw-border-style: none; } }
+@source "../";
+@theme {
+  --breakpoint-sm: 576px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 992px;
+  --breakpoint-xl: 1200px;
+  --spacing-2rem: 2rem;
+  --spacing-4rem: 4rem;
+  --spacing-20rem: 20rem;
+  --spacing-25rem: 25rem;
+  --spacing-35rem: 35rem;
+}
+
+/* When adding a layout option in the metadata mapping, add its class here too. */
+/* Tailwind 4 has no regex safelist. These lists replace the Tailwind 3 safelist patterns (layout classes that the
+   metadata mapping builds at runtime, e.g. "basis-" + value, which the source scan cannot see), expanded from the
+   Tailwind 3 output; compare-css-classes.mjs (G9) checks that no class is lost. */
+@source inline("{,sm:,md:,lg:,xl:}basis-{0,0.5,1,1.5,2,2.5,3,3.5,4,5,6,7,8,9,10,11,12,14,16,20,24,28,32,36,40,44,48,52,56,60,64,72,80,96,1/12,1/2,1/3,1/4,1/5,1/6,10/12,11/12,2/12,2/3,2/4,2/5,2/6,20rem,25rem,2rem,3/12,3/4,3/5,3/6,35rem,4/12,4/5,4/6,4rem,5/12,5/6,6/12,7/12,8/12,9/12,[16.666667%],[41.666667%],[58.333333%],[66.666667%],[8.333333%],[83.333333%],[91.666667%],auto,full,px}");
+@source inline("{,sm:,md:,lg:,xl:}w-{0,0.5,1,1.5,2,2.5,3,3.5,4,5,6,7,8,9,10,11,12,14,16,20,24,28,32,36,40,44,48,52,56,60,64,72,80,96,1/12,1/3,1/4,1/5,1/6,10/12,11/12,2/12,2/3,2/4,2/5,2/6,20rem,25rem,2rem,3/12,3/4,3/5,3/6,35rem,4/12,4/5,4/6,4rem,5/12,5/6,6/12,7/12,8/12,9/12,auto,dvw,fit,full,lvw,max,min,px,screen,svw}");
+@source inline("{,sm:,md:,lg:,xl:}min-w-{0,0.5,1,1.5,2,2.5,3,3.5,4,5,6,7,8,9,10,11,12,14,16,20,24,28,32,36,40,44,48,52,56,60,64,72,80,96,20rem,25rem,2rem,35rem,4rem,fit,full,max,min,px}");
+@source inline("{,sm:,md:,lg:,xl:}max-w-{0,0.5,1,1.5,2,2.5,3,3.5,4,5,6,7,8,9,10,11,12,14,16,20,24,28,32,36,40,44,48,52,56,60,64,72,80,96,20rem,25rem,2rem,2xl,35rem,3xl,4rem,4xl,5xl,6xl,7xl,fit,full,lg,max,md,min,none,prose,px,screen-2xl,screen-lg,screen-md,screen-sm,screen-xl,sm,xl,xs}");
+@source inline("{,sm:,md:,lg:,xl:}h-{0,0.5,1,1.5,2,2.5,3,3.5,4,5,6,7,8,9,10,11,12,14,16,20,24,28,32,36,40,44,48,52,56,60,64,72,80,96,1/2,1/3,1/4,1/5,1/6,2/3,2/4,2/5,2/6,20rem,25rem,2rem,3/4,3/5,3/6,35rem,4/5,4/6,4rem,5/6,auto,dvh,fit,full,lvh,max,min,px,screen,svh}");
+@source inline("{,sm:,md:,lg:,xl:}min-h-{0,0.5,1,1.5,2,2.5,3,3.5,4,5,6,7,8,9,10,11,12,14,16,20,24,28,32,36,40,44,48,52,56,60,64,72,80,96,20rem,25rem,2rem,35rem,4rem,dvh,fit,full,lvh,max,min,px,screen,svh}");
+@source inline("{,sm:,md:,lg:,xl:}max-h-{0,0.5,1,1.5,2,2.5,3,3.5,4,5,6,7,8,9,10,11,12,14,16,20,24,28,32,36,40,44,48,52,56,60,64,72,80,96,20rem,25rem,2rem,35rem,4rem,dvh,fit,full,lvh,max,min,none,px,screen,svh}");
+@source inline("{,sm:,md:,lg:,xl:}{m,mx,my,mt,mb,ml,mr}-{0,0.5,1,1.5,2,2.5,3,3.5,4,5,6,7,8,9,10,11,12,14,16,20,24,28,32,36,40,44,48,52,56,60,64,72,80,96,20rem,25rem,2rem,35rem,4rem,auto,px}");
+@source inline("{,sm:,md:,lg:,xl:}{p,px,py,pt,pb,pl,pr,gap,gap-x,gap-y}-{0,0.5,1,1.5,2,2.5,3,3.5,4,5,6,7,8,9,10,11,12,14,16,20,24,28,32,36,40,44,48,52,56,60,64,72,80,96,20rem,25rem,2rem,35rem,4rem,px}");
+@source inline("{,sm:,md:,lg:,xl:}{block,border-collapse,collapse,container,content-around,content-baseline,content-between,content-center,content-end,content-evenly,content-none,content-normal,content-start,content-stretch,contents,flex,flex-col,flex-col-reverse,flex-wrap,grid,grow,hidden,inline,inline-block,items-baseline,items-center,items-end,items-start,items-stretch,justify-around,justify-between,justify-center,justify-end,justify-evenly,justify-items-center,justify-items-end,justify-items-start,justify-items-stretch,justify-normal,justify-self-auto,justify-self-center,justify-self-end,justify-self-start,justify-self-stretch,justify-start,justify-stretch,overflow-auto,overflow-clip,overflow-ellipsis,overflow-hidden,overflow-scroll,overflow-visible,overflow-x-auto,overflow-x-clip,overflow-x-hidden,overflow-x-scroll,overflow-x-visible,overflow-y-auto,overflow-y-clip,overflow-y-hidden,overflow-y-scroll,overflow-y-visible,self-auto,self-baseline,self-center,self-end,self-start,self-stretch,shrink-0,static,table,truncate,visible,whitespace-break-spaces,whitespace-normal,whitespace-nowrap,whitespace-pre,whitespace-pre-line,whitespace-pre-wrap}");
+@source inline("{!container,!filter,!grid,!visible}");

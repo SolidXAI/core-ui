@@ -271,7 +271,7 @@ export function ArchivedChatterMessagesPage() {
           <section role="dialog" aria-modal="true" aria-label="Archived chatter message" className="max-h-[85vh] w-full max-w-3xl overflow-auto rounded-lg bg-background p-6 shadow-xl" onClick={event => event.stopPropagation()}>
             <div className="mb-4 flex items-start justify-between">
               <h2 className="m-0 text-xl font-semibold">Archived message #{selectedId}</h2>
-              <button type="button" className="rounded px-2 py-1 hover:bg-muted" onClick={() => setSelectedId(null)}>Close</button>
+              <button type="button" className="rounded-sm px-2 py-1 hover:bg-muted" onClick={() => setSelectedId(null)}>Close</button>
             </div>
             {detailLoading ? <p>Loading message…</p> : selected ? <>
               <dl className="grid grid-cols-2 gap-3 text-sm">
@@ -283,7 +283,7 @@ export function ArchivedChatterMessagesPage() {
                 <dt>Subtype</dt><dd>{selected.messageSubType}</dd>
               </dl>
               <h3 className="mt-5 text-base font-semibold">Message</h3>
-              <pre className="whitespace-pre-wrap break-words rounded bg-muted p-3 text-sm">{selected.messageBody || ''}</pre>
+              <pre className="whitespace-pre-wrap break-words rounded-sm bg-muted p-3 text-sm">{selected.messageBody || ''}</pre>
               {!!selected.chatterMessageDetails?.length && <>
                 <h3 className="mt-5 text-base font-semibold">Change details</h3>
                 <div className="overflow-x-auto">

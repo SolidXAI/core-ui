@@ -18,7 +18,7 @@ const CodeBlock = ({ inline, className, children, ...props }: any) => {
   if (inline || !isFenced) {
     // Inline code or non-fenced code
     return (
-      <code className="bg-gray-100 px-1 py-0.5 rounded text-sm">
+      <code className="bg-gray-100 px-1 py-0.5 rounded-sm text-sm">
         {children}
       </code>
     );
@@ -28,7 +28,7 @@ const CodeBlock = ({ inline, className, children, ...props }: any) => {
   return (
     <div className="relative group my-4">
       <button
-        className="absolute right-2 top-2 px-2 py-1 text-xs rounded bg-white text-black transition"
+        className="absolute right-2 top-2 px-2 py-1 text-xs rounded-sm bg-white text-black transition"
         style={{ cursor: 'pointer',right:0  }}
         onClick={() => navigator.clipboard.writeText(codeString)}
       >
