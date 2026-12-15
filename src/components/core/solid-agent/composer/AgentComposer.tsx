@@ -12,7 +12,7 @@ type Props = {
     /** Text to place in the box (e.g. a prefilled prompt); changing `seedKey` re-applies it. */
     seed?: string;
     seedKey?: number;
-    onSend: (text: string, attachments: AgentAttachment[]) => void | Promise<void>;
+    onSend: (text: string, attachments: AgentAttachment[], onAttachmentUploadChange: (uploading: boolean) => void) => void | Promise<void>;
     onStop: () => void;
     modelIndicator?: React.ReactNode;
     contextPill?: React.ReactNode;
@@ -42,6 +42,7 @@ export function AgentComposer({
     const [attachErrors, setAttachErrors] = useState<string[]>([]);
     const [dragging, setDragging] = useState(false);
     const [sending, setSending] = useState(false);
+    const [uploadingAttachments, setUploadingAttachments] = useState(false);
     const ref = useRef<HTMLTextAreaElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -98,7 +99,7 @@ export function AgentComposer({
         setSending(true);
         setAttachErrors([]);
         try {
-            await onSend(text.trim(), attachments);
+            await onSend(text.trim(), attachments, setUploadingAttachments);
             setText("");
             setAttachments([]);
             requestAnimationFrame(autosize);
@@ -201,7 +202,7 @@ export function AgentComposer({
                 {attachments.length > 0 && (
                     <ul className={styles.attachmentTray} aria-label="Attached files">
                         {attachments.map((item, index) => (
-                            <li key={`${item.meta.name}-${index}`} className={styles.attachmentChip}>
+                            <li key={`${item.meta.name}-${index}`} className={`${styles.attachmentChip}${uploadingAttachments ? ` ${styles.attachmentUploading}` : ""}`}>
                                 {item.meta.previewUrl ? (
                                     <img className={styles.attachmentThumb} src={item.meta.previewUrl} alt="" />
                                 ) : (
@@ -209,11 +210,15 @@ export function AgentComposer({
                                 )}
                                 <span className={styles.attachmentText}>
                                     <span className={styles.attachmentName} title={item.meta.name}>{item.meta.name}</span>
-                                    <span className={styles.attachmentSize}>{formatFileSize(item.meta.size)}</span>
+                                    <span className={styles.attachmentSize} aria-live={index === 0 ? "polite" : undefined}>
+                                        {uploadingAttachments && (item.meta.mimeType.startsWith("image/") ? "Uploading image… · " : "Uploading file… · ")}
+                                        {formatFileSize(item.meta.size)}
+                                    </span>
                                 </span>
-                                <button type="button" className={styles.attachmentRemove} aria-label={`Remove ${item.meta.name}`} onClick={() => removeAttachment(index)}>
+                                <button type="button" className={styles.attachmentRemove} aria-label={`Remove ${item.meta.name}`} disabled={sending} onClick={() => removeAttachment(index)}>
                                     <X size={12} />
                                 </button>
+                                {uploadingAttachments && <span className={styles.attachmentUploadTrack} aria-hidden="true" />}
                             </li>
                         ))}
                     </ul>

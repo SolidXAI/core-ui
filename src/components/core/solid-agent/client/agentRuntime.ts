@@ -18,10 +18,10 @@ import { humanReviewAllowsChoice, humanReviewId } from "../humanReview";
 import { SOLID_AGENT_EVENTS } from "../sdk/solidAgent";
 import { emitBeforeUserMessageSend, type BeforeUserMessageSendContribution } from "./beforeUserMessageSend";
 import { emitAgentPublicEvent, type AgentPublicEventName, type AgentPublicEventPayloads } from "./agentPublicEvents";
-import { AgentEventTypes, type AgentRuntimeType, type AgentAttachment, type AgentChatEvent, type AgentContext, type AgentMessageContext, type AgentSessionOptions, type AgentWireFrame } from "../types";
+import { AgentEventTypes, type AgentRuntimeType, type AgentAttachment, type AgentChatEvent, type AgentContext, type AgentMessageContext, type AgentSessionOptions, type AgentUploadedAttachment, type AgentWireFrame } from "../types";
 import { fetchToolFileMedia, resolveAttachmentMedia } from "./agentAttachmentMedia";
 import { AgentBrowserChannel } from "./agentBrowser";
-import { clearAllAgentAuth } from "./agentAuth";
+import { clearAllAgentAuth, isExternalAgentAuth } from "./agentAuth";
 import { fetchSessionHistory, uploadAgentAttachments } from "./agentRest";
 import { AgentSocket } from "./agentSocket";
 import { agentIdOf, agentNameOf } from "./agentUrls";
@@ -232,6 +232,7 @@ export class AgentRuntime {
         beforeSend?: (request: { text: string; source: "composer" | "sdk" | "prefill" | "widget"; attachments: Array<{ name: string; mimeType: string; size: number }> }, signal: AbortSignal) => Promise<AgentMessageContext | AgentContext | undefined>,
         source: "composer" | "sdk" | "prefill" | "widget" = "composer",
         widgetReply?: { widgetId: string; value: unknown },
+        onAttachmentUploadChange?: (uploading: boolean) => void,
     ) {
         const content = text;
         if (!content.trim() && !attachments.length) return;
@@ -270,9 +271,15 @@ export class AgentRuntime {
             this.preparationControllers.delete(controller);
         }
         if (controller.signal.aborted) throw new Error("Message preparation was cancelled.");
-        const uploaded = attachments.length
-            ? await uploadAgentAttachments(this.agentUrl, attachments.map((item) => item.file))
-            : [];
+        let uploaded: AgentUploadedAttachment[] = [];
+        if (attachments.length) {
+            onAttachmentUploadChange?.(true);
+            try {
+                uploaded = await uploadAgentAttachments(this.agentUrl, attachments.map((item) => item.file));
+            } finally {
+                onAttachmentUploadChange?.(false);
+            }
+        }
         if (uploaded.length !== attachments.length) {
             this.publish("onUserMessageFailed", { stage: "upload", code: "attachment_upload_failed", retryable: true });
             throw new Error("SolidX did not confirm every uploaded file. Please retry.");
@@ -437,7 +444,7 @@ export class AgentRuntime {
             if (!result) throw new Error("History page unavailable");
             // Attached files are stored in Solid media storage; resolve their URLs before showing.
             const rawItems = historyToItems(result.messages ?? []);
-            const items = this.persistSession ? await resolveAttachmentMedia(rawItems) : rawItems;
+            const items = this.persistSession ? await resolveAttachmentMedia(rawItems, this.attachmentSession(historySessionId)) : rawItems;
             if (!this.isCurrentHistoryLoad(generation, historySessionId)) return;
             this.loadedHistoryPages.add(key);
             const sessionUsage = result.session_usage;
@@ -538,13 +545,15 @@ export class AgentRuntime {
     private resolveToolFiles(eventData: Record<string, any>) {
         const agentEventId = eventData.agentEventId;
         const stored = Array.isArray(eventData.files) && eventData.files.some((file: any) => file?.mediaId != null);
-        if (agentEventId == null || !stored) return;
+        const sessionId = this.socket.currentSessionId;
+        if (agentEventId == null || !stored || !sessionId) return;
+        const session = this.attachmentSession(sessionId);
         const generation = this.historyGeneration;
         void (async () => {
             for (const delay of TOOL_FILE_RETRY_MS) {
                 if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
                 if (generation !== this.historyGeneration) return;
-                const media = await fetchToolFileMedia(agentEventId);
+                const media = await fetchToolFileMedia(agentEventId, session);
                 if (generation !== this.historyGeneration) return;
                 if (media.length) {
                     this.dispatch(agentToolFilesResolved({ agentEventId, media }));
@@ -552,6 +561,12 @@ export class AgentRuntime {
                 }
             }
         })();
+    }
+
+    private attachmentSession(sessionId: string) {
+        if (this.agentRuntime === "agentHub" && isExternalAgentAuth(this.agentUrl)) {
+            return { agentUrl: this.agentUrl, sessionId };
+        }
     }
 
     private publish<E extends AgentPublicEventName>(event: E, payload: AgentPublicEventPayloads[E]) {

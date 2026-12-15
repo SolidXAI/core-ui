@@ -1160,7 +1160,7 @@ export function SolidAgentChat({
         catch (error) { onInputsLocked?.(false); throw error; }
     }, [runtime, inputContext, messageInputs, beforeSend, onInputsLocked]);
     const sendWithAttachments = useCallback(
-        async (text: string, attachments: AgentAttachment[]) => {
+        async (text: string, attachments: AgentAttachment[], onAttachmentUploadChange: (uploading: boolean) => void) => {
             if ((!text.trim() && !attachments.length) || !runtime) return;
             if (review) {
                 const answer = humanReviewText(review, text);
@@ -1169,7 +1169,7 @@ export function SolidAgentChat({
             }
             onInputsLocked?.(true);
             try {
-                const result = await runtime.sendMessage(text, inputContext, attachments, messageInputs, beforeSend, "composer");
+                const result = await runtime.sendMessage(text, inputContext, attachments, messageInputs, beforeSend, "composer", undefined, onAttachmentUploadChange);
                 setShowHistory(false);
                 return result;
             }

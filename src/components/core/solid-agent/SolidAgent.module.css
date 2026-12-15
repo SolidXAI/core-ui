@@ -2012,6 +2012,33 @@
   border-radius: 8px;
   background: var(--agent-bg);
 }
+.attachmentUploading {
+  position: relative;
+  overflow: hidden;
+  padding-bottom: 7px;
+}
+.attachmentUploadTrack {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--agent-tint);
+}
+.attachmentUploadTrack::before {
+  content: "";
+  display: block;
+  width: 34%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--agent-primary);
+  animation: attachmentUploadSweep 1.65s ease-in-out infinite;
+}
+@keyframes attachmentUploadSweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .attachmentUploadTrack::before { animation: none; }
+}
 .attachmentThumb { width: 32px; height: 32px; border-radius: 6px; object-fit: cover; flex: 0 0 auto; }
 .attachmentIcon {
   width: 32px;
