@@ -1618,6 +1618,7 @@ function WorkflowFlowCanvasInner(props: WorkflowFlowCanvasProps) {
         elementsSelectable
         panOnDrag
         zoomOnDoubleClick={false}
+        forceColorMode="light"
       >
         <Controls showInteractive={false} />
         <Background
