@@ -28,8 +28,8 @@ const CreateModel = ({ data, params }: any) => {
   const dispatch = useDispatch();
   const router = useRouter();
   const isCreateMode = params.id === "new";
-  const formikModelMetadataRef = useRef<any>();
-  const formikFieldsMetadataRef = useRef();
+  const formikModelMetadataRef = useRef<any>(undefined);
+  const formikFieldsMetadataRef = useRef<any>(undefined);
 
   const [modelMetaData, setModelMetaData] = useState<any>();
   const [fieldMetaData, setFieldMetaData] = useState<any>([]);
