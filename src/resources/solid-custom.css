@@ -4513,8 +4513,6 @@ html.dark .solid-header-cog-trigger:not(.solid-btn):hover,
   z-index: 0;
   overflow-y: auto;
   overflow-x: auto;
-  /* Transparent: the table sits on the list surface behind it, so it never picks up a page-background colour. */
-  background-color: transparent;
 }
 
 .solid-data-table-viewport.solid-data-table-viewport-auto {
@@ -4635,7 +4633,7 @@ html.dark .solid-header-cog-trigger:not(.solid-btn):hover,
   min-height: 44px;
   position: relative;
   z-index: 2;
-  background: var(--card);
+  /* background: var(--card); */
   border-color: color-mix(in srgb, var(--border) 86%, transparent) !important;
   border-bottom: 0;
   border-bottom-left-radius: 0;
@@ -4877,8 +4875,8 @@ html.dark .solid-data-table-row:hover,
 }
 
 /* Dark mode: frozen cells match their row's stripe and hover tint. */
-html.dark .solid-data-table-row:nth-child(even) > .solid-tree-sticky-cell,
-[data-theme="dark"] .solid-data-table-row:nth-child(even) > .solid-tree-sticky-cell {
+html.dark .solid-data-table-row:nth-child > .solid-tree-sticky-cell,
+[data-theme="dark"] .solid-data-table-row:nth-child > .solid-tree-sticky-cell {
   background: color-mix(in srgb, var(--accent) 12%, var(--card)) !important;
 }
 
