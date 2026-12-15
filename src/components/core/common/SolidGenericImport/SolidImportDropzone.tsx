@@ -72,7 +72,8 @@ export const SolidImportDropzone = ({ setImportStep, setTransactionId, modelMeta
         <div>
             <div className={styles.SolidImportContextWrapper}>
                 <div {...rootProps}>
-                    <input {...getInputProps()} />
+                    {/* react-dropzone 20 renders the input as a zero-size box; keep a 1x1px box so it stays visible to UI tests. */}
+                    <input {...getInputProps({ style: { position: "absolute", width: 1, height: 1, maxWidth: 1, opacity: 0, overflow: "hidden", border: 0, padding: 0, margin: 0 } })} />
                     <div className="solid-import-dropzone-copy">
                         <div className='flex justify-center'>
                             <DocumentSvg />
