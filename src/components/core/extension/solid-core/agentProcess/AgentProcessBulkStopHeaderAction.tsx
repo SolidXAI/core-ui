@@ -60,15 +60,15 @@ export default function AgentProcessBulkStopHeaderAction({ selectedRecords = [] 
       </SolidDialogHeader>
       <SolidDialogSeparator />
       <SolidDialogBody>
-        <div className="space-y-5">
+        <div className="flex flex-col gap-5">
           {result ? (
-            <div className="space-y-2 text-sm">
+            <div className="flex flex-col gap-2 text-sm">
               <p>{result.stopped} {result.stopped === 1 ? "process is" : "processes are"} draining.</p>
               {result.failed > 0 && <p className="text-destructive">{result.failed} process stop request(s) failed.</p>}
               {result.skipped > 0 && <p className="text-muted-foreground">{result.skipped} selected row(s) were skipped because they were not ready or had no runtime process ID.</p>}
             </div>
           ) : (
-            <div className="space-y-2 text-sm">
+            <div className="flex flex-col gap-2 text-sm">
               <p>This will stop accepting new work for {eligibleCount} selected ready {eligibleCount === 1 ? "process" : "processes"} and drain their active sessions before exiting.</p>
               {eligibleCount === 0 && (
                 <p className="text-muted-foreground">Select at least one ready process with a runtime process ID.</p>
