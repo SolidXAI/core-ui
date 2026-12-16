@@ -15,7 +15,7 @@
 .agent-providers .prov-toolbar-actions { display: flex; align-items: center; }
 .agent-providers .prov-checked { color: var(--muted-foreground); font-size: var(--solid-font-size-caption); }
 .agent-providers .prov-loading { display: flex; justify-content: center; padding: var(--solid-space-4); }
-.agent-providers code { font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--solid-font-size-caption); padding: 1px var(--solid-space-1); border-radius: var(--solid-space-1); background: var(--muted); overflow-wrap: anywhere; }
+.agent-providers code { font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--solid-font-size-caption); padding: 1px var(--solid-space-1); border-radius: var(--solid-space-1); background: var(--surface-d); overflow-wrap: anywhere; }
 
 .agent-providers .prov-layout { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: var(--solid-space-4); align-items: start; }
 @media (max-width: 760px) { .agent-providers .prov-layout { grid-template-columns: minmax(0, 1fr); } }
