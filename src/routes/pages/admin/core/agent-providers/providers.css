@@ -1,0 +1,55 @@
+/* The providers page: a list on the left, the chosen provider on the right (as T3 Code's settings). */
+.agent-providers .toolbar { justify-content: flex-end; }
+.agent-providers .prov-checked { color: var(--th-text-3); font-size: 12px; }
+.agent-providers .refresh { margin-left: 0; }
+.agent-providers .refresh:disabled { opacity: .6; cursor: default; }
+.agent-providers .prov-layout { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 760px) { .agent-providers .prov-layout { grid-template-columns: minmax(0, 1fr); } }
+
+.agent-providers .prov-list ul { list-style: none; margin: 0; padding: 6px; }
+.agent-providers .prov-list button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border-radius: var(--th-r-md); text-align: left; cursor: pointer; }
+.agent-providers .prov-list button:hover { background: var(--th-surface-2); }
+.agent-providers .prov-list button.is-active { background: var(--th-accent-soft); }
+.agent-providers .prov-name { flex: 1; min-width: 0; font-weight: 550; }
+.agent-providers .prov-name small { margin-left: 6px; font-weight: 400; color: var(--th-text-3); font-variant-numeric: tabular-nums; }
+.agent-providers .prov-state { font-size: 12px; color: var(--th-text-2); white-space: nowrap; }
+.agent-providers .prov-dot { width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; }
+.agent-providers .prov-dot.is-ok { background: var(--th-ok); }
+.agent-providers .prov-dot.is-warn { background: var(--th-warn-dot); }
+.agent-providers .prov-dot.is-err { background: var(--th-err); }
+
+.agent-providers .prov-pill { display: inline-block; padding: 1px 8px; border-radius: 999px; border: 1px solid; font-size: 12px; font-weight: 550; }
+.agent-providers .prov-pill.is-ok { color: var(--th-ok); background: var(--th-ok-soft); border-color: var(--th-ok-line); }
+.agent-providers .prov-pill.is-warn { color: var(--th-warn); background: var(--th-warn-soft); border-color: var(--th-warn-line); }
+.agent-providers .prov-pill.is-err { color: var(--th-err); background: var(--th-err-soft); border-color: var(--th-err-line); }
+
+.agent-providers .prov-message { margin: 0 0 14px; padding: 10px 14px; border: 1px solid; border-radius: var(--th-r-md); overflow-wrap: anywhere; }
+.agent-providers .prov-detail .prov-message { margin: 14px 16px 0; }
+.agent-providers .prov-message.is-ok { background: var(--th-ok-soft); border-color: var(--th-ok-line); }
+.agent-providers .prov-message.is-warn { background: var(--th-warn-soft); border-color: var(--th-warn-line); }
+.agent-providers .prov-message.is-err { background: var(--th-err-soft); border-color: var(--th-err-line); }
+.agent-providers code { font-family: var(--th-mono); font-size: 12px; padding: 1px 5px; border-radius: var(--th-r-xs); background: var(--th-surface-3); overflow-wrap: anywhere; }
+.agent-providers .prov-detail dd { margin: 0; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+.agent-providers .prov-detail dt { color: var(--th-text-2); white-space: nowrap; }
+.agent-providers .prov-sub { margin: 0; padding: 12px 16px 0; font-size: 13px; font-weight: 600; }
+.agent-providers .prov-pad { padding: 12px 16px; }
+.agent-providers .prov-models { list-style: none; margin: 0; padding: 8px 16px 14px; }
+.agent-providers .prov-models li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--th-border); }
+.agent-providers .prov-models li:last-child { border-bottom: 0; }
+.agent-providers .prov-models small { color: var(--th-accent-text); font-weight: 550; }
+.agent-providers .prov-signin { max-width: 520px; }
+.agent-providers .prov-signin form { padding: 16px; }
+
+.agent-providers .prov-dot.is-off { background: var(--th-text-3); }
+.agent-providers .prov-pill.is-off { color: var(--th-text-2); background: var(--th-surface-2); border-color: var(--th-border-strong); }
+.agent-providers .prov-message.is-off { background: var(--th-surface-2); border-color: var(--th-border); }
+.agent-providers .prov-settings { display: grid; gap: 14px; padding: 12px 16px 16px; }
+.agent-providers .prov-toggle { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.agent-providers .prov-toggle input { margin-top: 3px; }
+.agent-providers .prov-toggle span, .agent-providers .prov-field { display: grid; gap: 4px; }
+.agent-providers .prov-field > span { font-weight: 550; }
+.agent-providers .prov-settings small { color: var(--th-text-3); font-size: 12px; font-weight: 400; }
+.agent-providers .prov-field .thx-input { width: 100%; font-family: var(--th-mono); font-size: 12px; }
+.agent-providers .prov-settings .prov-message { margin: 0; }
+.agent-providers .prov-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.agent-providers .refresh.is-primary { background: var(--th-accent); border-color: var(--th-accent); color: var(--th-on-accent); }

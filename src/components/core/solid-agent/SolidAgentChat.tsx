@@ -51,7 +51,7 @@ import { SolidTooltip, SolidTooltipContent, SolidTooltipTrigger } from "../../sh
 import { SolidSpinner } from "../../shad-cn-ui/SolidSpinner";
 import { eventBus } from "../../../helpers/eventBus";
 import { SOLID_AGENT_EVENTS } from "./sdk/solidAgent";
-import { AgentProviderDropdown, formatProviderName, getProviderAuthStatus } from "./AgentProviderDropdown";
+import { AgentProviderDropdown, formatProviderName, getProviderAuthStatus, withProviderAuth } from "./AgentProviderDropdown";
 import { AgentSessionList, AgentSessionSearch } from "./AgentSessionList";
 import { AgentWorkspaceHeaderActions } from "./AgentWorkspaceHeaderActions";
 import type { AgentWorkspaceControls } from "./embed/agentWorkspace";
@@ -348,7 +348,9 @@ export function SolidAgentChat({
     const [agentConfigVersion, setAgentConfigVersion] = useState<number | null>(() => agentVersion ?? null);
     const [modelAssignments, setModelAssignments] = useState<AgentModelAssignments | null>(null);
     const [providers, setProviders] = useState<AgentProviderInfo[]>(() => {
-        return getCachedAgentProviders(agentUrl).map((provider) => provider.id === "solidx"
+        // The agent lists CLI providers that are not installed, or turned off on the Providers page, too: the picker
+        // offers only the ones a chat can use.
+        return getCachedAgentProviders(agentUrl).filter((provider) => provider.installed && provider.enabled !== false).map((provider) => provider.id === "solidx"
             ? { ...provider, authenticated: true, authStatus: "authenticated" }
             : { ...provider, authenticated: null, authStatus: "checking" });
     });
@@ -488,7 +490,7 @@ export function SolidAgentChat({
         setProvidersLoadError(false);
         fetchAgentProviders(agentUrl, false).then((list) => {
             if (!alive) return;
-            const installed = (list || []).filter((p) => p.installed).map((provider) => provider.id === "solidx"
+            const installed = (list || []).filter((p) => p.installed && p.enabled !== false).map((provider) => provider.id === "solidx"
                 ? { ...provider, authenticated: true, authStatus: "authenticated" as const }
                 : { ...provider, authenticated: null, authStatus: "checking" as const });
             setProviders(installed);
@@ -506,11 +508,7 @@ export function SolidAgentChat({
                     .then((result) => {
                         if (!alive) return;
                         setProviders((prev) =>
-                            prev.map((item) => (item.id === p.id ? {
-                                ...item,
-                                authenticated: result.authenticated,
-                                authStatus: result.status === "unknown" ? "error" : result.status,
-                            } : item))
+                            prev.map((item) => (item.id === p.id ? withProviderAuth(item, result) : item))
                         );
                     })
                     .catch(() => {
@@ -543,11 +541,7 @@ export function SolidAgentChat({
             ? { ...provider, authenticated: null, authStatus: "checking" }
             : provider));
         void fetchProviderAuth(agentUrl, providerId, true).then((result) => {
-            setProviders((prev) => prev.map((provider) => provider.id === providerId ? {
-                ...provider,
-                authenticated: result.authenticated,
-                authStatus: result.status === "unknown" ? "error" : result.status,
-            } : provider));
+            setProviders((prev) => prev.map((provider) => provider.id === providerId ? withProviderAuth(provider, result) : provider));
         }).catch(() => {
             setProviders((prev) => prev.map((provider) => provider.id === providerId
                 ? { ...provider, authenticated: null, authStatus: "error" }

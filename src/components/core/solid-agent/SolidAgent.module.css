@@ -709,9 +709,20 @@
 }
 .providerItemMeta {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
   min-width: 0;
+}
+
+/* How a provider is signed in ("Claude Team Subscription"), under its name. */
+.providerItemDetail {
+  font-size: 10.5px;
+  color: var(--agent-muted, #94a3b8);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .providerItemName {
   font-size: 12px;
@@ -788,10 +799,32 @@
 }
 
 .providerUnauthTooltip {
-  max-width: 250px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 320px;
   font-size: 11px;
   line-height: 1.35;
-  text-align: center;
+  text-align: left;
+}
+
+.providerTooltipHeadline {
+  font-weight: 600;
+}
+
+.providerTooltipLine {
+  overflow-wrap: anywhere;
+}
+
+/* A sign-in command: long paths break anywhere instead of running out of the tooltip. */
+.providerTooltipCode {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 10.5px;
+  word-break: break-all;
+}
+
+.providerTooltipHint {
+  opacity: 0.75;
 }
 
 .providerItemEnd {

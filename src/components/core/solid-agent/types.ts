@@ -37,16 +37,41 @@ export type AgentModelAssignments = { reasoning: AgentModelAssignment; fast: Age
 /** @deprecated Use AgentRuntimeType. */
 export type AgentType = AgentRuntimeType;
 
-export type AgentProviderAuthStatus = "checking" | "authenticated" | "unauthenticated" | "error";
+/**
+ * The sign-in state the provider menu shows. "unknown": the agent checked but got no clear answer (its `message`
+ * says why); "error": the agent itself could not be asked.
+ */
+export type AgentProviderAuthStatus = "checking" | "authenticated" | "unauthenticated" | "unknown" | "error";
+
+/** A provider's sign-in as the agent reports it; "unknown" means not checked yet, or no clear answer. */
+export interface AgentProviderSignIn {
+    status: "authenticated" | "unauthenticated" | "unknown";
+    label?: string;
+}
 
 export interface AgentProviderInfo {
     id: string;
     name: string;
     installed: boolean;
+    /** From the agent: "ready" (installed and signed in), "warning" (sign-in not checked or unclear), "error" (not installed, or signed out). */
+    status?: "ready" | "warning" | "error";
+    auth?: AgentProviderSignIn;
+    /** Why the provider is not ready, such as the command that signs it in. */
+    message?: string;
+    checked_at?: string;
+    version?: string | null;
+    default_model?: string;
+    /** How the agent reached it: "path", "npx", "override", "native" (SolidX) or "missing". */
+    source?: string;
+    /** The CLI the agent checked (the vendor's own CLI when an adapter sits in front of it). */
+    executable?: string;
+    /** The folder the agent keeps this CLI's login in; empty when the CLI uses the user's own folder. */
+    config_dir?: string;
+    /** False when turned off on the Providers page: listed there, but chats cannot use it. */
+    enabled?: boolean;
+    /** Kept by the chat UI, not sent by the agent: the sign-in state the provider menu shows. */
     authenticated?: boolean | null;
     authStatus?: AgentProviderAuthStatus;
-    version?: string;
-    default_model?: string;
 }
 
 export interface ReasoningEffortInfo {

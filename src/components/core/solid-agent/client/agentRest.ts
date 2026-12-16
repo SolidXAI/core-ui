@@ -51,6 +51,12 @@ export type ProviderAuthResponse = {
     providerId: string;
     authenticated: boolean | null;
     status: "authenticated" | "unauthenticated" | "unknown";
+    /** Why it is not ready, or what to do: often the exact command that signs the CLI in. */
+    message?: string;
+    /** How it is signed in, such as "Claude Team Subscription". */
+    label?: string;
+    /** When the agent checked: its answer may be a few minutes old. */
+    checkedAt?: string;
 };
 
 /** Calls the agent at the `httpUrl` named at sign-in, with `Authorization: Bearer <agentToken>`; null when signed out or on error. */
@@ -186,6 +192,71 @@ export function getCachedProviderModels(agentUrl: string, providerId: string): P
 }
 
 /** List installed execution providers (both native SolidX and CLI agents). */
+/**
+ * Every provider with its sign-in checked, for the providers page; null when the agent could not be asked.
+ * `forceRefresh` checks every sign-in now instead of giving the answers the agent saved (up to 5 minutes old).
+ */
+export async function fetchProviderStatuses(agentUrl: string, forceRefresh = false): Promise<AgentProviderInfo[] | null> {
+    const data = await agentFetch<{ providers?: AgentProviderInfo[] }>(
+        agentUrl,
+        `/api/agent/providers?check_auth=true&force_refresh=${forceRefresh}`,
+        { cache: "no-store" },
+    ).catch(() => null);
+    return data && Array.isArray(data.providers) ? data.providers : null;
+}
+
+/** One provider checked again now, in full; null when the agent could not be asked. */
+export async function fetchProviderStatus(agentUrl: string, providerId: string): Promise<AgentProviderInfo | null> {
+    return agentFetch<AgentProviderInfo>(
+        agentUrl,
+        `/api/agent/providers/${encodeURIComponent(providerId)}/auth?force_refresh=true`,
+        { cache: "no-store" },
+    ).catch(() => null);
+}
+
+/** A provider's settings on the Providers page; an empty program path or login folder means the default. */
+export type ProviderSettingsInfo = {
+    provider: string;
+    enabled: boolean;
+    program_path: string;
+    config_dir: string;
+    /** The program the path names: the vendor's CLI behind an adapter ("claude"), else the ACP program. */
+    program_name: string;
+    /** What an empty program path falls back to: the server's setting, or what was found on the machine. */
+    default_program: string;
+    /** Whether this provider has a login folder of its own that can be chosen. */
+    folder_choice: boolean;
+    default_config_dir: string;
+};
+
+export function fetchProviderSettings(agentUrl: string, providerId: string): Promise<ProviderSettingsInfo | null> {
+    return agentFetch<ProviderSettingsInfo>(agentUrl, `/api/agent/providers/${encodeURIComponent(providerId)}/settings`,
+        { cache: "no-store" }).catch(() => null);
+}
+
+/** Save a provider's settings; `error` says what the agent refused, in its own words. */
+export async function saveProviderSettings(
+    agentUrl: string,
+    providerId: string,
+    settings: Pick<ProviderSettingsInfo, "enabled" | "program_path" | "config_dir">,
+): Promise<{ settings?: ProviderSettingsInfo; error?: string }> {
+    const auth = await loadAgentAuth(agentUrl);
+    if (!auth) return { error: "Sign in to the agent again." };
+    try {
+        const res = await fetch(`${auth.httpUrl.replace(/\/$/, "")}/api/agent/providers/${encodeURIComponent(providerId)}/settings`, {
+            method: "PUT",
+            headers: { Authorization: `Bearer ${auth.agentToken}`, "Content-Type": "application/json" },
+            body: JSON.stringify(settings),
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data) return { settings: data as ProviderSettingsInfo };
+        if (res.status === 401) clearAgentAuth(agentUrl);
+        return { error: typeof data?.detail === "string" ? data.detail : `The agent refused the settings (${res.status}).` };
+    } catch {
+        return { error: "Could not reach the agent to save the settings." };
+    }
+}
+
 export async function fetchAgentProviders(agentUrl: string, checkAuth: boolean = false): Promise<AgentProviderInfo[]> {
     let lastError: unknown = null;
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -234,7 +305,7 @@ export async function fetchProviderAuth(
     // CLI auth checks can hang; give up so the composer does not stay locked.
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), PROVIDER_AUTH_TIMEOUT_MS);
-    let data: { id?: string; authenticated?: boolean | null; status?: string } | null;
+    let data: Pick<AgentProviderInfo, "id" | "auth" | "message" | "checked_at"> | null;
     try {
         data = await agentFetch(
             agentUrl,
@@ -245,15 +316,17 @@ export async function fetchProviderAuth(
         clearTimeout(timer);
     }
     if (!data) throw new Error(`Unable to verify ${providerId} authentication`);
-    const authenticated = data.authenticated === true ? true : data.authenticated === false ? false : null;
-    const status = data.status === "authenticated" || data.status === "unauthenticated" || data.status === "unknown"
-        ? data.status
-        : authenticated === true
-        ? "authenticated"
-        : authenticated === false
-        ? "unauthenticated"
-        : "unknown";
-    return { providerId: data.id || providerId, authenticated, status };
+    const signIn = data.auth?.status;
+    const status = signIn === "authenticated" || signIn === "unauthenticated" ? signIn : "unknown";
+    const authenticated = status === "authenticated" ? true : status === "unauthenticated" ? false : null;
+    return {
+        providerId: data.id || providerId,
+        authenticated,
+        status,
+        message: data.message || undefined,
+        label: data.auth?.label || undefined,
+        checkedAt: data.checked_at || undefined,
+    };
 }
 
 /** Return model catalog for a specific provider. */
