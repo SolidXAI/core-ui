@@ -1,6 +1,6 @@
 import styles from './chatter.module.css'
 import { usePostChatterMessageMutation } from '../../../redux/api/solidChatterMessageApi'
-import { useEffect, useState, useRef } from 'react'
+import { useState, useRef } from 'react'
 import { ERROR_MESSAGES } from '../../../constants/error-messages'
 import { SolidButton, SolidTextarea } from '../../shad-cn-ui'
 import { FileText, Paperclip, X } from 'lucide-react'
@@ -25,7 +25,7 @@ export const SolidMessageComposer = ({ type, modelSingularName, refetch, id, onC
     const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
     // const { data: viewLayoutData } = useGetSolidViewLayoutQuery(null);
-    const [postChatterMessage, { isLoading, isSuccess }] = usePostChatterMessageMutation();
+    const [postChatterMessage, { isLoading }] = usePostChatterMessageMutation();
     const {
         mentions,
         mentionRange,
@@ -72,6 +72,9 @@ export const SolidMessageComposer = ({ type, modelSingularName, refetch, id, onC
             });
 
             await postChatterMessage(formData).unwrap();
+            // Refresh here, not in an effect on isSuccess: onCancel() below unmounts this composer, and React 19 can commit
+            // that unmount in the same render that would have set isSuccess, so the effect never ran.
+            refetch?.();
             setMessage('');
             setSelectedFiles([]);
             resetMentions();
@@ -97,12 +100,6 @@ export const SolidMessageComposer = ({ type, modelSingularName, refetch, id, onC
         resetMentions();
         onCancel?.();
     };
-
-    useEffect(() => {
-        if (isSuccess) {
-            refetch()
-        }
-    }, [isSuccess]);
 
     const formatFileSize = (size: number) => {
         if (!size) return "";
