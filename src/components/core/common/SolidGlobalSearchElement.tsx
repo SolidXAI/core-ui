@@ -657,6 +657,8 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
 
     const [fields, setFields] = useState<any[]>([]);
     const [searchableFields, setSearchableFields] = useState<any[]>([]);
+    // The view the fields were last built for, so typed text is cleared only on a switch to another view.
+    const lastViewKeyRef = useRef<string | null>(null);
     const [groupableFields, setGroupableFields] = useState<GroupableField[]>([]);
 
     const [groupingRules, setGroupingRules] = useState<GroupingRule[]>(defaultGroupingRules);
@@ -1078,7 +1080,16 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
 
     useEffect(() => {
         if (viewData?.data?.solidFieldsMetadata) {
-            setInputValue("");
+            const solidView = viewData?.data?.solidView;
+            const viewKey = solidView?.id != null
+                ? String(solidView.id)
+                : `${solidView?.model?.singularName ?? ""}:${solidView?.type ?? ""}:${solidView?.name ?? ""}`;
+            // Clear typed text only when switching to a different view. The first load of this view's
+            // metadata (or a refetch of it) must keep whatever the user typed while it was loading.
+            if (lastViewKeyRef.current !== null && lastViewKeyRef.current !== viewKey) {
+                setInputValue("");
+            }
+            lastViewKeyRef.current = viewKey;
             let fieldsData = viewData?.data?.solidFieldsMetadata;
             // console.log(`fiels data while rendering solid global search element: `);
             // console.log(fieldsData);

@@ -72,8 +72,8 @@ export const SolidMessageComposer = ({ type, modelSingularName, refetch, id, onC
             });
 
             await postChatterMessage(formData).unwrap();
-            // Refresh here, not in an effect on isSuccess: onCancel() below unmounts this composer, and React 19 can commit
-            // that unmount in the same render that would have set isSuccess, so the effect never ran.
+            // Refresh the list here, not from an isSuccess effect: onCancel() below closes (unmounts) the composer, and with
+            // RTK 2 / react-redux 9 the isSuccess render can arrive after that, so the effect never ran and the new message never showed.
             refetch?.();
             setMessage('');
             setSelectedFiles([]);
