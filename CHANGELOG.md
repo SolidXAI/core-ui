@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.1.24-beta.8] - 2026-12-16
+
+### Other
+
+- 4b @reduxjs/toolkit 2, react-redux 9 (#339)
+
 ## [0.1.24-beta.7] - 2026-12-16
 
 ### Fixed
