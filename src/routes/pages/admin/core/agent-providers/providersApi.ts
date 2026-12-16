@@ -24,7 +24,8 @@ export type ProviderSettingsInfo = {
   canEdit: boolean;
 };
 
-export type SettingsChange = Pick<ProviderSettingsInfo, "enabled" | "program_path" | "config_dir">;
+/** Only the fields given change: the list's on/off switch sends `enabled` alone. */
+export type SettingsChange = Partial<Pick<ProviderSettingsInfo, "enabled" | "program_path" | "config_dir">>;
 
 /** What went wrong, in the words of core or AgentHub when they gave any. */
 export function problem(error: unknown, fallback: string): string {
@@ -54,5 +55,42 @@ export async function providerSettings(id: string) {
 
 export async function saveProviderSettings(id: string, change: SettingsChange) {
   const { data } = await solidAxios.put<{ data: ProviderSettingsInfo }>(`${base}/${encodeURIComponent(id)}/settings`, change);
+  return data.data;
+}
+
+/** Installing a provider's CLI, as T3 Code: Claude, Codex and Antigravity run the vendor's script; Copilot, Cursor,
+ *  Droid and OpenCode come from the ACP Registry into AgentHub's own tools folder. Pi gives its command to copy. */
+export type ProviderInstallInfo = {
+  provider: string;
+  phase: "idle" | "verifying" | "installing" | "succeeded" | "failed" | "cancelled";
+  operation_id: string;
+  message: string;
+  version: string | null;
+  executable: string;
+  /** The vendor's install command ("" when it could not be confirmed) and its docs. */
+  command: string;
+  docs_url: string;
+  /** AgentHub can install it itself (the Install button). */
+  button: boolean;
+  /** How: the vendor's `script`, or a download from the ACP `registry` ("" without a button). */
+  method: "script" | "registry" | "";
+  /** This user may press Install (admins only). */
+  canInstall: boolean;
+};
+
+export const installRunning = (info?: ProviderInstallInfo | null) => info?.phase === "verifying" || info?.phase === "installing";
+
+export async function providerInstall(id: string) {
+  const { data } = await solidAxios.get<{ data: ProviderInstallInfo }>(`${base}/${encodeURIComponent(id)}/install`);
+  return data.data;
+}
+
+export async function startProviderInstall(id: string) {
+  const { data } = await solidAxios.post<{ data: ProviderInstallInfo }>(`${base}/${encodeURIComponent(id)}/install`);
+  return data.data;
+}
+
+export async function cancelProviderInstall(id: string) {
+  const { data } = await solidAxios.post<{ data: ProviderInstallInfo }>(`${base}/${encodeURIComponent(id)}/install/cancel`);
   return data.data;
 }
