@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.1.24-beta.11] - 2026-12-16
+
+### Other
+
+- 4d react-router 8
+
 ## [0.1.24-beta.10] - 2026-12-16
 
 ### Fixed
