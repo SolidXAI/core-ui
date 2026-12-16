@@ -37,8 +37,6 @@
 .agent-providers .prov-models li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--th-border); }
 .agent-providers .prov-models li:last-child { border-bottom: 0; }
 .agent-providers .prov-models small { color: var(--th-accent-text); font-weight: 550; }
-.agent-providers .prov-signin { max-width: 520px; }
-.agent-providers .prov-signin form { padding: 16px; }
 
 .agent-providers .prov-dot.is-off { background: var(--th-text-3); }
 .agent-providers .prov-pill.is-off { color: var(--th-text-2); background: var(--th-surface-2); border-color: var(--th-border-strong); }
