@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.1.24-beta.9] - 2026-12-16
+
+### Fixed
+
+- keep typed text when the view's fields finish loading
+- refresh the message list right after a post succeeds
+
 ## [0.1.24-beta.8] - 2026-12-16
 
 ### Other
