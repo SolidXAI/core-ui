@@ -3,7 +3,7 @@ import { Check, Copy, ExternalLink, RefreshCw } from "lucide-react";
 import { checkedAgo } from "../../../../../components/core/solid-agent/AgentProviderDropdown";
 import type { AgentProviderInfo, ProviderModelInfo } from "../../../../../components/core/solid-agent/types";
 import { SolidButton, SolidDialog, SolidDialogBody, SolidDialogClose, SolidDialogFooter, SolidDialogHeader, SolidDialogTitle,
-  SolidInput, SolidMessage, SolidPanel, SolidSpinner, SolidSwitch, SolidTag } from "../../../../../components/shad-cn-ui";
+  SolidInput, SolidMessage, SolidPanel, SolidSpinner, SolidSwitch, SolidTabGroup, SolidTag } from "../../../../../components/shad-cn-ui";
 import { cancelProviderInstall, checkProvider, installRunning, listProviders, problem, providerInstall, providerModels, providerSettings,
   saveProviderSettings, startProviderInstall, type ProviderInstallInfo, type ProviderSettingsInfo } from "./providersApi";
 import "./providers.css";
@@ -118,13 +118,13 @@ function Settings({ providerId, onSaved }: { providerId: string; onSaved: () => 
 
   return <form className="prov-settings" onSubmit={e => { e.preventDefault(); void save(); }}>
     {!saved.canEdit && <Note tone="off">Only admins can change these settings.</Note>}
-    <label className="prov-field"><span>Program path <small>({saved.program_name})</small></span>
+    <label className="prov-field"><span className="form-field-label">Program path <small>({saved.program_name})</small></span>
       <SolidInput className="prov-mono" value={draft.program_path} disabled={locked} spellCheck={false}
         placeholder={saved.default_program || `Found automatically (${saved.program_name})`}
         onChange={e => setDraft({ ...draft, program_path: e.target.value })} />
       <small>Empty: {saved.default_program ? <code>{saved.default_program}</code> : "the one found on the AgentHub server"}.</small>
     </label>
-    {saved.folder_choice && <label className="prov-field"><span>Login folder</span>
+    {saved.folder_choice && <label className="prov-field"><span className="form-field-label">Login folder</span>
       <SolidInput className="prov-mono" value={draft.config_dir} disabled={locked} spellCheck={false}
         placeholder={saved.default_config_dir} onChange={e => setDraft({ ...draft, config_dir: e.target.value })} />
       <small>Empty: <code>{saved.default_config_dir}</code>, kept apart so AgentHub chats stay out of your own app's history. Another folder holds another login.</small>
@@ -228,7 +228,11 @@ function Install({ provider, onDone }: { provider: AgentProviderInfo; onDone: ()
   </div>;
 }
 
-function Detail({ provider, checking, onCheck, now }: { provider: AgentProviderInfo; checking: boolean; onCheck: () => void; now: number }) {
+type DetailTab = "overview" | "settings" | "models";
+
+function Detail({ provider, checking, onCheck, now, tab, onTab }: {
+  provider: AgentProviderInfo; checking: boolean; onCheck: () => void; now: number; tab: DetailTab; onTab: (tab: DetailTab) => void;
+}) {
   const summary = providerSummary(provider);
   const facts: Array<[string, React.ReactNode]> = [
     ["Status", <SolidTag tone={TAG_TONE[summary.tone]} className={summary.tone === "off" ? "prov-tag-off" : undefined}>{summary.text}</SolidTag>],
@@ -240,6 +244,9 @@ function Detail({ provider, checking, onCheck, now }: { provider: AgentProviderI
     if (provider.executable) facts.push(["Program", <code>{provider.executable}</code>]);
   }
   if (provider.config_dir) facts.push(["Login folder", <code>{provider.config_dir}</code>]);
+  // Models exist only for a provider that is installed and on; otherwise its tab is not offered.
+  const hasModels = provider.installed && provider.enabled !== false;
+  const shown: DetailTab = tab === "models" && !hasModels ? "overview" : tab;
   if (provider.checked_at) facts.push(["Last checked", <span title={new Date(provider.checked_at).toLocaleString()}>{checkedAgo(provider.checked_at, now).replace(/^Checked /, "")}</span>]);
 
   return <SolidPanel className="prov-detail" header={<div className="prov-detail-head">
@@ -248,14 +255,15 @@ function Detail({ provider, checking, onCheck, now }: { provider: AgentProviderI
         disabled={checking} loading={checking}>{checking ? "Checking…" : "Check again"}</SolidButton>
     </div>}>
     {provider.message && <Note tone={summary.tone}><MessageText text={provider.message} /></Note>}
-    <dl className="prov-facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-    <Install provider={provider} onDone={onCheck} />
-    <h4 className="prov-sub">Settings</h4>
-    <Settings providerId={provider.id} onSaved={onCheck} />
-    {provider.installed && provider.enabled !== false && <>
-      <h4 className="prov-sub">Models</h4>
-      <Models provider={provider} />
-    </>}
+    {/* A SolidX notebook, as SolidX forms: what it is, how it runs, what it offers. */}
+    <SolidTabGroup className="prov-tabs" value={shown} onValueChange={value => onTab(value as DetailTab)} tabs={[
+      { value: "overview", label: "Overview", content: <div className="prov-tab">
+          <dl className="prov-facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+          <Install provider={provider} onDone={onCheck} />
+        </div> },
+      { value: "settings", label: "Settings", content: <div className="prov-tab"><Settings providerId={provider.id} onSaved={onCheck} /></div> },
+      ...(hasModels ? [{ value: "models", label: "Models", content: <div className="prov-tab"><Models provider={provider} /></div> }] : []),
+    ]} />
   </SolidPanel>;
 }
 
@@ -267,6 +275,7 @@ export default function AgentProvidersPage() {
   const [selected, setSelected] = useState("");
   const [canEdit, setCanEdit] = useState(false);
   const [switching, setSwitching] = useState<string | null>(null);
+  const [tab, setTab] = useState<DetailTab>("overview");  // kept when another provider is chosen, to compare them
   const now = useNow();
 
   // Answered at once with what AgentHub knows (as T3 Code); "Refresh all" (force) waits for every check.
@@ -314,11 +323,17 @@ export default function AgentProvidersPage() {
     try {
       await saveProviderSettings(id, { enabled: on });
       setFailure("");
+    } catch (err) {  // not saved: put the switch back
+      setProviders(list => list?.map(p => p.id === id ? { ...p, enabled: !on } : p) ?? list);
+      setFailure(problem(err, on ? "The provider was not turned on." : "The provider was not turned off."));
+      setSwitching(null);
+      return;
+    }
+    try {  // saved: a failed re-check must not flip the switch back
       const fresh = await checkProvider(id);
       setProviders(list => list?.map(p => p.id === id ? fresh : p) ?? list);
     } catch (err) {
-      setProviders(list => list?.map(p => p.id === id ? { ...p, enabled: !on } : p) ?? list);
-      setFailure(problem(err, on ? "The provider was not turned on." : "The provider was not turned off."));
+      setFailure(problem(err, "Saved, but AgentHub could not check this provider again."));
     } finally {
       setSwitching(null);
     }
@@ -327,7 +342,8 @@ export default function AgentProvidersPage() {
   const newest = providers?.reduce((at, p) => (p.checked_at && p.checked_at > at ? p.checked_at : at), "") ?? "";
   const current = providers?.find(p => p.id === selected);
 
-  return <main className="agent-providers" aria-label="Agent providers">
+  // A section, not <main>: the admin layout already has the page's one <main>.
+  return <section className="agent-providers" aria-label="Agent providers">
     <header className="page-header solid-list-toolbar prov-toolbar">
       <div>
         <h1 className="m-0 view-title">Providers</h1>
@@ -362,7 +378,8 @@ export default function AgentProvidersPage() {
             </li>;
           })}</ul>
         </SolidPanel>
-        {current && <Detail provider={current} checking={checking === current.id || refreshing} onCheck={() => void checkOne(current.id)} now={now} />}
+        {current && <Detail provider={current} checking={checking === current.id || refreshing} onCheck={() => void checkOne(current.id)} now={now}
+          tab={tab} onTab={setTab} />}
       </div>}
-  </main>;
+  </section>;
 }
