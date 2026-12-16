@@ -69,6 +69,8 @@ export interface AgentProviderInfo {
     config_dir?: string;
     /** False when turned off on the Providers page: listed there, but chats cannot use it. */
     enabled?: boolean;
+    /** True while AgentHub checks its sign-in in the background: ask again for the answer. */
+    checking?: boolean;
     /** Kept by the chat UI, not sent by the agent: the sign-in state the provider menu shows. */
     authenticated?: boolean | null;
     authStatus?: AgentProviderAuthStatus;

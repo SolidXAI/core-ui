@@ -51,3 +51,8 @@
 .agent-providers .prov-settings .prov-message { margin: 0; }
 .agent-providers .prov-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .agent-providers .refresh.is-primary { background: var(--th-accent); border-color: var(--th-accent); color: var(--th-on-accent); }
+.agent-providers .prov-dot.is-busy { background: var(--th-info); animation: prov-pulse 1.2s ease-in-out infinite; }
+.agent-providers .prov-pill.is-busy { color: var(--th-info); background: var(--th-info-soft); border-color: var(--th-info-line); }
+.agent-providers .prov-message.is-busy { background: var(--th-info-soft); border-color: var(--th-info-line); }
+@keyframes prov-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .agent-providers .prov-dot.is-busy { animation: none; } }

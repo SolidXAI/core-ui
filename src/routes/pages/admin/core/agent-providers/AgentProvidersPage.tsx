@@ -6,11 +6,15 @@ import { checkProvider, listProviders, problem, providerModels, providerSettings
 import "../agent-dashboard/th-ui.css";
 import "./providers.css";
 
-type Tone = "ok" | "warn" | "err" | "off";
+type Tone = "ok" | "warn" | "err" | "off" | "busy";
+
+/** How often the page asks again while AgentHub is still checking something in the background. */
+const POLL_MS = 1500;
 
 /** One line on how a provider stands, in the words the list and the detail both use. */
 export function providerSummary(p: AgentProviderInfo): { tone: Tone; text: string } {
   if (p.enabled === false) return { tone: "off", text: "Turned off" };
+  if (p.checking) return { tone: "busy", text: "Checking…" };
   if (!p.installed) return { tone: "err", text: "Not installed" };
   if (p.status === "ready") return { tone: "ok", text: "Ready" };
   if (p.auth?.status === "unauthenticated") return { tone: "err", text: "Not signed in" };
@@ -34,9 +38,15 @@ function Models({ provider }: { provider: AgentProviderInfo }) {
   const [models, setModels] = useState<ProviderModelInfo[] | null | undefined>();
   useEffect(() => {
     let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     setModels(undefined);
-    providerModels(provider.id).then(data => { if (alive) setModels(data?.models ?? null); }, () => { if (alive) setModels(null); });
-    return () => { alive = false; };
+    const ask = () => providerModels(provider.id).then(data => {
+      if (!alive) return;
+      if (data?.status === "checking") timer = setTimeout(ask, POLL_MS);  // being read behind: ask again
+      else setModels(data?.models ?? null);
+    }, () => { if (alive) setModels(null); });
+    void ask();
+    return () => { alive = false; clearTimeout(timer); };
   }, [provider.id, provider.checked_at]);
   if (models === undefined) return <div className="prov-pad" role="status" aria-label="Loading models"><Skeleton height={12} /><br /><Skeleton height={12} width="60%" /></div>;
   if (models === null || !models.length) return <p className="notice">AgentHub could not list this provider's models.</p>;
@@ -143,8 +153,9 @@ export default function AgentProvidersPage() {
   const [selected, setSelected] = useState("");
   const now = useNow();
 
+  // Answered at once with what AgentHub knows (as T3 Code); "Refresh all" (force) waits for every check.
   const load = useCallback(async (force: boolean) => {
-    setRefreshing(true);
+    if (force) setRefreshing(true);
     try {
       const { providers: list } = await listProviders(force);
       setFailure("");
@@ -153,10 +164,18 @@ export default function AgentProvidersPage() {
     } catch (err) {
       setFailure(problem(err, "Could not reach AgentHub to check providers."));
     } finally {
-      setRefreshing(false);
+      if (force) setRefreshing(false);
     }
   }, []);
   useEffect(() => { void load(false); }, [load]);
+
+  // While AgentHub checks some providers in the background, ask again until it has every answer.
+  const stillChecking = providers?.some(p => p.checking) ?? false;
+  useEffect(() => {
+    if (!stillChecking || refreshing) return;
+    const timer = setTimeout(() => void load(false), POLL_MS);
+    return () => clearTimeout(timer);
+  }, [providers, stillChecking, refreshing, load]);
 
   const checkOne = async (id: string) => {
     setChecking(id);
