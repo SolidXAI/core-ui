@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.1.24-beta.10] - 2026-12-16
+
+### Fixed
+
+- call SolidPopoverContent hooks unconditionally; use fillOpacity in the column selector icon
+- refresh after posting without an isSuccess effect; revert unplanned Radix dialog bump
+
+### Other
+
+- 4c React 19, @types/react 19, peer ^18.2.0 || ^19.0.0
+- 4c React 18.3.1, widen react peer to ^18.2.0
+- 4b @reduxjs/toolkit 2, react-redux 9
+
 ## [0.1.24-beta.9] - 2026-12-16
 
 ### Fixed
