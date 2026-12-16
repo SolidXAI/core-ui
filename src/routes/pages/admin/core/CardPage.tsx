@@ -1,6 +1,6 @@
 import { camelCase } from "lodash";
 import { useCallback, useEffect } from "react";
-import { useParams } from "react-router-dom";
+import { useParams } from "react-router";
 import { SolidCardView } from "../../../../components/core/card/SolidCardView";
 import type { SolidCardViewHandle } from "../../../../components/core/card/SolidCardView";
 import { getCardView, registerCardView, unregisterCardView } from "../../../../components/core/card/cardViewRegistry";

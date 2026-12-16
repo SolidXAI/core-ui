@@ -1,6 +1,6 @@
 import React from "react";
 import { ArrowLeftRight, RefreshCw } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import qs from "qs";
 import { createSolidEntityApi } from "../../../../redux/api/solidEntityApi";
 import { SolidButton } from "../../../../components/shad-cn-ui";

@@ -1,5 +1,5 @@
 import { AdminLayout } from "../components/layout/AdminLayout";
-import { Outlet } from "react-router-dom";
+import { Outlet } from "react-router";
 
 export function AdminLayoutWrapper() {
   return (

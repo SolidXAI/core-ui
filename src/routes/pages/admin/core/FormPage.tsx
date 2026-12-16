@@ -1,6 +1,6 @@
 import { camelCase } from "lodash";
 import SolidFormLayouts from "../../../../components/core/form/SolidFormLayouts";
-import { useParams } from "react-router-dom";
+import { useParams } from "react-router";
 
 export function FormPage() {
   const params = useParams();

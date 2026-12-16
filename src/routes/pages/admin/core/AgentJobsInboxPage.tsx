@@ -1,6 +1,6 @@
 import React from "react";
 import { ArrowDownWideNarrow, Ban, CheckCircle2, Clock3, Filter, Inbox as InboxIcon, Pencil, RefreshCw } from "lucide-react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router";
 import { SolidButton, SolidDialog, SolidDialogBody, SolidDropdownMenu, SolidDropdownMenuContent, SolidDropdownMenuLabel,
   SolidDropdownMenuRadioGroup, SolidDropdownMenuRadioItem, SolidDropdownMenuTrigger } from "../../../../components/shad-cn-ui";
 import { historyToItems, isSameAssistantContent } from "../../../../components/core/solid-agent/agentEvents";

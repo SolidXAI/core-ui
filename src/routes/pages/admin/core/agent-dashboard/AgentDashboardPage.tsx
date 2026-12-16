@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { loadAgents, loadReport, type Agent, type Group, type Period, type Report, type Result } from "./analytics";
 import { Card, CardHeader, Segmented, Skeleton } from "./ui";
 import { formatCost, formatCount, formatDurationMs, formatTokens } from "./format";

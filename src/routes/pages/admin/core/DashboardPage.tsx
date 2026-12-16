@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams } from "react-router";
 import { useDispatch } from "react-redux";
 import { AlertTriangle, Filter, RefreshCw, Save } from "lucide-react";
 import { GridStack, type GridStackNode } from "gridstack";

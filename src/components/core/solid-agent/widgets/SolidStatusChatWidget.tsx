@@ -1,5 +1,5 @@
 import { AlertTriangle, CheckCircle2, CircleX, Info } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import styles from "../SolidAgent.module.css";
 import { SolidChatWidgetProps } from "../../../../types/solid-core";
 import { getChatWidgetData } from "./chatWidgetUtils";
