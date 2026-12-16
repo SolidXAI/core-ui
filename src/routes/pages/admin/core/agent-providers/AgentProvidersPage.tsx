@@ -120,14 +120,16 @@ function Settings({ providerId, onSaved }: { providerId: string; onSaved: () => 
     {!saved.canEdit && <Note tone="off">Only admins can change these settings.</Note>}
     <label className="prov-field"><span className="form-field-label">Program path <small>({saved.program_name})</small></span>
       <SolidInput className="prov-mono" value={draft.program_path} disabled={locked} spellCheck={false}
-        placeholder={saved.default_program || `Found automatically (${saved.program_name})`}
+        placeholder="Default"
         onChange={e => setDraft({ ...draft, program_path: e.target.value })} />
-      <small>Empty: {saved.default_program ? <code>{saved.default_program}</code> : "the one found on the AgentHub server"}.</small>
+      <small>{saved.default_program
+        ? <>Leave empty to use <code>{saved.default_program}</code> (found automatically).</>
+        : <>Leave empty to use the <code>{saved.program_name}</code> found on the AgentHub server.</>}</small>
     </label>
     {saved.folder_choice && <label className="prov-field"><span className="form-field-label">Login folder</span>
       <SolidInput className="prov-mono" value={draft.config_dir} disabled={locked} spellCheck={false}
-        placeholder={saved.default_config_dir} onChange={e => setDraft({ ...draft, config_dir: e.target.value })} />
-      <small>Empty: <code>{saved.default_config_dir}</code>, kept apart so AgentHub chats stay out of your own app's history. Another folder holds another login.</small>
+        placeholder="Default" onChange={e => setDraft({ ...draft, config_dir: e.target.value })} />
+      <small>Leave empty to use <code>{saved.default_config_dir}</code>, kept apart so AgentHub chats stay out of your own {saved.program_name} history. Another folder holds another login.</small>
     </label>}
     {error && <Note tone="err" alert>{error}</Note>}
     {saved.canEdit && <div className="prov-actions">
