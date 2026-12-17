@@ -260,10 +260,6 @@ export default function SolidAgentHost() {
         window.addEventListener("pointerup", onUp);
     };
 
-    const handleSelectAgent = useCallback((name: string, id?: number) => {
-        dispatch(agentSelected({ agentName: name, agentId: id }));
-    }, [dispatch]);
-
     const isTestHub = (() => {
         if (inputContext.moduleName === "test-hub" || inputContext.moduleName === "test_hub") return true;
         const segments = location.pathname.split("/").filter(Boolean);
@@ -282,8 +278,8 @@ export default function SolidAgentHost() {
 
     if (!available || !agentUrl) return null;
 
-    // Inside Test Hub the chat is pinned to the Test Hub agent and the agent switcher is hidden. Elsewhere, an agent
-    // chosen earlier that is no longer active (moved back to draft, or disabled) falls back to Solid Native.
+    // The global chat has no agent switcher (no onSelectAgent is passed). Inside Test Hub it is pinned to the Test Hub
+    // agent. Elsewhere, an agent chosen through the solidAgent SDK that is no longer active (moved back to draft, or disabled) falls back to Solid Native.
     const chosenAgentName = agent?.selectedAgentName || agent?.requestedAgentName;
     const chosenAgentIsActive = !registryLoaded || registeredAgents.some((a) => a.name === chosenAgentName);
     const activeAgentName = isTestHub
@@ -324,7 +320,6 @@ export default function SolidAgentHost() {
                         agentRuntime={agentRuntime}
                         title={activeAgentTitle}
                         agents={registeredAgents}
-                        onSelectAgent={isTestHub ? undefined : handleSelectAgent}
                         onSignOut={() => dispatch(agentModeChanged("bubble"))}
                     />
                 </div>
