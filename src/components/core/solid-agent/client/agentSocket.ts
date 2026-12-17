@@ -45,7 +45,7 @@ export class AgentSocket {
     constructor(
         private agentUrl: string,
         private initialSessionId: string | null = null,
-        private checkProcessAvailability = false,
+        private checkProcessAvailability = true,
         initialProvider: string | null = null,
         initialModel: string | null = null,
         initialOptions?: AgentSessionOptions,
@@ -66,7 +66,7 @@ export class AgentSocket {
     }
 
     get runtime(): AgentRuntimeType {
-        return this.checkProcessAvailability ? "agentHub" : "solidx";
+        return "agentHub";
     }
 
     private openSession() {

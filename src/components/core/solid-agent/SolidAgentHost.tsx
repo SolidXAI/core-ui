@@ -7,11 +7,12 @@ import { agentModeChanged, agentOpenRequested, agentSelected, type AgentState } 
 import { SolidAgentChat } from "./SolidAgentChat";
 import { useAgentAvailability } from "./useAgentAvailability";
 import { useAdminInputContext } from "./useAdminInputContext";
-import { onBeforeUserMessageSend } from "./client/beforeUserMessageSend";
+import type { BeforeUserMessageSendRequest } from "./embed/agentEmbedProtocol";
 import { onAgentPublicEvent } from "./client/agentPublicEvents";
+import { createMessageContext } from "./client/agentMessageContext";
 import { withAgent } from "./client/agentUrls";
 import { createSolidEntityApi } from "../../../redux/api/solidEntityApi";
-import type { AgentMessageContext, AgentMode, AgentRuntimeType } from "./types";
+import type { AgentMessageContext, AgentMode } from "./types";
 import { buildAdminCustomPath, buildAdminDashboardPath, buildAdminModelViewPath, buildAdminRecordFormPath } from "../../../helpers/routePaths";
 import { requestAdminViewRefresh } from "../../../helpers/adminViewRefresh";
 
@@ -41,8 +42,8 @@ function writePrefs(prefs: Partial<WindowPrefs>) {
 
 /**
  * The single mount point of the SolidX Agent in the admin shell (rendered by AdminLayout).
- * Shows the floating bubble and the chat window; hidden unless the `solidAgentEnabled` setting
- * is on, `solidxAgentBackendUrl` is set and the user has agent:invoke. Ctrl/Cmd+J toggles the window,
+ * Shows the floating bubble and the chat window; hidden unless the `solidAgentEnabled` and `solidxAgentHubEnabled` settings
+ * are on, `solidxAgentHubBackendUrl` is set and the user has agent:invoke. Ctrl/Cmd+J toggles the window,
  * Esc inside it minimizes back to the bubble.
  */
 // Used until the agent registry loads, or if it cannot: only the agent every project has.
@@ -55,11 +56,13 @@ export default function SolidAgentHost() {
     const dispatch = useDispatch();
     const navigate = useNavigate();
     const location = useLocation();
-    const { ready, enabled, agentUrl, agentUrls, canUse } = useAgentAvailability();
+    const { ready, enabled, launcherEnabled, agentUrl, canUse } = useAgentAvailability();
     const inputContext = useAdminInputContext();
     const inputContextRef = useRef(inputContext);
     inputContextRef.current = inputContext;
     const agent = useSelector((state: any) => state.solidAgent as AgentState | undefined);
+    const sessionIdRef = useRef(agent?.sessionId);
+    sessionIdRef.current = agent?.sessionId;
     const [dockWidth, setDockWidth] = useState(() => readPrefs().dockWidth);
     const prefsHydrated = useRef(false);
     const skipNextPrefsWrite = useRef(false);
@@ -115,29 +118,22 @@ export default function SolidAgentHost() {
         return () => document.removeEventListener("visibilitychange", refreshWhenVisible);
     }, [refetchAgents]);
 
-    useEffect(() => onBeforeUserMessageSend((_request, signal) => {
+    const beforeSend = useCallback(async (_request: BeforeUserMessageSendRequest, signal: AbortSignal): Promise<AgentMessageContext | undefined> => {
         if (signal.aborted) throw new Error("Message preparation was cancelled.");
         const context = inputContextRef.current;
         if (Object.keys(context).length === 0) return undefined;
         const summary = [context.moduleName, context.modelName, context.viewName, context.modelId]
             .filter((value) => value !== undefined && value !== null && value !== "")
             .join(" · ");
-        const contribution: AgentMessageContext = {
-            schemaVersion: 1,
-            namespaces: {
-                "solidx.admin": {
-                    context: context as AgentMessageContext["namespaces"][string]["context"],
-                    revision: JSON.stringify(context),
-                    ...(summary ? { displaySummary: summary } : {}),
-                },
-            },
-        };
+        const contribution = createMessageContext(context, "solidx.admin")!;
+        if (summary) contribution.namespaces["solidx.admin"].displaySummary = summary.slice(0, 1024);
         return contribution;
-    }), []);
+    }, []);
     useEffect(() => {
-        return onAgentPublicEvent(({ event, payload, agentType: source }) => {
-            if (_DEBUG_AGENT_EVENTS && source === "solidx") console.log(`[SolidAgentHost] ${event}`, payload);
-            if (event !== "onAgentNavigationRequested" || source !== "solidx") return;
+        return onAgentPublicEvent(({ event, payload, isHostConversation }) => {
+            if (event !== "onAgentNavigationRequested" || !isHostConversation) return;
+            if (!payload.sessionId || payload.sessionId !== sessionIdRef.current) return;
+            if (_DEBUG_AGENT_EVENTS) console.log(`[SolidAgentHost] ${event}`, payload);
             if (payload.schemaVersion !== 1 || payload.kind !== "navigation" || payload.domain !== "solidx.admin") return;
 
             const { operation, scope, moduleName, modelName, viewName, recordId, dashboardName, customRoute } = payload.payload;
@@ -178,7 +174,7 @@ export default function SolidAgentHost() {
         prefsHydrated.current = false;
     }
 
-    const available = ready && enabled && canUse && !!agentUrl && !!agent;
+    const available = ready && enabled && launcherEnabled && canUse && !!agentUrl && !!agent;
     const mode = agent?.mode ?? "bubble";
     const isOpen = available && mode !== "bubble";
 
@@ -288,12 +284,7 @@ export default function SolidAgentHost() {
     const activeAgentInfo = registeredAgents.find((a) => a.name === activeAgentName);
     const activeAgentTitle = activeAgentInfo?.title || (activeAgentName === "testhub" ? "TestHub Quality Engineer" : "Solid Native Agent");
 
-    const hubUrl = agentUrls.agentHub;
-    const agentRuntime: AgentRuntimeType = hubUrl ? "agentHub" : "solidx";
-    const baseUrl = hubUrl || agentUrls.solidx || agentUrl;
-    const activeAgentUrl = hubUrl
-        ? withAgent(hubUrl, activeAgentName ? { agentName: activeAgentName } : { agentId: activeAgentInfo?.id ?? agent?.selectedAgentId ?? agent?.requestedAgentId ?? undefined })
-        : baseUrl;
+    const activeAgentUrl = withAgent(agentUrl, { agentName: activeAgentName });
 
     const frameClass = mode === "docked" ? styles.docked : mode === "maximized" ? styles.maximized : styles.compact;
 
@@ -317,7 +308,8 @@ export default function SolidAgentHost() {
                     <SolidAgentChat
                         agentUrl={activeAgentUrl}
                         agentName={activeAgentName}
-                        agentRuntime={agentRuntime}
+                        agentRuntime="agentHub"
+                        beforeSend={beforeSend}
                         title={activeAgentTitle}
                         agents={registeredAgents}
                         onSignOut={() => dispatch(agentModeChanged("bubble"))}

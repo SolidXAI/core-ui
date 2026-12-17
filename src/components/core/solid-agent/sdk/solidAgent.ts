@@ -1,7 +1,7 @@
 import { eventBus } from "../../../../helpers/eventBus";
 import { getSolidStoreDispatch } from "../../../../redux/store/solidEntityApiPool";
 import { agentClosed, agentModeChanged, agentOpenRequested, agentSelected } from "../../../../redux/features/agentSlice";
-import type { AgentContext, AgentRuntimeType, SolidAgentOpenOptions } from "../types";
+import type { AgentContext, AgentEventSource, AgentRuntimeType, SolidAgentOpenOptions } from "../types";
 
 /**
  * Imperative API for the SolidX Agent chat, usable from any component, hook or extension
@@ -19,10 +19,21 @@ export const SOLID_AGENT_EVENTS = {
 export type SolidAgentEventName = keyof typeof SOLID_AGENT_EVENTS;
 
 export type SolidAgentEventPayloads = {
-    turnComplete: { sessionId: string | null; content?: string };
-    widgetAction: { widgetId: string; widget: string; value: unknown };
-    sessionChanged: { sessionId: string | null; agentType?: AgentRuntimeType; provider?: string; model?: string | null };
+    turnComplete: AgentEventSource & { sessionId: string | null; content?: string };
+    widgetAction: AgentEventSource & { widgetId: string; widget: string; value: unknown };
+    sessionChanged: AgentEventSource & { sessionId: string | null; agentType?: AgentRuntimeType; provider?: string; model?: string | null };
 };
+
+/** A mounted chat observes only the runtime it owns, even before it has a session ID. */
+export function onAgentConversationEvent<E extends SolidAgentEventName>(
+    event: E,
+    conversationId: string,
+    handler: (payload: SolidAgentEventPayloads[E]) => void,
+) {
+    return eventBus.on<SolidAgentEventPayloads[E]>(SOLID_AGENT_EVENTS[event], payload => {
+        if (payload?.conversationId === conversationId) handler(payload);
+    });
+}
 
 function dispatch(action: any) {
     const storeDispatch = getSolidStoreDispatch();
@@ -55,6 +66,8 @@ export const solidAgent = {
     },
     /** Subscribes to chat events; returns an unsubscribe function. */
     on<E extends SolidAgentEventName>(event: E, handler: (payload: SolidAgentEventPayloads[E]) => void) {
-        return eventBus.on(SOLID_AGENT_EVENTS[event], handler);
+        return eventBus.on<SolidAgentEventPayloads[E]>(SOLID_AGENT_EVENTS[event], payload => {
+            if (payload?.isHostConversation) handler(payload);
+        });
     },
 };

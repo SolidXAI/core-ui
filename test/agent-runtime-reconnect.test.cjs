@@ -47,6 +47,9 @@ function setup() {
                 historyToItems: items => items,
             };
             if (specifier === '../types') return { AgentEventTypes: { sessionStarted: 'session_started', sessionUpdated: 'session_updated' } };
+            if (specifier === './agentAuth') return { isExternalAgentAuth: () => false };
+            if (specifier === './agentUrls') return { agentIdOf() {}, agentNameOf() {} };
+            if (specifier.endsWith('/registry')) return { getAgentChatWidgetCatalog: () => [] };
             if (specifier === './agentSocket') return { AgentSocket: Socket };
             if (specifier === './agentBrowser') return { AgentBrowserChannel: class { constructor() { return browser; } } };
             if (specifier === './agentRest') return { fetchSessionHistory: async () => {

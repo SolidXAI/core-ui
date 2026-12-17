@@ -1,6 +1,6 @@
 /**
  * A chat's agent URL is the configured backend URL (used only to sign in), plus the agent it talks to
- * when one is given (`<backend>?agentId=5` or `<backend>?agentName=testhub`): required for the Agent Hub, optional for SolidX.
+ * when one is given (`<backend>?agentId=5` or `<backend>?agentName=testhub`): required for AgentHub authentication.
  * Each agent URL has its own login.
  */
 export function withAgentId(url: string, agentId?: number): string {
