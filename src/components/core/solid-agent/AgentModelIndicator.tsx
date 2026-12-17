@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Brain, Check, ChevronLeft, ChevronRight, ChevronUp, Search, Shield, SlidersHorizontal, X, Zap } from "lucide-react";
+import { Brain, Check, ChevronLeft, ChevronRight, ChevronUp, Search, X, Zap } from "lucide-react";
 import styles from "./SolidAgent.module.css";
-import type { AdapterControlInfo, AgentModelAssignment, AgentModelAssignments, AgentModeInfo, AgentProviderInfo, ProviderModelInfo } from "./types";
+import type { AgentModelAssignment, AgentModelAssignments, AgentProviderInfo, ProviderModelInfo } from "./types";
 
 export type AgentModelIndicatorProps = {
     assignments?: AgentModelAssignments | null;
@@ -9,14 +9,8 @@ export type AgentModelIndicatorProps = {
     activeModel?: string;
     providers?: AgentProviderInfo[];
     models?: ProviderModelInfo[];
-    modes?: AgentModeInfo[];
-    selectedMode?: string;
-    controls?: AdapterControlInfo[];
-    selectedControls?: Record<string, string>;
     onModelSelect?: (modelId: string) => void;
     onProviderSelect?: (providerId: string) => void;
-    onModeSelect?: (modeId: string) => void;
-    onControlSelect?: (controlId: string, value: string) => void;
     disabled?: boolean;
     isThinking?: boolean;
     isFast?: boolean;
@@ -114,13 +108,7 @@ export function AgentModelIndicator({
     activeModel,
     providers = [],
     models = [],
-    modes = [],
-    selectedMode,
-    controls = [],
-    selectedControls = {},
     onModelSelect,
-    onModeSelect,
-    onControlSelect,
     disabled = false,
     isThinking = false,
     isFast = false,
@@ -134,8 +122,7 @@ export function AgentModelIndicator({
     const searchInputRef = useRef<HTMLInputElement>(null);
     const [modelOpen, setModelOpen] = useState(false);
     const [effortSubmenuOpen, setEffortSubmenuOpen] = useState(false);
-    const [modeSubmenuOpen, setModeSubmenuOpen] = useState(false);
-    const [viewMode, setViewMode] = useState<"models" | "reasoning" | "mode">("models");
+    const [viewMode, setViewMode] = useState<"models" | "reasoning">("models");
     const [canFitFlyout, setCanFitFlyout] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
 
@@ -163,7 +150,6 @@ export function AgentModelIndicator({
             if (detailsRef.current && !detailsRef.current.contains(e.target as Node)) {
                 setModelOpen(false);
                 setEffortSubmenuOpen(false);
-                setModeSubmenuOpen(false);
                 setViewMode("models");
                 setSearchQuery("");
                 if (detailsRef.current) detailsRef.current.open = false;
@@ -253,9 +239,6 @@ export function AgentModelIndicator({
         !isNativeProvider &&
         !isAutoModel &&
         (speedTiers.length > 0 || Boolean(activeModelInfo?.supports_fast));
-    const activeModeObj = modes.find((m) => m.id === selectedMode) || modes.find((m) => m.is_default) || modes[0];
-    const hasModeSupport = !isNativeProvider && modes.length > 0;
-    const hasControlsSupport = !isNativeProvider && controls.length > 0;
 
     const sortedModels = useMemo(() => {
         return [...models].sort((a, b) => {
@@ -286,7 +269,7 @@ export function AgentModelIndicator({
             ? selectedReasoning
             : "";
 
-    if (!hasCliModels && !hasAssignments && providers.length <= 1 && !hasReasoningSupport && !hasSpeedSupport && !hasModeSupport && !hasControlsSupport) {
+    if (!hasCliModels && !hasAssignments && providers.length <= 1 && !hasReasoningSupport && !hasSpeedSupport) {
         return !isNativeProvider && activeModel ? (
             <div className={styles.composerControlsGroup}>
                 <span className={styles.modelInfoModelText} title={rawModelLabel}>{displayModelLabel}</span>
@@ -305,7 +288,6 @@ export function AgentModelIndicator({
                     setModelOpen(isOpen);
                     if (!isOpen) {
                         setEffortSubmenuOpen(false);
-                        setModeSubmenuOpen(false);
                         setViewMode("models");
                         setSearchQuery("");
                     } else {
@@ -333,45 +315,7 @@ export function AgentModelIndicator({
                     <ChevronUp className={styles.modelInfoChevron} size={12} aria-hidden="true" />
                 </summary>
                 <div className={styles.modelInfoMenu}>
-                    {viewMode === "mode" ? (
-                        <div className={styles.drilldownView}>
-                            <div className={styles.drilldownHeader}>
-                                <button
-                                    type="button"
-                                    className={styles.drilldownBackBtn}
-                                    onClick={() => setViewMode("models")}
-                                    aria-label="Back to models"
-                                >
-                                    <ChevronLeft size={14} />
-                                    <span>Models</span>
-                                </button>
-                                <span className={styles.drilldownTitle}>Execution Mode</span>
-                            </div>
-                            <div className={styles.effortSelectList}>
-                                {modes.map((m) => {
-                                    const isSelected = activeModeObj?.id === m.id;
-                                    return (
-                                        <button
-                                            key={m.id}
-                                            type="button"
-                                            className={`${styles.modelSelectItem} ${isSelected ? styles.modelSelectItemActive : ""}`}
-                                            onClick={() => {
-                                                onModeSelect?.(m.id);
-                                                setViewMode("models");
-                                                setModelOpen(false);
-                                                if (detailsRef.current) detailsRef.current.open = false;
-                                            }}
-                                            disabled={disabled}
-                                            title={m.description || m.name}
-                                        >
-                                            <span>{m.name || m.id}</span>
-                                            {isSelected && <Check size={14} className={styles.modelCheckIcon} />}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        </div>
-                    ) : viewMode === "reasoning" ? (
+                    {viewMode === "reasoning" ? (
                         /* ── Drill-Down Sub-View for Constrained Screens (Phones, Tablets, Docked, Floating) ── */
                         <div className={styles.drilldownView}>
                             <div className={styles.drilldownHeader}>
@@ -643,101 +587,6 @@ export function AgentModelIndicator({
                                 </>
                             )}
 
-                            {/* Execution Mode submenu */}
-                            {hasModeSupport && (
-                                <>
-                                    <div className={styles.modelMenuDivider} />
-                                    <div
-                                        className={styles.modelSubmenuContainer}
-                                        onMouseEnter={() => { if (canFitFlyout) setModeSubmenuOpen(true); }}
-                                        onMouseLeave={() => { if (canFitFlyout) setModeSubmenuOpen(false); }}
-                                    >
-                                        <button
-                                            type="button"
-                                            className={styles.modelSubmenuRow}
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                if (canFitFlyout) setModeSubmenuOpen((prev) => !prev);
-                                                else setViewMode("mode");
-                                            }}
-                                            aria-haspopup="menu"
-                                            aria-expanded={modeSubmenuOpen}
-                                        >
-                                            <div className={styles.modelSubmenuRowLeft}>
-                                                <Shield size={13} />
-                                                <span>Mode</span>
-                                            </div>
-                                            <div className={styles.modelSubmenuRowRight}>
-                                                <span className={styles.modelSubmenuValue}>
-                                                    {activeModeObj?.name || selectedMode || "Default"}
-                                                </span>
-                                                <ChevronRight size={12} className={styles.modelSubmenuChevron} />
-                                            </div>
-                                        </button>
-
-                                        {canFitFlyout && modeSubmenuOpen && (
-                                            <div className={styles.modelSubmenu} role="menu">
-                                                <div className={styles.modelSubmenuHeading}>
-                                                    <strong>Execution Mode</strong>
-                                                </div>
-                                                {modes.map((m) => {
-                                                    const isSelected = activeModeObj?.id === m.id;
-                                                    return (
-                                                        <button
-                                                            key={m.id}
-                                                            type="button"
-                                                            className={`${styles.modelSelectItem} ${isSelected ? styles.modelSelectItemActive : ""}`}
-                                                            onClick={() => {
-                                                                onModeSelect?.(m.id);
-                                                                setModeSubmenuOpen(false);
-                                                                setModelOpen(false);
-                                                                if (detailsRef.current) detailsRef.current.open = false;
-                                                            }}
-                                                            disabled={disabled}
-                                                            title={m.description || m.name}
-                                                        >
-                                                            <span>{m.name || m.id}</span>
-                                                            {isSelected && <Check size={13} className={styles.modelCheckIcon} />}
-                                                        </button>
-                                                    );
-                                                })}
-                                            </div>
-                                        )}
-                                    </div>
-                                </>
-                            )}
-
-                            {/* Dynamic adapter config controls (collaboration_mode, ultracode, allow_all, etc.) */}
-                            {hasControlsSupport && controls.map((ctrl) => {
-                                const currentVal = selectedControls[ctrl.id] ?? ctrl.current_value;
-                                const activeOpt = ctrl.options.find((o) => o.value === currentVal) || ctrl.options[0];
-                                return (
-                                    <React.Fragment key={ctrl.id}>
-                                        <div className={styles.modelMenuDivider} />
-                                        <button
-                                            type="button"
-                                            className={styles.modelSelectItem}
-                                            onClick={() => {
-                                                const idx = ctrl.options.findIndex((o) => o.value === currentVal);
-                                                const nextOpt = ctrl.options[(idx + 1) % ctrl.options.length];
-                                                if (nextOpt) onControlSelect?.(ctrl.id, nextOpt.value);
-                                                setModelOpen(false);
-                                                if (detailsRef.current) detailsRef.current.open = false;
-                                            }}
-                                            disabled={disabled}
-                                            title={ctrl.description || ctrl.name}
-                                        >
-                                            <div className={styles.modelSubmenuRowLeft}>
-                                                <SlidersHorizontal size={13} />
-                                                <span>{ctrl.name}</span>
-                                            </div>
-                                            <span className={styles.modelSubmenuValue}>
-                                                {activeOpt?.name || currentVal}
-                                            </span>
-                                        </button>
-                                    </React.Fragment>
-                                );
-                            })}
                         </>
                     )}
                 </div>

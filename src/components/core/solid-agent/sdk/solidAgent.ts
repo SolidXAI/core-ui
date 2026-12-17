@@ -26,10 +26,8 @@ export type SolidAgentEventPayloads = {
         agentType?: AgentRuntimeType;
         provider?: string;
         model?: string | null;
-        mode?: string | null;
         reasoning?: string | null;
         speed?: string | null;
-        controls?: Record<string, string> | null;
     };
 };
 

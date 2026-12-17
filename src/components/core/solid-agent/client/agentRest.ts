@@ -1,6 +1,6 @@
 import { clearAgentAuth, loadAgentAuth, isExternalAgentAuth, renewExternalAgentAuth } from "./agentAuth";
 import { toHttpBase, agentIdOf } from "./agentUrls";
-import type { AdapterControlInfo, AgentModeInfo, AgentUploadedAttachment, AgentModelAssignments, AgentProviderInfo, ProviderModelInfo, AgentRuntimeType } from "../types";
+import type { AgentUploadedAttachment, AgentModelAssignments, AgentProviderInfo, ProviderModelInfo, AgentRuntimeType } from "../types";
 
 export const HISTORY_PAGE_SIZE = 50;
 
@@ -14,7 +14,6 @@ export type AgentSessionSummary = {
     title?: string;
     provider?: string;
     model?: string;
-    mode?: string;
     runtime?: AgentRuntimeType;
 };
 
@@ -40,9 +39,6 @@ export type ProviderModelsResponse = {
     provider: string;
     default_model?: string;
     models: ProviderModelInfo[];
-    modes?: AgentModeInfo[];
-    default_mode?: string;
-    controls?: AdapterControlInfo[];
     /** False while the runtime is still reading each model's own effort and Fast choices: fetch the list again. */
     complete?: boolean;
 };

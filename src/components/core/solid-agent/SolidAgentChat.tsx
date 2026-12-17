@@ -18,9 +18,7 @@ import {
     type AgentSessionSummary,
 } from "./client/agentRest";
 import {
-    getStoredControls,
     getStoredFast,
-    getStoredMode,
     getStoredModel,
     getStoredProvider,
     getStoredReasoning,
@@ -33,7 +31,7 @@ import { AgentThread } from "./thread/AgentThread";
 import { AgentComposer } from "./composer/AgentComposer";
 import { AgentSessionCancelledNotice } from "./composer/AgentSessionCancelledNotice";
 import { humanReviewId, humanReviewText, isAcpApproval } from "./humanReview";
-import type { AdapterControlInfo, AgentAttachment, AgentMode, AgentModeInfo, AgentProviderInfo, AgentRuntimeType, ProviderModelInfo } from "./types";
+import type { AgentAttachment, AgentMode, AgentProviderInfo, AgentRuntimeType, ProviderModelInfo } from "./types";
 import type { AgentInputContext } from "./useAdminInputContext";
 import { useAgentChat } from "./useAgentChat";
 import { useAgentAuth } from "./useAgentAuth";
@@ -372,16 +370,6 @@ export function SolidAgentChat({
     const [selectedReasoning, setSelectedReasoning] = useState<string>(() => getStoredReasoning(getStoredProvider()) || "");
     const [isFast, setIsFast] = useState<boolean>(() => getStoredFast(getStoredProvider()));
     const [selectedSpeed, setSelectedSpeed] = useState<string>(() => getStoredSpeed(getStoredProvider()) || "standard");
-    const [modes, setModes] = useState<AgentModeInfo[]>(() => {
-        const cached = getCachedProviderModels(agentUrl, getStoredProvider());
-        return cached?.modes || [];
-    });
-    const [selectedMode, setSelectedMode] = useState<string>(() => getStoredMode(getStoredProvider()) || "");
-    const [adapterControls, setAdapterControls] = useState<AdapterControlInfo[]>(() => {
-        const cached = getCachedProviderModels(agentUrl, getStoredProvider());
-        return cached?.controls || [];
-    });
-    const [selectedControls, setSelectedControls] = useState<Record<string, string>>(() => getStoredControls(getStoredProvider()));
     const [isSwitchingProvider, setIsSwitchingProvider] = useState(false);
     const [resumingSessionId, setResumingSessionId] = useState<string | null>(null);
     const [isStartingNewChat, setIsStartingNewChat] = useState(false);
@@ -569,20 +557,6 @@ export function SolidAgentChat({
             const nextModels = res?.models || [];
             setModels(nextModels);
             setModelsIncomplete(res?.complete === false);
-            const nextModes = res?.modes || [];
-            setModes(nextModes);
-            const savedMode = getStoredMode(selectedProvider);
-            const matchedMode = nextModes.find((m) => m.id === savedMode);
-            setSelectedMode(matchedMode ? matchedMode.id : (res?.default_mode || nextModes.find((m) => m.is_default)?.id || nextModes[0]?.id || ""));
-            const nextControls = res?.controls || [];
-            setAdapterControls(nextControls);
-            const savedControls = getStoredControls(selectedProvider);
-            const mergedControls: Record<string, string> = {};
-            for (const ctrl of nextControls) {
-                const candidate = savedControls[ctrl.id];
-                mergedControls[ctrl.id] = ctrl.options.some((o) => o.value === candidate) ? candidate : ctrl.current_value;
-            }
-            setSelectedControls(mergedControls);
             const savedModel = getStoredModel(selectedProvider);
             const matchedModel = nextModels.find((m) => m.id === savedModel);
             const targetModel = matchedModel ? matchedModel.id : (res?.default_model || nextModels[0]?.id || "");
@@ -790,10 +764,6 @@ export function SolidAgentChat({
             const nextModels = res?.models || [];
             setModels(nextModels);
             setModelsIncomplete(res?.complete === false);
-            const nextModes = res?.modes || [];
-            setModes(nextModes);
-            const nextControls = res?.controls || [];
-            setAdapterControls(nextControls);
             skipProviderEffectRef.current = providerId;
             setSelectedProvider(providerId);
             const savedModel = getStoredModel(providerId);
@@ -801,17 +771,6 @@ export function SolidAgentChat({
             const targetModel = matchedModel ? matchedModel.id : (res?.default_model || nextModels[0]?.id || "");
             setSelectedModel(targetModel);
             setStoredProviderAndModel(providerId, targetModel);
-            const savedMode = getStoredMode(providerId);
-            const matchedMode = nextModes.find((m) => m.id === savedMode);
-            const nextMode = matchedMode ? matchedMode.id : (res?.default_mode || nextModes.find((m) => m.is_default)?.id || nextModes[0]?.id || "");
-            setSelectedMode(nextMode);
-            const savedControls = getStoredControls(providerId);
-            const mergedControls: Record<string, string> = {};
-            for (const ctrl of nextControls) {
-                const cand = savedControls[ctrl.id];
-                mergedControls[ctrl.id] = ctrl.options.some((o) => o.value === cand) ? cand : ctrl.current_value;
-            }
-            setSelectedControls(mergedControls);
             const nextThinking = getStoredThinking(providerId);
             const nextReasoning = getStoredReasoning(providerId) ?? undefined;
             const nextFast = getStoredFast(providerId);
@@ -825,8 +784,6 @@ export function SolidAgentChat({
                 reasoning: nextReasoning,
                 fast: nextFast,
                 speed: nextSpeed,
-                mode: nextMode || undefined,
-                controls: Object.keys(mergedControls).length > 0 ? mergedControls : undefined,
             });
             setShowHistory(false);
             onInputsLocked?.(false);
@@ -851,8 +808,6 @@ export function SolidAgentChat({
                 reasoning: selectedReasoning,
                 fast: isFast,
                 speed: selectedSpeed,
-                mode: selectedMode || undefined,
-                controls: Object.keys(selectedControls).length > 0 ? selectedControls : undefined,
             });
         } finally {
             startingNewChatRef.current = false;
@@ -900,14 +855,12 @@ export function SolidAgentChat({
                 if (latest) {
                     setModels(targetModels);
                     setModelsIncomplete(res?.complete === false);  // fetched again until each model's choices are in
-                    setModes(res?.modes || []);
-                    setAdapterControls(res?.controls || []);
                 }
             }
 
             setSelectedModel(session.model || fallbackModel);
 
-            // The resume frame carries only the session id: session_started hydrates the stored provider, model, mode, reasoning,
+            // The resume frame carries only the session id: session_started hydrates the stored provider, model, reasoning,
             // speed, and controls. The row's provider and model are kept only to restart on them if the session has expired.
             runtime?.resume(session.session_id, session.provider || undefined, session.model || undefined, undefined, isRunning);
         } catch (err) {
@@ -965,17 +918,6 @@ export function SolidAgentChat({
     const handleFastToggle = () => {
         const nextSpeed = isFast ? "standard" : "fast";
         handleSpeedChange(nextSpeed);
-    };
-
-    const handleModeSelect = (nextMode: string) => {
-        setSelectedMode(nextMode);
-        runtime?.updateSessionOptions({ mode: nextMode });
-    };
-
-    const handleControlSelect = (controlId: string, value: string) => {
-        const nextControls = { ...selectedControls, [controlId]: value };
-        setSelectedControls(nextControls);
-        runtime?.updateSessionOptions({ controls: { [controlId]: value } });
     };
 
     useEffect(() => {
@@ -1157,8 +1099,6 @@ export function SolidAgentChat({
             if (payload.agentType && payload.agentType !== agentRuntime) return;
             if (!payload) return;
             const applySnapshotOptions = () => {
-                if (typeof payload.mode === "string") setSelectedMode(payload.mode);
-                else if (payload.mode === null) setSelectedMode("");
                 if (typeof payload.reasoning === "string") {
                     setSelectedReasoning(payload.reasoning);
                     const val = payload.reasoning.toLowerCase().trim();
@@ -1168,17 +1108,12 @@ export function SolidAgentChat({
                     setSelectedSpeed(payload.speed);
                     setIsFast(payload.speed === "fast");
                 }
-                if (payload.controls && typeof payload.controls === "object") {
-                    setSelectedControls({ ...payload.controls });
-                }
             };
             if (payload.provider && payload.provider !== selectedProvider) {
                 const nextProvider = payload.provider;
                 skipProviderEffectRef.current = nextProvider;
                 setSelectedProvider(nextProvider);
                 setModels([]);
-                setModes([]);
-                setAdapterControls([]);
                 setSelectedModel(payload.model || "");
                 if (payload.model) setStoredProviderAndModel(nextProvider, payload.model);
                 applySnapshotOptions();
@@ -1187,24 +1122,6 @@ export function SolidAgentChat({
                     const nextModels = res?.models || [];
                     setModels(nextModels);
                     setModelsIncomplete(res?.complete === false);
-                    const nextModes = res?.modes || [];
-                    setModes(nextModes);
-                    const nextControls = res?.controls || [];
-                    setAdapterControls(nextControls);
-                    if (typeof payload.mode !== "string") {
-                        const savedMode = getStoredMode(nextProvider);
-                        const matchedMode = nextModes.find((m) => m.id === savedMode);
-                        setSelectedMode(matchedMode ? matchedMode.id : (res?.default_mode || nextModes.find((m) => m.is_default)?.id || nextModes[0]?.id || ""));
-                    }
-                    if (!payload.controls || Object.keys(payload.controls).length === 0) {
-                        const savedCtrls = getStoredControls(nextProvider);
-                        const mergedCtrls: Record<string, string> = {};
-                        for (const ctrl of nextControls) {
-                            const cand = savedCtrls[ctrl.id];
-                            mergedCtrls[ctrl.id] = ctrl.options.some((o) => o.value === cand) ? cand : ctrl.current_value;
-                        }
-                        setSelectedControls(mergedCtrls);
-                    }
                     if (!payload.model) {
                         const saved = getStoredModel(nextProvider);
                         const matched = nextModels.find((m) => m.id === saved);
@@ -1417,13 +1334,7 @@ export function SolidAgentChat({
                     activeModel={selectedModel}
                     providers={providers}
                     models={models}
-                    modes={modes}
-                    selectedMode={selectedMode}
-                    controls={adapterControls}
-                    selectedControls={selectedControls}
                     onModelSelect={handleModelChange}
-                    onModeSelect={handleModeSelect}
-                    onControlSelect={handleControlSelect}
                     disabled={agent.working || isBusyTransitioning}
                     isThinking={isThinking}
                     isFast={isFast}

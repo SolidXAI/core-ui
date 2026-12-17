@@ -172,19 +172,13 @@ export class AgentSocket {
                 if (p) this.provider = p;
                 const m = frame.model ?? payload?.model;
                 if (m) this.model = m;
-                const mode = frame.mode ?? payload?.mode;
                 const reasoning = frame.reasoning ?? payload?.reasoning;
                 const speed = frame.speed ?? payload?.speed;
-                const controls = frame.controls ?? payload?.controls;
                 const nextOptions: AgentSessionOptions = { ...this.sessionOptions };
-                if (typeof mode === "string") nextOptions.mode = mode;
-                else if ("mode" in frame || (payload && "mode" in payload)) delete nextOptions.mode;
                 if (typeof reasoning === "string") nextOptions.reasoning = reasoning;
                 else if ("reasoning" in frame || (payload && "reasoning" in payload)) delete nextOptions.reasoning;
                 if (typeof speed === "string") nextOptions.speed = speed;
                 else if ("speed" in frame || (payload && "speed" in payload)) delete nextOptions.speed;
-                if (controls && typeof controls === "object") nextOptions.controls = { ...controls };
-                else if ("controls" in frame || (payload && "controls" in payload)) delete nextOptions.controls;
                 this.sessionOptions = nextOptions;
                 if (eventType === "session_started") {
                     this.sessionReady = true;
@@ -329,15 +323,11 @@ export class AgentSocket {
         if (opts.provider) this.provider = opts.provider;
         if (opts.model !== undefined) this.model = opts.model;
         const { provider: _p, model: _m, ...rest } = opts;
-        // Controls are merged key by key: two quick changes (say collaboration mode, then sandbox) both stay.
-        const withControls = <T extends { controls?: Record<string, string> }>(before: T, change: typeof opts): T =>
-            change.controls ? { ...before, ...change, controls: { ...(before.controls ?? {}), ...change.controls } }
-                : { ...before, ...change };
-        this.sessionOptions = withControls(this.sessionOptions, rest);
+        this.sessionOptions = { ...this.sessionOptions, ...rest };
         if (this.sessionId && this.sessionReady && this.ws?.readyState === WebSocket.OPEN) {
             void this.sendRaw({ action: "update_session", session_id: this.sessionId, runtime: this.runtime, ...opts });
         } else {
-            this.pendingChanges = withControls(this.pendingChanges, opts);
+            this.pendingChanges = { ...this.pendingChanges, ...opts };
         }
     }
 

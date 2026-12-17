@@ -122,27 +122,9 @@ export function getStoredSpeed(provider: string): string | null {
     }
 }
 
-export function getStoredMode(provider: string): string | null {
-    try {
-        return localStorage.getItem(`solid-agent.mode.${provider}`);
-    } catch {
-        return null;
-    }
-}
-
-export function getStoredControls(provider: string): Record<string, string> {
-    try {
-        const raw = localStorage.getItem(`solid-agent.controls.${provider}`);
-        const parsed = raw ? JSON.parse(raw) : null;
-        return parsed && typeof parsed === "object" ? parsed : {};
-    } catch {
-        return {};
-    }
-}
-
 export function setStoredSessionOptions(
     provider: string,
-    opts: { thinking?: boolean; reasoning?: string | null; fast?: boolean; speed?: string | null; mode?: string | null; controls?: Record<string, string> | null },
+    opts: { thinking?: boolean; reasoning?: string | null; fast?: boolean; speed?: string | null },
 ) {
     try {
         if (opts.thinking !== undefined) localStorage.setItem(`solid-agent.thinking.${provider}`, String(opts.thinking));
@@ -152,14 +134,6 @@ export function setStoredSessionOptions(
         if (opts.fast !== undefined) localStorage.setItem(`solid-agent.fast.${provider}`, String(opts.fast));
         if (opts.speed !== undefined) {
             opts.speed ? localStorage.setItem(`solid-agent.speed.${provider}`, opts.speed) : localStorage.removeItem(`solid-agent.speed.${provider}`);
-        }
-        if (opts.mode !== undefined) {
-            opts.mode ? localStorage.setItem(`solid-agent.mode.${provider}`, opts.mode) : localStorage.removeItem(`solid-agent.mode.${provider}`);
-        }
-        if (opts.controls !== undefined) {
-            opts.controls && Object.keys(opts.controls).length > 0
-                ? localStorage.setItem(`solid-agent.controls.${provider}`, JSON.stringify(opts.controls))
-                : localStorage.removeItem(`solid-agent.controls.${provider}`);
         }
     } catch {
         // Storage blocked
@@ -596,21 +570,12 @@ export class AgentRuntime {
             const sessionId = event.frame.session_id ?? event.eventData.session_id ?? null;
             const provider = event.frame.provider ?? event.eventData.provider ?? this.socket.currentProvider ?? undefined;
             const model = event.frame.model ?? event.eventData.model ?? this.socket.currentModel ?? null;
-            // A frame without a mode (a title-only update) leaves the mode as it is: only a mode the server sent as
-            // empty clears the picker.
-            const sentMode = (source: unknown) => !!source && typeof source === "object" && "mode" in source;
-            const mode = sentMode(event.frame) || sentMode(event.eventData)
-                ? (event.frame.mode ?? event.eventData.mode ?? null)
-                : undefined;
             const reasoning = event.frame.reasoning ?? event.eventData.reasoning ?? null;
             const speed = event.frame.speed ?? event.eventData.speed ?? null;
-            const rawControls = event.frame.controls ?? event.eventData.controls;
-            const controls = rawControls && typeof rawControls === "object" ? { ...rawControls } : null;
             if (this.persistSession && sessionId) writeSessionId(this.sessionKey, sessionId);
             if (provider) {
                 setStoredProviderAndModel(provider, model ?? undefined);
                 const optsToStore: AgentSessionOptions = {};
-                if (typeof mode === "string") optsToStore.mode = mode;
                 if (typeof reasoning === "string") {
                     optsToStore.reasoning = reasoning;
                     optsToStore.thinking = !["none", "off", "disabled", "false", "0"].includes(reasoning.toLowerCase().trim());
@@ -619,11 +584,10 @@ export class AgentRuntime {
                     optsToStore.speed = speed;
                     optsToStore.fast = speed === "fast";
                 }
-                if (controls) optsToStore.controls = controls;
                 if (Object.keys(optsToStore).length > 0) setStoredSessionOptions(provider, optsToStore);
             }
             eventBus.emit(SOLID_AGENT_EVENTS.sessionChanged, {
-                sessionId, agentType: this.agentRuntime, provider, model, mode, reasoning, speed, controls,
+                sessionId, agentType: this.agentRuntime, provider, model, reasoning, speed,
             });
             const state = this.getState();
             const historyId = event.frame.history_session_id ?? event.eventData.history_session_id ?? sessionId;
