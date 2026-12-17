@@ -1,5 +1,5 @@
 import { combineReducers } from "@reduxjs/toolkit";
-import type { AnyAction, Reducer, ReducersMapObject } from "@reduxjs/toolkit";
+import type { UnknownAction, Reducer, ReducersMapObject } from "@reduxjs/toolkit";
 
 export type DynamicReducerManager = {
   reduce: Reducer;
@@ -15,7 +15,7 @@ export function createDynamicReducerManager(initialReducers: ReducersMapObject):
   let keysToRemove: string[] = [];
 
   return {
-    reduce(state: any, action: AnyAction) {
+    reduce(state: any, action: UnknownAction) {
       if (keysToRemove.length > 0 && state) {
         state = { ...state };
         keysToRemove.forEach((key) => {

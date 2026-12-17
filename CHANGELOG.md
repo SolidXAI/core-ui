@@ -4,6 +4,723 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.1.24-beta.11] - 2026-12-16
+
+### Other
+
+- 4d react-router 8
+
+## [0.1.24-beta.10] - 2026-12-16
+
+### Fixed
+
+- call SolidPopoverContent hooks unconditionally; use fillOpacity in the column selector icon
+- refresh after posting without an isSuccess effect; revert unplanned Radix dialog bump
+
+### Other
+
+- 4c React 19, @types/react 19, peer ^18.2.0 || ^19.0.0
+- 4c React 18.3.1, widen react peer to ^18.2.0
+- 4b @reduxjs/toolkit 2, react-redux 9
+
+## [0.1.24-beta.9] - 2026-12-16
+
+### Fixed
+
+- keep typed text when the view's fields finish loading
+- refresh the message list right after a post succeeds
+
+## [0.1.24-beta.8] - 2026-12-16
+
+### Other
+
+- 4b @reduxjs/toolkit 2, react-redux 9 (#339)
+
+## [0.1.24-beta.7] - 2026-12-16
+
+### Fixed
+
+- keep react-dropzone 20 hidden input visible to tests
+- clear child margins in converted gap stacks
+- Tailwind 4 parity for space-y stacks with typography children
+- Tailwind 4 parity (unlayered utilities, border style, renamed classes)
+
+### Other
+
+- 4a-3 gridstack 14, @xyflow/react 13, lucide-react 1.x
+- 4a-2 react-datepicker 9, react-dropzone 20
+- 4a-1 react-markdown 10, html-react-parser 6, react-chartjs-2 6, react-diff-viewer-continued 4
+- Tailwind 4 in core-ui
+
+## [0.1.24-beta.6] - 2026-12-15
+
+### Added
+
+- enable PDF attachments in AgentComposer and SolidAgentChat
+- enhance attachment upload functionality and add local agent context file
+
+### Other
+
+- UI outdated r4 (#337)
+
+## [0.1.24-beta.5] - 2026-12-14
+
+### Other
+
+- drop six unused dependencies (#335)
+
+## [0.1.24-beta.4] - 2026-12-11
+
+### Other
+
+- Kotak SBOM remediation release 2 (#333)
+
+## [0.1.24-beta.3] - 2026-12-11
+
+### Other
+
+- Kotak SBOM remediation release 1 (#332)
+
+## [0.1.24-beta.2] - 2026-12-10
+
+### Added
+
+- add session cancellation notice and related styles for improved user experience
+- enhance job selection and cancellation features in AgentJobsInboxPage
+- add AgentSessionCancelDialog styles and enhance session cancellation UI
+
+### Fixed
+
+- disallow reusing current password on force password change (#322)
+- prevent audit trail overflow across screen sizes (#295)
+- show success toast after form view deletion (#294)
+
+### Other
+
+- Patch/UI changes (#328)
+- patched unwanted padding in dark theme (#327)
+- Refactor AgentJobsInboxPage and related components
+
+## [0.1.24-beta.1] - 2026-12-08
+
+### Added
+
+- enhance widget handling by supporting multiple widgets in replies and updating related parsing functions
+
+### Fixed
+
+- update filter logic to include 'queued' status and improve user feedback messages
+
+## [0.1.24-beta.0] - 2026-12-07
+
+### Added
+
+- refactor session rename functionality to use div instead of form and update event handling
+- enhance AgentSessionExpireSelectedHeaderAction with improved UI and functionality
+- add AgentSessionExpireSelectedHeaderAction component and register it
+- update AgentOldDataCleanupDialog styles and remove intro text for improved layout
+- enhance AgentOldDataCleanupDialog with linked and orphan records display
+- add AgentOldDataCleanupDialog component and integrate into AgentRegistryEditorPage
+- add agentProcessDefaultReadyFilterOnBeforeListDataLoad function and register it
+
+### Fixed
+
+- handle null checks in transformRulesToFilters to prevent unfiltered results
+
+## [0.1.23] - 2026-12-07
+
+### Added
+
+- add readOnly support to LinkPicker for builtin agents
+- enhance agent dashboard with Breakdown component and pagination styles
+- agent dashboard added
+- add webhook URL support in AgentRegistryEditorPage and update related styles
+- add error handling with toast notifications in useRelationEntityHandler (#320)
+- integrate SolidAgentMarkdown for rendering Markdown messages in SolidStatusChatWidget
+- add generation settings to AgentRegistryEditorPage and enhance row button handling in SolidListView
+- add onStartNewSession prop to chat components for session management
+- implement default empty state widget for agent chat and update registry
+- update default inbox sorting to started date
+- Enhance agent event handling with widget support and public event subscription
+- add navigation for diff changes in comparison dialog
+- enable dynamic field to respect disabled and readonly attributes (#313)
+- Display agent context compaction status
+- enhance agent configuration comparison with tools and general configuration sections
+- Show and control the AgentHub agent's browser in the chat
+- add sessionId filter to inbox functionality and update related components
+- add hostRefId to inbox filters and display in AgentJobsInboxPage
+- support multi-agent switching, workspace detection, and thread isolation
+- calculate and display step and total durations for multi-step agent threads
+- added fixes related to agenthub cli
+- lock name/module and prevent deletion of built-in agents
+- extract provider dropdown and session list components
+- add granular provider authentication status tracking and retry UI in SolidAgentChat
+- add asynchronous provider authentication status checking spinner
+- added unauthenticated icon in provider dropdown
+- add unauthenticated badge to provider list
+- implement infinite scroll pagination and server search Replace client-side page slicing with IntersectionObserver streaming and debounced search.
+- added pill for copilot
+- added pill for claude
+- added pill for antigravity
+
+### Fixed
+
+- update default session title from "New conversation" to "New session" in AgentSessionList and SolidAgentChat components
+- update default session title from "New conversation" to "New session" in SolidAgentChat and SolidAiChat components
+- alignment issue from start to center (#300)
+- make user role popover scrollable (#301)
+- preserve false relationCreateInverse in table mapping (#303)
+- show loading state when refreshing audit trail. (#304)
+- prevent transient none status from overriding starting state in agent browser
+- show live execution loader and accurate timer on session resume
+- handle status updates correctly in agent events and pending review state
+- prevent duplicate sessions, auth flicker, and stale session reuse
+- Drop live preview frames left over from an earlier subscription
+- Keep the agent's browser live and reachable across chat layouts
+- include isSwitchingProvider in loading states for chat history and provider dropdowns
+- preserve widget name and event-type defaults in chat widget fallback
+- hide delete on built-in cards/trees and display Built-in badge
+- worked for timer and effort hiding for non antigravity model
+- codex cli tool calling loader issue and ui fix
+- update unauthenticated provider tooltip messages in SolidAgentChat
+- hover animation issue
+- added SolidSpinner and improve history loading state handling
+- the flickering of auto loader in chat
+- persist selected model preferences and improve sorting for models and reasoning efforts
+- hovering issue in chat history
+- chat hover issue
+- enhance full-screen sidebar UX and layout
+
+### Changed
+
+- remove isBuiltin from detailFields in AgentRegistryEditorPage
+- remove builtin agent restrictions and row selection logic
+- remove unused imports and adjust styles in chat widgets
+- improve chat history row menu hover states and styling in SolidAgent component
+
+### Other
+
+- (#325)
+- Refactor code structure for improved readability and maintainability
+- remove builtin row selection restrictions and field disabled states
+- Agent switcher: registry-driven, active agents only, pinned in Test Hub
+- Refactor code structure for improved readability and maintainability
+- independent-scenarios: keep the agent browser panel up for a whole authoring turn (#323)
+- Refactor typography styles and variables for improved accessibility a… (#302)
+- removed isBuiltin
+- Fix/computed field blank screen (#298)
+- (#316)
+- Ft cli provider changes (#317)
+- Active filter order (#306)
+- Remote testrun preview (#312)
+- fix the tool call nooormalization of opencode
+- fix the poper css for the provider
+- fix the tool call normalization opencode latest version
+- fixed the input bar ui issues related to session history
+- added auto-loader for session chat messages
+- update sidebar resizer hover styles
+- fixed the gap of session history loading
+- redesign full screen mode of agent
+- added pagination support for agent
+- cleaned the session history with minimal ui changes and fixed the provider dropdown overflow
+
+## [0.1.23-beta.10] - 2026-12-03
+
+### Added
+
+- add readOnly support to LinkPicker for builtin agents
+- support multi-agent switching, workspace detection, and thread isolation
+- calculate and display step and total durations for multi-step agent threads
+- added fixes related to agenthub cli
+
+### Fixed
+
+- prevent transient none status from overriding starting state in agent browser
+- handle status updates correctly in agent events and pending review state
+- prevent duplicate sessions, auth flicker, and stale session reuse
+- preserve widget name and event-type defaults in chat widget fallback
+- hide delete on built-in cards/trees and display Built-in badge
+- worked for timer and effort hiding for non antigravity model
+- codex cli tool calling loader issue and ui fix
+
+### Other
+
+- (#325)
+- Refactor code structure for improved readability and maintainability
+- remove builtin row selection restrictions and field disabled states
+- Agent switcher: registry-driven, active agents only, pinned in Test Hub
+- Refactor code structure for improved readability and maintainability
+
+## [0.1.23-beta.9] - 2026-11-30
+
+### Added
+
+- enhance agent dashboard with Breakdown component and pagination styles
+- agent dashboard added
+- add webhook URL support in AgentRegistryEditorPage and update related styles
+
+### Other
+
+- independent-scenarios: keep the agent browser panel up for a whole authoring turn (#323)
+
+## [0.1.23-beta.8] - 2026-11-26
+
+### Added
+
+- add error handling with toast notifications in useRelationEntityHandler (#320)
+
+## [0.1.23-beta.7] - 2026-11-26
+
+## [0.1.23-beta.6] - 2026-11-26
+
+### Added
+
+- integrate SolidAgentMarkdown for rendering Markdown messages in SolidStatusChatWidget
+- lock name/module and prevent deletion of built-in agents
+- extract provider dropdown and session list components
+- add granular provider authentication status tracking and retry UI in SolidAgentChat
+- add asynchronous provider authentication status checking spinner
+- added unauthenticated icon in provider dropdown
+- add unauthenticated badge to provider list
+- implement infinite scroll pagination and server search Replace client-side page slicing with IntersectionObserver streaming and debounced search.
+- added pill for copilot
+- added pill for claude
+- added pill for antigravity
+
+### Fixed
+
+- update default session title from "New conversation" to "New session" in AgentSessionList and SolidAgentChat components
+- update default session title from "New conversation" to "New session" in SolidAgentChat and SolidAiChat components
+- show live execution loader and accurate timer on session resume
+- include isSwitchingProvider in loading states for chat history and provider dropdowns
+- update unauthenticated provider tooltip messages in SolidAgentChat
+- hover animation issue
+- added SolidSpinner and improve history loading state handling
+- the flickering of auto loader in chat
+- persist selected model preferences and improve sorting for models and reasoning efforts
+- hovering issue in chat history
+- chat hover issue
+- enhance full-screen sidebar UX and layout
+
+### Changed
+
+- remove isBuiltin from detailFields in AgentRegistryEditorPage
+- remove builtin agent restrictions and row selection logic
+- improve chat history row menu hover states and styling in SolidAgent component
+
+### Other
+
+- Refactor typography styles and variables for improved accessibility a… (#302)
+- removed isBuiltin
+- fix the tool call nooormalization of opencode
+- fix the poper css for the provider
+- fix the tool call normalization opencode latest version
+- fixed the input bar ui issues related to session history
+- added auto-loader for session chat messages
+- update sidebar resizer hover styles
+- fixed the gap of session history loading
+- redesign full screen mode of agent
+- added pagination support for agent
+- cleaned the session history with minimal ui changes and fixed the provider dropdown overflow
+
+## [0.1.23-beta.5] - 2026-11-25
+
+### Added
+
+- add generation settings to AgentRegistryEditorPage and enhance row button handling in SolidListView
+- add onStartNewSession prop to chat components for session management
+- implement default empty state widget for agent chat and update registry
+- update default inbox sorting to started date
+- Enhance agent event handling with widget support and public event subscription
+- add navigation for diff changes in comparison dialog
+
+### Fixed
+
+- alignment issue from start to center (#300)
+- make user role popover scrollable (#301)
+- preserve false relationCreateInverse in table mapping (#303)
+- show loading state when refreshing audit trail. (#304)
+
+### Other
+
+- Fix/computed field blank screen (#298)
+- (#316)
+- Ft cli provider changes (#317)
+- Active filter order (#306)
+
+## [0.1.23-beta.4] - 2026-11-24
+
+### Added
+
+- enable dynamic field to respect disabled and readonly attributes (#313)
+
+## [0.1.23-beta.3] - 2026-11-23
+
+### Added
+
+- Display agent context compaction status
+
+## [0.1.23-beta.2] - 2026-11-23
+
+### Added
+
+- enhance agent configuration comparison with tools and general configuration sections
+
+## [0.1.23-beta.1] - 2026-11-21
+
+### Changed
+
+- remove unused imports and adjust styles in chat widgets
+
+## [0.1.23-beta.0] - 2026-11-21
+
+### Added
+
+- Show and control the AgentHub agent's browser in the chat
+- add sessionId filter to inbox functionality and update related components
+- add hostRefId to inbox filters and display in AgentJobsInboxPage
+
+### Fixed
+
+- Drop live preview frames left over from an earlier subscription
+- Keep the agent's browser live and reachable across chat layouts
+
+### Other
+
+- Remote testrun preview (#312)
+
+## [0.1.22] - 2026-11-20
+
+### Added
+
+- update admin embed documentation to clarify usage of AGENT_EMBED_UI_URL when ADMIN_EMBED_UI_URL is unset
+- integrate SolidAgentMarkdown for rendering question text in SolidQuestionChatWidget
+- enhance AgentJobsInboxPage with filtering, sorting, and pagination features
+- refactor AgentDeploymentPanel to use props for state management and simplify form handling
+- update button layout in SolidCancelButton, SolidListView, and SolidTreeView for improved responsiveness (#308)
+- enhance AgentJobsInboxPage layout and add resuming state for improved user experience
+- enhance error handling in RunDetail and add runFailureMessage function for improved user feedback
+- add human review functionality and agent deployment management
+- enhance SolidAgentChat header layout with identity slot for improved structure
+- implement agent workspace with agent selector and header actions for improved agent management
+- enhance LinkPicker and add AddLinksDialog for improved item selection and search functionality
+- enhance agent registry editor with new layout options and improved resource handling
+- Refactor SolidX Agent chat widgets and introduce new default widgets
+- add preview toggle for skill body with Markdown support in AgentSkillRegistryEditorPage
+- enhance AgentRegistryEditor and AgentToolRegistryEditor with admin role checks and UI improvements
+- add loading state for history in agent chat and update styles
+
+### Fixed
+
+- show and hide responsive controls with core-ui-owned classes (#307)
+- update import path for SolidTooltip in DefaultAgentChatHeaderWidget
+- update persona preview toggle button to include title attribute for better accessibility
+- enable hover effect for disabled step buttons (#296)
+- allow optional fields to be skipped in validateEmbedInputs function
+- include widget_catalog in session payloads and update skillFields
+- render agent markdown tables and code blocks reliably
+- update environment variable names to use AGENT_HUB prefix for consistency
+
+### Other
+
+- keep wide dialogs clear of the docked SolidX Agent panel
+- keep dropdown menus and dialogs clear of the docked SolidX Agent panel
+- Revert "feat: update button layout in SolidCancelButton, SolidListView, and SolidTreeView for improved responsiveness (#308)"
+- Feat/env badge (#305)
+- after record recover refresh issue fixes (#292)
+- make kanban header sticky (#293)
+- after record recover refresh issue fixes (#292)
+- make kanban header sticky (#293)
+- Reapply "module-package dialog: list locally modified files and require acknowledging them before an update"
+- Revert "module-package dialog: list locally modified files and require acknowledging them before an update"
+- module-package dialog: list locally modified files and require acknowledging them before an update
+- added Html format for import data from odoo chatter (#297)
+- 7 oct testhub feedback (#289)
+- Merge pull request #288 from SolidXAI/fix/refresh-workspace-menu-after-migration
+- Kanban dragdrop count (#283)
+- M2 m dropdown (#282)
+- Recover duplicate toast (#287)
+
+## [0.1.22-beta.5] - 2026-11-17
+
+### Added
+
+- update admin embed documentation to clarify usage of AGENT_EMBED_UI_URL when ADMIN_EMBED_UI_URL is unset
+- integrate SolidAgentMarkdown for rendering question text in SolidQuestionChatWidget
+- enhance AgentJobsInboxPage with filtering, sorting, and pagination features
+- refactor AgentDeploymentPanel to use props for state management and simplify form handling
+
+### Other
+
+- keep wide dialogs clear of the docked SolidX Agent panel
+- keep dropdown menus and dialogs clear of the docked SolidX Agent panel
+
+## [0.1.22-beta.4] - 2026-11-16
+
+### Added
+
+- update button layout in SolidCancelButton, SolidListView, and SolidTreeView for improved responsiveness (#308)
+- enhance AgentJobsInboxPage layout and add resuming state for improved user experience
+- enhance error handling in RunDetail and add runFailureMessage function for improved user feedback
+- add human review functionality and agent deployment management
+- enhance SolidAgentChat header layout with identity slot for improved structure
+- implement agent workspace with agent selector and header actions for improved agent management
+- enhance LinkPicker and add AddLinksDialog for improved item selection and search functionality
+- enhance agent registry editor with new layout options and improved resource handling
+- Refactor SolidX Agent chat widgets and introduce new default widgets
+
+### Fixed
+
+- show and hide responsive controls with core-ui-owned classes (#307)
+- update import path for SolidTooltip in DefaultAgentChatHeaderWidget
+
+### Other
+
+- Revert "feat: update button layout in SolidCancelButton, SolidListView, and SolidTreeView for improved responsiveness (#308)"
+- Feat/env badge (#305)
+
+## [0.1.22-beta.3] - 2026-11-04
+
+### Added
+
+- add preview toggle for skill body with Markdown support in AgentSkillRegistryEditorPage
+- enhance AgentRegistryEditor and AgentToolRegistryEditor with admin role checks and UI improvements
+
+### Fixed
+
+- update persona preview toggle button to include title attribute for better accessibility
+
+### Other
+
+- after record recover refresh issue fixes (#292)
+- make kanban header sticky (#293)
+- after record recover refresh issue fixes (#292)
+- make kanban header sticky (#293)
+- Reapply "module-package dialog: list locally modified files and require acknowledging them before an update"
+- Revert "module-package dialog: list locally modified files and require acknowledging them before an update"
+- module-package dialog: list locally modified files and require acknowledging them before an update
+
+## [0.1.22-beta.2] - 2026-10-30
+
+### Other
+
+- added Html format for import data from odoo chatter (#297)
+
+## [0.1.22-beta.1] - 2026-10-30
+
+### Fixed
+
+- enable hover effect for disabled step buttons (#296)
+
+## [0.1.22-beta.0] - 2026-10-29
+
+### Added
+
+- add loading state for history in agent chat and update styles
+
+### Fixed
+
+- allow optional fields to be skipped in validateEmbedInputs function
+- include widget_catalog in session payloads and update skillFields
+- render agent markdown tables and code blocks reliably
+- update environment variable names to use AGENT_HUB prefix for consistency
+
+### Other
+
+- 7 oct testhub feedback (#289)
+- Merge pull request #288 from SolidXAI/fix/refresh-workspace-menu-after-migration
+- Kanban dragdrop count (#283)
+- M2 m dropdown (#282)
+- Recover duplicate toast (#287)
+
+## [0.1.21] - 2026-10-26
+
+### Added
+
+- add confirmation dialog for deleting conversations in SolidAgentChat
+- add sessionOwnerKey support across components for user-specific session management
+- enhance AgentSessionChatFormWidget with refresh functionality and improved styling
+- add AgentSessionChatFormWidget component for session chat interface
+- add SolidChatterAuditMessage component with diff viewing capabilities and styling
+- added context pill for codex
+- added context pill for pi
+- added context pill for native agent
+- enhance breadcrumb rendering with user key highlighting in AdminTopHeader
+- enhance routing queries with user key and action parameters in CardItem, KanbanCard, and SolidListView components
+- update agent session comparison UI with improved layout and tooltip support
+- enhance agent configuration comparison with no-change messages for prompts, skills, and model configuration
+- add agent configuration comparison page and versions panel
+- add notification for restarting processes after provider edits
+- add AgentContextPill component to display token usage and cost metrics in the composer
+- enhance agent availability handling and improve UI for unavailable agents
+- adjust tab layout properties for improved responsiveness
+- enhance AgentSession components with pagination and loading states
+- add AgentSessionComparisonHeaderAction component and integrate into registry
+- enhance provider handling with support for custom provider names
+- add vision model identification and UI tag for agent models
+- implement admin view refresh handling across various components
+- add navigation intent handling and routing support in SolidAgent components
+- implement beforeSend contributions and public event handling in SolidAgent components
+- add module validation and error handling in various editor pages; enhance styling for AgentHubModuleField
+- enhance message context handling and add beforeSend support in SolidAgent components
+- pass module prop to AgentHubTagsField in multiple editor pages
+- add AgentHubModuleField component and integrate module selection in agent, skill, and tool registry editor pages
+- enhance ArchivedChatterMessagesPage with advanced filtering and improved UI
+
+### Fixed
+
+- refactor session rename handling to use button click and Enter key for submission
+- update type for closeTimerRef to use ReturnType for better type safety
+- the cross-session leak and concurrency issue
+- pill visibility
+- remove duplicate delete button from tree view toolbar (#278)
+- update SolidDateTimeField to use ISO string for UTC date formatting (#275)
+- show success toast after bulk recovery of soft-deleted records (#277)
+- delete button css and prevent cross-session leak
+- fix Pi context window tracking with prompt caching and remove codex pill
+- simplify notification message for agent restart requirement
+- agenthub version display and make sure agenthub ui display remains conflict free from cli integration
+- the load history error in agent and infinite console issue
+- building was hidden for antigravity cli
+- agent auto collapsing while module creation
+- redesign stop button and remove tool duration metadata from widgets
+- cursor duplicate msgs and widget rendering
+- auto hide attachment icon and remove assistant logo from chat
+- clean tool call headers and balance activity vertical spacing
+- modern clean chatbox for agent ui
+- auto model does not support fast or thinking
+- Thinking and fast toggle dynamic fetches and cleaned the hardcoded code
+- update SDK version in AgentEmbeddingPanel to v4
+- argument order issue resolved
+- show thumbnails and typed file icons in uploaded (#255)
+- runtime related issues and added provider names for session resuming
+- removed tags from payload and resolved the conflict of agenthub
+
+### Changed
+
+- remove context pill and related telemetry
+- enhance agent context tracking with token limits, session totals, and updated UI pill display
+
+### Other
+
+- Embedded form  workflowfield (#284)
+- User profile role (#285)
+- Fix/validation error overlapping (#273)
+- success toast issue fix while recover duplicate record (#286)
+- Fix/automap mobile responsive (#279)
+- misaligned custom filter button fixed (#260)
+- Fix/kanban improvements (#269)
+- Revert "success toast issue fix while recover duplicate record"
+- success toast issue fix while recover duplicate record
+- merged branch dev with 'ft-cli-provider-changes' branch
+- added the search bar for session history and edit button to rename session
+- update alignment of session id in agent ui
+- version id and model name related issues fixed
+- normalize tool names in ui
+- removing extra circular buffering animation from manage data model
+- added vision support tags for models
+- removed unneeded descriptions and version from providers
+- changed duplicate microsoft icon (#250)
+- WIP fixed mobile responsive issues (#256)
+- Refactor code structure for improved readability and maintainability
+- added cli providers support and related changes
+
+## [0.1.21-beta.5] - 2026-10-22
+
+## [0.1.21-beta.4] - 2026-10-22
+
+## [0.1.21-beta.3] - 2026-10-22
+
+### Added
+
+- add confirmation dialog for deleting conversations in SolidAgentChat
+- add sessionOwnerKey support across components for user-specific session management
+
+### Fixed
+
+- refactor session rename handling to use button click and Enter key for submission
+- update type for closeTimerRef to use ReturnType for better type safety
+
+## [0.1.21-beta.2] - 2026-10-22
+
+### Added
+
+- enhance AgentSessionChatFormWidget with refresh functionality and improved styling
+- add AgentSessionChatFormWidget component for session chat interface
+
+## [0.1.21-beta.1] - 2026-10-22
+
+### Added
+
+- add SolidChatterAuditMessage component with diff viewing capabilities and styling
+- added context pill for codex
+- added context pill for pi
+- added context pill for native agent
+- enhance breadcrumb rendering with user key highlighting in AdminTopHeader
+- enhance routing queries with user key and action parameters in CardItem, KanbanCard, and SolidListView components
+- update agent session comparison UI with improved layout and tooltip support
+- enhance agent configuration comparison with no-change messages for prompts, skills, and model configuration
+- add agent configuration comparison page and versions panel
+- add notification for restarting processes after provider edits
+- add AgentContextPill component to display token usage and cost metrics in the composer
+- enhance agent availability handling and improve UI for unavailable agents
+- adjust tab layout properties for improved responsiveness
+- enhance AgentSession components with pagination and loading states
+- add AgentSessionComparisonHeaderAction component and integrate into registry
+- enhance provider handling with support for custom provider names
+- add vision model identification and UI tag for agent models
+
+### Fixed
+
+- the cross-session leak and concurrency issue
+- pill visibility
+- remove duplicate delete button from tree view toolbar (#278)
+- update SolidDateTimeField to use ISO string for UTC date formatting (#275)
+- show success toast after bulk recovery of soft-deleted records (#277)
+- delete button css and prevent cross-session leak
+- fix Pi context window tracking with prompt caching and remove codex pill
+- simplify notification message for agent restart requirement
+- agenthub version display and make sure agenthub ui display remains conflict free from cli integration
+- the load history error in agent and infinite console issue
+- building was hidden for antigravity cli
+- agent auto collapsing while module creation
+- redesign stop button and remove tool duration metadata from widgets
+- cursor duplicate msgs and widget rendering
+- auto hide attachment icon and remove assistant logo from chat
+- clean tool call headers and balance activity vertical spacing
+- modern clean chatbox for agent ui
+- auto model does not support fast or thinking
+- Thinking and fast toggle dynamic fetches and cleaned the hardcoded code
+- argument order issue resolved
+- runtime related issues and added provider names for session resuming
+- removed tags from payload and resolved the conflict of agenthub
+
+### Changed
+
+- remove context pill and related telemetry
+- enhance agent context tracking with token limits, session totals, and updated UI pill display
+
+### Other
+
+- Embedded form  workflowfield (#284)
+- User profile role (#285)
+- Fix/validation error overlapping (#273)
+- success toast issue fix while recover duplicate record (#286)
+- Fix/automap mobile responsive (#279)
+- misaligned custom filter button fixed (#260)
+- Fix/kanban improvements (#269)
+- Revert "success toast issue fix while recover duplicate record"
+- success toast issue fix while recover duplicate record
+- merged branch dev with 'ft-cli-provider-changes' branch
+- added the search bar for session history and edit button to rename session
+- update alignment of session id in agent ui
+- version id and model name related issues fixed
+- normalize tool names in ui
+- removing extra circular buffering animation from manage data model
+- added vision support tags for models
+- removed unneeded descriptions and version from providers
+- added cli providers support and related changes
+
 ## [0.1.21-beta.0] - 2026-10-15
 
 ### Added

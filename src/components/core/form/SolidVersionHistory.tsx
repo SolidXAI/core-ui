@@ -95,7 +95,7 @@ export const SolidVersionHistory = ({ params, currentRecord }: SolidVersionHisto
             <div className="flex items-center gap-2 pb-2">
                 <h3 className="m-0 text-base font-semibold">Version History</h3>
             </div>
-            <div className="overflow-x-auto rounded border border-[var(--surface-border)]">
+            <div className="overflow-x-auto rounded-sm border border-[var(--surface-border)]">
                 <table className="w-full border-collapse text-sm">
                     <thead className="bg-[var(--surface-ground)] text-left">
                         <tr>
@@ -132,7 +132,6 @@ export const SolidVersionHistory = ({ params, currentRecord }: SolidVersionHisto
                                 <td className="p-2 text-right">
                                     <SolidButton
                                         type="button"
-                                        size="sm"
                                         variant="outline"
                                         icon="si si-eye"
                                         className="solid-icon-button"

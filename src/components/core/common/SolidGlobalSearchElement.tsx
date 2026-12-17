@@ -185,11 +185,15 @@ const transformRulesToFilters = (input: any, viewData: any) => {
         }
 
         if (rule.value !== undefined && rule.value !== null) {
+        // "Is null" / "Is not null" take no input, so their value stays null; without this they were
+        // dropped here and the list came back unfiltered. The API ignores the operand of these two.
+        const isNullCheck = rule.matchMode === '$null' || rule.matchMode === '$notNull';
+        if ((isNullCheck && rule.fieldName) || (rule.value !== undefined && rule.value !== null)) {
 
             // Ensure rule.value is always an array of primitive values.
             // Mixed arrays like ["failed", { label: "pending", value: "pending" }]
             // must be normalized before query serialization.
-            const rawValues = Array.isArray(rule?.value) ? rule.value : [rule?.value];
+            const rawValues = isNullCheck ? [true] : Array.isArray(rule?.value) ? rule.value : [rule?.value];
             let values = rawValues.map((item: any) => {
                 if (item && typeof item === "object") {
                     if (Object.prototype.hasOwnProperty.call(item, "value")) return item.value;
@@ -197,7 +201,7 @@ const transformRulesToFilters = (input: any, viewData: any) => {
                 }
                 return item;
             });
-            if (rule.matchMode !== '$in' && rule.matchMode !== '$notIn' && rule.matchMode !== '$between' && rule.matchMode !== '$null' && rule.matchMode !== '$notNull') {
+            if (rule.matchMode !== '$in' && rule.matchMode !== '$notIn' && rule.matchMode !== '$between') {
                 values = values[0];
             }
 
@@ -444,7 +448,6 @@ const SavedFilterList = ({ savedfilter, activeSavedFilterReference, activeSavedF
             <div className="solid-saved-filter-main-wrap">
                 <SolidButton
                     variant="ghost"
-                    size="sm"
                     className={`solid-saved-filter-main w-full ${isActive ? "is-active" : ""} ${isFocused ? "solid-search-overlay-option-active" : ""}`}
                     id={optionId}
                     role="option"
@@ -483,7 +486,6 @@ const SavedFilterList = ({ savedfilter, activeSavedFilterReference, activeSavedF
                     <>
                         <SolidButton
                             variant="outline"
-                            size="sm"
                             className="solid-saved-filter-icon-btn"
                             onMouseDown={(e) => {
                                 e.preventDefault();
@@ -495,7 +497,6 @@ const SavedFilterList = ({ savedfilter, activeSavedFilterReference, activeSavedF
                         </SolidButton>
                         <SolidButton
                             variant="outline"
-                            size="sm"
                             className="solid-saved-filter-icon-btn is-danger"
                             onMouseDown={(e) => {
                                 e.preventDefault();
@@ -667,6 +668,8 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
 
     const [fields, setFields] = useState<any[]>([]);
     const [searchableFields, setSearchableFields] = useState<any[]>([]);
+    // The view the fields were last built for, so typed text is cleared only on a switch to another view.
+    const lastViewKeyRef = useRef<string | null>(null);
     const [groupableFields, setGroupableFields] = useState<GroupableField[]>([]);
 
     const [groupingRules, setGroupingRules] = useState<GroupingRule[]>(defaultGroupingRules);
@@ -705,6 +708,7 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
     const [activeSavedFilters, setActiveSavedFilters] = useState<any[]>([]);
     const [editingSavedFilterKey, setEditingSavedFilterKey] = useState<string | null>(null);
     const [showSavedFilterComponent, setShowSavedFilterComponent] = useState<boolean>(false);
+    const [chipOrder, setChipOrder] = useState<string[]>([]);
 
 
     const [savedFilterTobeDeleted, setSavedFilterTobeDeleted] = useState<any | null>(null);
@@ -716,7 +720,6 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
     const [showChipManager, setShowChipManager] = useState(false);
     const chipManagerRef = useRef<HTMLDivElement | null>(null);
     const chipManagerTriggerRef = useRef<HTMLButtonElement | null>(null);
-
     const focusSearchInput = () => {
         requestAnimationFrame(() => {
             searchInputRef.current?.focus();
@@ -860,6 +863,21 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
     const getSavedFilterKey = (savedFilter: any) =>
         savedFilter?.systemKey ? `system:${savedFilter.systemKey}` : `id:${savedFilter?.id}`;
 
+    const getSearchChipId = (columnName: string) => `search:${columnName}`;
+    const getSavedFilterChipId = (savedFilter: any) => `saved-filter:${getSavedFilterKey(savedFilter)}`;
+
+    const markAppliedChip = (chipId: string) => {
+        setChipOrder((prev) => prev.includes(chipId) ? prev : [...prev, chipId]);
+    };
+
+    const getOrderedChipIds = (activeChipIds: string[], order: string[]) => {
+        const uniqueActiveChipIds = Array.from(new Set(activeChipIds));
+        return [
+            ...uniqueActiveChipIds.filter((id) => !order.includes(id)),
+            ...order.filter((id) => uniqueActiveChipIds.includes(id)),
+        ];
+    };
+
     const getPersistedSavedFilterItems = (queryObject: any): any[] => {
         if (!allowMultipleSavedFilters) return [];
         if (Array.isArray(queryObject?.saved_filter_items)) {
@@ -977,6 +995,7 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
 
         setGroupingRules((prev) => areFilterStateValuesEqual(prev, nextGroupingRules) ? prev : nextGroupingRules);
         setAggregationRules((prev) => areFilterStateValuesEqual(prev, nextAggregationRules) ? prev : nextAggregationRules);
+        setChipOrder((prev) => Array.isArray(queryObject?.chip_order) && !areFilterStateValuesEqual(prev, queryObject.chip_order) ? queryObject.chip_order : prev);
     }, [allowMultipleSavedFilters, availableSavedFilters, initialState, viewData]);
 
     const resetAppliedFilters = ({ preserveGrouping = false }: { preserveGrouping?: boolean } = {}) => {
@@ -992,6 +1011,7 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
         setCurrentSavedFilterRules(null);
         setActiveSavedFilters([]);
         setEditingSavedFilterKey(null);
+        setChipOrder([]);
         if (!preserveGrouping) {
             setGroupingRules(defaultGroupingRules);
             setAggregationRules(defaultAggregationRules);
@@ -1071,7 +1091,16 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
 
     useEffect(() => {
         if (viewData?.data?.solidFieldsMetadata) {
-            setInputValue("");
+            const solidView = viewData?.data?.solidView;
+            const viewKey = solidView?.id != null
+                ? String(solidView.id)
+                : `${solidView?.model?.singularName ?? ""}:${solidView?.type ?? ""}:${solidView?.name ?? ""}`;
+            // Clear typed text only when switching to a different view. The first load of this view's
+            // metadata (or a refetch of it) must keep whatever the user typed while it was loading.
+            if (lastViewKeyRef.current !== null && lastViewKeyRef.current !== viewKey) {
+                setInputValue("");
+            }
+            lastViewKeyRef.current = viewKey;
             let fieldsData = viewData?.data?.solidFieldsMetadata;
             // console.log(`fiels data while rendering solid global search element: `);
             // console.log(fieldsData);
@@ -1235,6 +1264,7 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
             // Support comma-separated values: split, trim and add as separate chips
             const values = inputValue.split(",").map(v => v.trim()).filter(v => v !== "");
             const fieldName = columnName || fallbackField.fieldName;
+            markAppliedChip(getSearchChipId(fieldName));
             const chipsToAdd = values.map(v => ({
                 columnName: fieldName,
                 value: v,
@@ -1274,6 +1304,7 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
         //     };
         // }
         setCustomFilter(finalCustomFilter);
+        markAppliedChip("custom-filter");
         setShowGlobalSearchElement(false);
         setHasSearched(true)
         setRefreshKey((prev) => prev + 1)
@@ -1312,6 +1343,9 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
         setShowGroupFilterElement(false);
         setGroupingRules(groupingRules);
         setAggregationRules(aggregationRules);
+        if (groupingRules.some((rule) => rule.fieldName !== null)) {
+            markAppliedChip("grouping-rules");
+        }
         setRefreshKey((prev) => prev + 1)
     }
 
@@ -1379,6 +1413,26 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
             if (!allowMultipleSavedFilters && currentSavedFilterData?.name) {
                 finalFilter.saved_filter_name = currentSavedFilterData.name;
             }
+            const activeChipIds = new Set<string>();
+            activeSavedFilters.forEach((item: any) => {
+                if (item?.data?.name) activeChipIds.add(getSavedFilterChipId(item.data));
+            });
+            if (!allowMultipleSavedFilters && currentSavedFilterData?.name) {
+                activeChipIds.add(getSavedFilterChipId(currentSavedFilterData));
+            }
+            if (predefinedSearchChip?.name && predefinedSearchChip?.value) {
+                activeChipIds.add("predefined-search");
+            }
+            if (customFilter && customRuleCount > 0) {
+                activeChipIds.add("custom-filter");
+            }
+            if (groupingRules.some((rule) => rule.fieldName !== null)) {
+                activeChipIds.add("grouping-rules");
+            }
+            searchChips.forEach((chip: any) => {
+                if (chip?.columnName) activeChipIds.add(getSearchChipId(chip.columnName));
+            });
+            finalFilter.chip_order = getOrderedChipIds(Array.from(activeChipIds), chipOrder);
             handleApplyCustomFilter(finalFilter, true);
             setHasSearched(false)
             // }
@@ -1479,6 +1533,7 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
             saved_filter_id: savedFilter?.id ?? null,
             saved_filter_system_key: savedFilter?.systemKey ?? null,
             saved_filter_name: savedFilter?.name ?? null,
+            chip_order: [getSavedFilterChipId(savedFilter)],
         };
         delete persistedFilter.finalFullFilter;
         setFilterObjectToLocalStorage(persistedFilter);
@@ -1499,6 +1554,7 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
             saved_filter_id: null,
             saved_filter_system_key: null,
             saved_filter_name: null,
+            chip_order: chipOrder.filter((id) => !id.startsWith("saved-filter:")),
         };
         delete persistedFilter.finalFullFilter;
         setFilterObjectToLocalStorage(persistedFilter);
@@ -1747,6 +1803,7 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
             const key = getSavedFilterKey(savedfilter);
             const nextItem = { data: savedfilter, query: filterJson, variables };
             const existingItem = activeSavedFilters.find((item: any) => getSavedFilterKey(item.data) === key);
+            markAppliedChip(getSavedFilterChipId(savedfilter));
             if (existingItem && areFilterStateValuesEqual(existingItem.query, filterJson) && areFilterStateValuesEqual(existingItem.variables, variables)) {
                 return true;
             }
@@ -1793,6 +1850,7 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
         setCurrentSavedFilterData(savedfilter);
         setCurrentSavedFilterQuery(filterJson);
         setCurrentSavedFilterVariables(variables);
+        setChipOrder([getSavedFilterChipId(savedfilter)]);
         persistActiveSavedFilter(savedfilter, filterJson, variables);
         setShowOverlay(false);
         setHasSearched(true);
@@ -1994,7 +2052,19 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
             });
         });
 
-        return items;
+        const orderedChipIds = getOrderedChipIds(items.map((item) => item.id), chipOrder);
+
+        return items
+            .map((item, index) => ({ item, index }))
+            .sort((a, b) => {
+                const orderA = orderedChipIds.indexOf(a.item.id);
+                const orderB = orderedChipIds.indexOf(b.item.id);
+                if (orderA !== -1 && orderB !== -1 && orderA !== orderB) return orderA - orderB;
+                if (orderA !== -1 && orderB === -1) return -1;
+                if (orderA === -1 && orderB !== -1) return 1;
+                return a.index - b.index;
+            })
+            .map(({ item }) => item);
     }, [
         currentSavedFilterData,
         activeSavedFilters,
@@ -2005,6 +2075,7 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
         groupingRules,
         groupedSearchChips,
         searchableFields,
+        chipOrder,
     ]);
 
     const MAX_VISIBLE_CHIPS = 3;
@@ -2073,6 +2144,7 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
             const trimmed = inputValue?.trim();
             if (!trimmed) return;
             const values = trimmed.split(",").map((v) => v.trim()).filter((v) => v !== "");
+            markAppliedChip(getSearchChipId(value.fieldName));
             const chipsToAdd = values.map(v => ({
                 columnName: value.fieldName,
                 value: v,
@@ -2214,6 +2286,7 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
                 name: predefinedSearch.name,
                 value: inputValue.trim()
             });
+            markAppliedChip("predefined-search");
 
             setPredefinedSearchBaseFilter(processedFilter);
 
@@ -2352,7 +2425,6 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
                                 />
                                 <SolidButton
                                     variant="outline"
-                                    size="sm"
                                     onMouseDown={(e) => {
                                         // Preserve input focus so overlay keyboard navigation continues to work.
                                         e.preventDefault();
@@ -2435,7 +2507,6 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
                                                             role="option"
                                                             aria-selected={focusedIndex === optionIndex}
                                                             variant="ghost"
-                                                            size="sm"
                                                             className={`text-color solid-search-overlay-option ${focusedIndex === optionIndex ? "solid-search-overlay-option-active" : ""}`}
                                                             onMouseDown={(e) => {
                                                                 e.preventDefault();
@@ -2481,7 +2552,6 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
                                                         role="option"
                                                         aria-selected={focusedIndex === optionIndex}
                                                         variant="ghost"
-                                                        size="sm"
                                                         className={`text-color solid-search-overlay-option ${focusedIndex === optionIndex ? "solid-search-overlay-option-active" : ""}`}
                                                         onMouseDown={(e) => {
                                                             e.preventDefault();
@@ -2744,13 +2814,12 @@ export const SolidGlobalSearchElement = forwardRef(({ viewData, viewType, handle
                     </SolidDialogHeader>
                     <SolidDialogSeparator />
                     <SolidDialogFooter className="justify-center">
-                        <SolidButton variant="destructive" size="sm" onClick={deleteSavedFilter}>
+                        <SolidButton variant="destructive" onClick={deleteSavedFilter}>
                             <Check size={14} />
                             Yes
                         </SolidButton>
                         <SolidButton
                             variant="outline"
-                            size="sm"
                             onClick={() => {
                                 setIsDeleteSQDialogVisible(false);
                                 setSavedFilterTobeDeleted(null);

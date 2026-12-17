@@ -72,7 +72,7 @@ export default function MqMessageKanbanQuickFilterHeaderAction({
       </SolidDialogHeader>
       <SolidDialogSeparator />
       <SolidDialogBody>
-        <div className="space-y-5">
+        <div className="flex flex-col gap-5">
           <fieldset>
             <legend className="mb-2 text-sm font-semibold">Stage</legend>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -88,11 +88,11 @@ export default function MqMessageKanbanQuickFilterHeaderAction({
               ))}
             </div>
           </fieldset>
-          <label className="block space-y-1 text-sm">
+          <label className="flex flex-col gap-1 text-sm">
             <span className="font-semibold">Message broker</span>
             <SolidInput value={messageBroker} onChange={(event) => setMessageBroker(event.target.value)} placeholder="Exact broker name" />
           </label>
-          <label className="block space-y-1 text-sm">
+          <label className="flex flex-col gap-1 text-sm">
             <span className="font-semibold">Message type</span>
             <SolidInput value={messageType} onChange={(event) => setMessageType(event.target.value)} placeholder="Exact message type" />
           </label>

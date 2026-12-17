@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { camelCase } from "lodash";
-import { useLocation } from "react-router-dom";
+import { useLocation } from "react-router";
 
 export type AgentInputContext = Record<string, unknown>;
 

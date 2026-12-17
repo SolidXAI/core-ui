@@ -12,7 +12,7 @@ const ChatterWidgetPlaceholder = ({ messageBody }: { messageBody: string | null 
     }
 
     return (
-        <pre className="m-0 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded p-2 text-xs">
+        <pre className="m-0 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-sm p-2 text-xs">
             {displayBody}
         </pre>
     );

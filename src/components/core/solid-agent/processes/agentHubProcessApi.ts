@@ -57,6 +57,29 @@ export async function stopAgentHubProcessRowAction(event: any) {
   return stopAgentHubProcess(String(processId));
 }
 
+export type StopSelectedAgentHubProcessesResult = {
+  requested: number;
+  stopped: number;
+  failed: number;
+  skipped: number;
+};
+
+export async function stopSelectedAgentHubProcesses(event: any): Promise<StopSelectedAgentHubProcessesResult> {
+  const selectedRecords = Array.isArray(event?.selectedRecords) ? event.selectedRecords : [];
+  const readyRecords = selectedRecords.filter((record: any) => String(record?.status ?? "").toLowerCase() === "ready");
+  const processIds = Array.from(new Set<string>(readyRecords.map((record: any) => String(record?.processId ?? "").trim()).filter((processId: string) => processId.length > 0)));
+
+  const results = await Promise.allSettled(processIds.map((processId) => stopAgentHubProcess(processId)));
+  const stopped = results.filter((result) => result.status === "fulfilled").length;
+
+  return {
+    requested: processIds.length,
+    stopped,
+    failed: results.length - stopped,
+    skipped: selectedRecords.length - processIds.length,
+  };
+}
+
 export async function restartAgentHubProcessRowAction(event: any) {
   const processId = event?.rowData?.processId;
   if (!processId) throw new Error("This process has no runtime process ID.");

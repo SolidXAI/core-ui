@@ -36,6 +36,7 @@ export class AgentSocket {
     private checkingProcessAvailability = false;
     private unacknowledgedMessage: AgentAction | null = null;
     private onSessionExpiredHook: (() => void) | null = null;
+    private pendingSessionUpdate = false;
 
     private offAuthChange: () => void;
     private readonly debugEmbed: boolean;
@@ -73,8 +74,8 @@ export class AgentSocket {
         const runtime = this.runtime;
         void this.sendRaw(
             this.sessionId
-                ? { action: "resume_session", session_id: this.sessionId, provider, model, runtime, ...this.sessionOptions }
-                : { action: "start_session", provider, model, runtime, ...this.sessionOptions }
+                ? { action: "resume_session", session_id: this.sessionId, provider, model, runtime, widget_catalog: this.widgetCatalog, ...this.sessionOptions }
+                : { action: "start_session", provider, model, runtime, widget_catalog: this.widgetCatalog, ...this.sessionOptions }
         );
     }
 
@@ -172,6 +173,17 @@ export class AgentSocket {
                 if (m) this.model = m;
                 if (eventType === "session_started") {
                     this.sessionReady = true;
+                    if (this.pendingSessionUpdate && this.sessionId) {
+                        this.pendingSessionUpdate = false;
+                        void this.sendRaw({
+                            action: "update_session",
+                            session_id: this.sessionId,
+                            provider: this.provider ?? undefined,
+                            model: this.model ?? undefined,
+                            runtime: this.runtime,
+                            ...this.sessionOptions,
+                        });
+                    }
                     this.flushQueue();
                 }
             } else if (eventType === "error" && /agent token/i.test(String(payload?.error ?? ""))) {
@@ -202,6 +214,7 @@ export class AgentSocket {
                     provider,
                     model,
                     runtime: this.runtime,
+                    widget_catalog: this.widgetCatalog,
                     ...this.sessionOptions,
                 });
                 return;
@@ -232,6 +245,12 @@ export class AgentSocket {
                 this.setStatus("idle");
                 return;
             }
+            if (event.code === 1012 || event.code === 4421) {
+                // A new worker needs a new token. A sent turn may already have run.
+                this.unacknowledgedMessage = null;
+                clearAgentAuth(this.agentUrl);
+                return;
+            }
             this.scheduleReconnect();
         };
 
@@ -256,6 +275,16 @@ export class AgentSocket {
         }
     }
 
+    /**
+     * Sends only on a ready socket and session, returning false instead of queueing: live-view input
+     * and control requests must not replay late after a reconnect.
+     */
+    sendNow(action: AgentAction): boolean {
+        if (this.closedByUser || this.ws?.readyState !== WebSocket.OPEN || !this.sessionId || !this.sessionReady) return false;
+        void this.sendRaw(action, false);
+        return true;
+    }
+
     /** Starts a fresh conversation (drops the current session id). */
     newSession(opts?: { provider?: string; model?: string } & AgentSessionOptions) {
         if (opts?.provider) this.provider = opts.provider;
@@ -267,12 +296,14 @@ export class AgentSocket {
         this.unacknowledgedMessage = null;
         this.sessionId = null;
         this.sessionReady = false;
+        this.pendingSessionUpdate = false;
         this.queue = [];
         const payload: AgentAction = {
             action: "start_session",
             provider: this.provider ?? undefined,
             model: this.model ?? undefined,
             runtime: this.runtime,
+            widget_catalog: this.widgetCatalog,
             ...this.sessionOptions,
         };
         if (this.ws?.readyState === WebSocket.OPEN) void this.sendRaw(payload);
@@ -294,6 +325,8 @@ export class AgentSocket {
                 runtime: this.runtime,
                 ...this.sessionOptions,
             });
+        } else if (!this.sessionId) {
+            this.pendingSessionUpdate = true;
         }
     }
 
@@ -307,6 +340,7 @@ export class AgentSocket {
         }
         this.sessionId = sessionId;
         this.sessionReady = false;
+        this.pendingSessionUpdate = false;
         if (this.ws?.readyState === WebSocket.OPEN) {
             void this.sendRaw({
                 action: "resume_session",
@@ -314,6 +348,7 @@ export class AgentSocket {
                 provider: this.provider ?? undefined,
                 model: this.model ?? undefined,
                 runtime: this.runtime,
+                widget_catalog: this.widgetCatalog,
                 ...this.sessionOptions,
             });
         } else {
@@ -355,11 +390,11 @@ export class AgentSocket {
         });
     }
 
-    private async sendRaw(action: AgentAction) {
+    private async sendRaw(action: AgentAction, queueOnFailure = true) {
         const agentToken = (await loadAgentAuth(this.agentUrl))?.agentToken;
         if (!agentToken || this.ws?.readyState !== WebSocket.OPEN) {
             if (this.debugEmbed) console.warn("[agent-embed][runtime] skipped outbound frame", { action: action.action, hasAgentToken: !!agentToken, socketOpen: this.ws?.readyState === WebSocket.OPEN });
-            if (action.action !== "start_session" && action.action !== "resume_session") this.queue.push(action);
+            if (queueOnFailure && action.action !== "start_session" && action.action !== "resume_session") this.queue.push(action);
             return;
         }
         if (this.debugEmbed) console.info("[agent-embed][runtime] sending WebSocket action", { action: action.action });

@@ -36,8 +36,7 @@ export const SolidCreateButton = ({ createButtonUrl, createActionQueryParams, so
                     type="button"
                     icon={icon}
                     leftIcon={!icon ? defaultIcon : undefined}
-                    className={`${className} max-[576px]:hidden sm:hidden lg:flex`}
-                    size='sm'
+                    className={`${className} flex solid-hide-below-lg`}
                 >
                     {label}
                 </SolidButton>
@@ -45,10 +44,10 @@ export const SolidCreateButton = ({ createButtonUrl, createActionQueryParams, so
                 {/* Mobile Version */}
                 <SolidButton
                     type="button"
+                    variant="surface"
                     icon={icon}
                     leftIcon={!icon ? defaultIcon : undefined}
-                    className={`${className} lg:hidden solid-icon-button `}
-                    size='sm'
+                    className={`${className} solid-hide-from-lg solid-icon-button`}
                 />
 
                 {/* {responsiveIconOnly ? (
@@ -57,16 +56,14 @@ export const SolidCreateButton = ({ createButtonUrl, createActionQueryParams, so
                             type="button"
                             icon={icon}
                             leftIcon={!icon ? defaultIcon : undefined}
-                            className={`${className} lg:hidden solid-icon-button `}
-                            size='sm'
+                            className={`${className} solid-hide-from-lg solid-icon-button`}
                         />
 
                         <SolidButton
                             type="button"
                             icon={icon}
                             leftIcon={!icon ? defaultIcon : undefined}
-                            className={`${className} hidden lg:inline-flex`}
-                            size='sm'
+                            className={`${className} inline-flex solid-hide-below-lg`}
                         >
                             {label}
                         </SolidButton>
@@ -77,7 +74,6 @@ export const SolidCreateButton = ({ createButtonUrl, createActionQueryParams, so
                         icon={icon}
                         leftIcon={!icon ? defaultIcon : undefined}
                         className={`${className}`}
-                        size='sm'
                     >
                         {label}
                     </SolidButton>

@@ -1,6 +1,6 @@
 import styles from './chatter.module.css'
 import { usePostChatterMessageMutation } from '../../../redux/api/solidChatterMessageApi'
-import { useEffect, useState, useRef } from 'react'
+import { useState, useRef } from 'react'
 import { ERROR_MESSAGES } from '../../../constants/error-messages'
 import { SolidButton, SolidTextarea } from '../../shad-cn-ui'
 import { FileText, Paperclip, X } from 'lucide-react'
@@ -25,7 +25,7 @@ export const SolidMessageComposer = ({ type, modelSingularName, refetch, id, onC
     const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
     // const { data: viewLayoutData } = useGetSolidViewLayoutQuery(null);
-    const [postChatterMessage, { isLoading, isSuccess }] = usePostChatterMessageMutation();
+    const [postChatterMessage, { isLoading }] = usePostChatterMessageMutation();
     const {
         mentions,
         mentionRange,
@@ -72,6 +72,9 @@ export const SolidMessageComposer = ({ type, modelSingularName, refetch, id, onC
             });
 
             await postChatterMessage(formData).unwrap();
+            // Refresh the list here, not from an isSuccess effect: onCancel() below closes (unmounts) the composer, and with
+            // RTK 2 / react-redux 9 the isSuccess render can arrive after that, so the effect never ran and the new message never showed.
+            refetch?.();
             setMessage('');
             setSelectedFiles([]);
             resetMentions();
@@ -97,12 +100,6 @@ export const SolidMessageComposer = ({ type, modelSingularName, refetch, id, onC
         resetMentions();
         onCancel?.();
     };
-
-    useEffect(() => {
-        if (isSuccess) {
-            refetch()
-        }
-    }, [isSuccess]);
 
     const formatFileSize = (size: number) => {
         if (!size) return "";
@@ -174,7 +171,6 @@ export const SolidMessageComposer = ({ type, modelSingularName, refetch, id, onC
                         <SolidButton
                             type="button"
                             variant="outline"
-                            size="sm"
                             className="solid-icon-button"
                             leftIcon={<Paperclip size={14} />}
                             onClick={() => fileInputRef.current?.click()}
@@ -186,7 +182,6 @@ export const SolidMessageComposer = ({ type, modelSingularName, refetch, id, onC
                     <div className='flex items-center gap-2'>
                         <SolidButton
                             type='submit'
-                            size='sm'
                             className='gap-2 solid-purple-button'
                             variant='primary'
                             loading={isLoading}
@@ -196,7 +191,6 @@ export const SolidMessageComposer = ({ type, modelSingularName, refetch, id, onC
                         </SolidButton>
                         <SolidButton
                             type='button'
-                            size='sm'
                             variant='ghost'
                             onClick={resetComposer}
                         >
@@ -219,7 +213,6 @@ export const SolidMessageComposer = ({ type, modelSingularName, refetch, id, onC
                             <SolidButton
                                 type="button"
                                 variant="ghost"
-                                size="sm"
                                 className="solid-icon-button"
                                 leftIcon={<X size={12} />}
                                 onClick={() => setSelectedFiles(prev => prev.filter((_, i) => i !== index))}

@@ -44,3 +44,6 @@ dist-tests
 
 solid-ui
 .claude
+
+# Local agent context file (repo root only)
+/AGENTS.md

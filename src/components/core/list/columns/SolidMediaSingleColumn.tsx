@@ -36,7 +36,7 @@ const MediaWithFallback = ({
                 <img
                     src={src}
                     alt={alt}
-                    className="rounded shadow-md"
+                    className="rounded-sm shadow-md"
                     width={40}
                     height={40}
                     style={{ objectFit: "cover", cursor: "pointer" }}
@@ -52,7 +52,7 @@ const MediaWithFallback = ({
                     src={src}
                     width={40}
                     height={40}
-                    className="rounded shadow-md"
+                    className="rounded-sm shadow-md"
                     style={{ objectFit: "cover", cursor: "pointer" }}
                     onError={() => setIsBroken(true)}
                     onClick={handleClick}
@@ -64,7 +64,7 @@ const MediaWithFallback = ({
         if (previewKind === "audio") {
             return (
                 <div
-                    className="flex items-center justify-center rounded shadow-md"
+                    className="flex items-center justify-center rounded-sm shadow-md"
                     style={{ width: 40, height: 40, cursor: "pointer", background: "color-mix(in srgb, var(--muted) 18%, var(--card) 82%)" }}
                     onClick={handleClick}
                 >

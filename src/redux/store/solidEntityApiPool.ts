@@ -1,4 +1,4 @@
-import type { AnyAction, Dispatch, Middleware, Reducer } from "@reduxjs/toolkit";
+import type { UnknownAction, Dispatch, Middleware, Reducer } from "@reduxjs/toolkit";
 import type { DynamicEntityApiMiddlewareManager } from "./dynamicEntityApiMiddleware";
 import type { DynamicReducerManager } from "./dynamicReducerManager";
 
@@ -9,7 +9,7 @@ type SolidEntityApi = {
   reducer: Reducer;
   middleware: Middleware;
   util?: {
-    resetApiState?: () => AnyAction;
+    resetApiState?: () => UnknownAction;
   };
 };
 

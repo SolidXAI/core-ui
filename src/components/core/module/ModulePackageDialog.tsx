@@ -293,6 +293,7 @@ export function ModulePackageImportContent({
   const [transactionKey, setTransactionKey] = useState<string | null>(null);
   const [overwriteExisting, setOverwriteExisting] = useState(false);
   const [acknowledgeVersionChange, setAcknowledgeVersionChange] = useState(false);
+  const [acknowledgeLocalChanges, setAcknowledgeLocalChanges] = useState(false);
   const [pruneOnSeed, setPruneOnSeed] = useState(false);
   const [showAllFiles, setShowAllFiles] = useState(false);
   const [isRestoreConfirmOpen, setRestoreConfirmOpen] = useState(false);
@@ -352,7 +353,10 @@ export function ModulePackageImportContent({
   const versionComparison = previewResponse?.versionComparison ?? previewResponse?.preview?.versionComparison ?? null;
   const requiresVersionAcknowledgement = Boolean(previewResponse?.preview?.requiresVersionAcknowledgement);
   // Clicking the Update button approves the shown version; risky updates also need an explicit acknowledgement.
-  const isUpdateApproved = !isUpdate || !requiresVersionAcknowledgement || acknowledgeVersionChange;
+  // Package files edited since the last install are replaced by the update; the user has to confirm that too.
+  const locallyModifiedReplaced: string[] = previewResponse?.preview?.fileSync?.locallyModifiedReplaced ?? [];
+  const isUpdateApproved = !isUpdate
+    || ((!requiresVersionAcknowledgement || acknowledgeVersionChange) && (locallyModifiedReplaced.length === 0 || acknowledgeLocalChanges));
   const backup = previewResponse?.backup ?? null;
 
   const canImport = steps.preview.status !== "pending" && isArchiveValid && isUpdateApproved && steps.import.status !== "success" && !isProcessing && !isPreviewing;
@@ -411,6 +415,7 @@ export function ModulePackageImportContent({
       setTransactionKey(response?.transactionKey ?? null);
       setOverwriteExisting(false);
       setAcknowledgeVersionChange(false);
+      setAcknowledgeLocalChanges(false);
       setShowAllFiles(false);
       setFinalSummary(null);
       setSteps(hydrateStepsFromTransaction(response, fallbackMode));
@@ -616,7 +621,7 @@ export function ModulePackageImportContent({
 
       const response = await confirmModulePackageImport(
         isUpdate
-          ? { transactionKey, confirmedVersion: incomingVersion, acknowledgeVersionChange }
+          ? { transactionKey, confirmedVersion: incomingVersion, acknowledgeVersionChange, acknowledgeLocalChanges }
           : { transactionKey, overwriteExisting },
       ).unwrap();
 
@@ -772,7 +777,6 @@ export function ModulePackageImportContent({
             <div className="solid-module-package-dropzone__actions">
               <SolidButton
                 type="button"
-                size="small"
                 variant="outline"
                 onClick={(event) => {
                   event.stopPropagation();
@@ -799,7 +803,6 @@ export function ModulePackageImportContent({
             </div>
             <SolidButton
               type="button"
-              size="small"
               variant="ghost"
               onClick={() => {
                 setSelectedFile(null);
@@ -807,6 +810,7 @@ export function ModulePackageImportContent({
                 setTransactionKey(null);
                 setOverwriteExisting(false);
                 setAcknowledgeVersionChange(false);
+                setAcknowledgeLocalChanges(false);
                 setFinalSummary(null);
                 setSelectedStep("preview");
                 setSteps(createInitialSteps(fallbackMode));
@@ -846,6 +850,22 @@ export function ModulePackageImportContent({
 
             <div className="solid-module-package-checklist">
               {isUpdate ? renderVersionApproval() : null}
+
+              {isUpdate && isArchiveValid && locallyModifiedReplaced.length > 0 ? (
+                <div className="solid-module-package-notice is-warning">
+                  <div className="solid-module-package-notice__title">Files changed locally will be replaced</div>
+                  <ul className="solid-module-package-inline-list">
+                    {locallyModifiedReplaced.map((file) => (
+                      <li key={file}>{file}</li>
+                    ))}
+                  </ul>
+                  <SolidCheckbox
+                    checked={acknowledgeLocalChanges}
+                    onChange={(event) => setAcknowledgeLocalChanges(event.currentTarget.checked)}
+                    label="I understand these files will be replaced. The backup keeps my versions."
+                  />
+                </div>
+              ) : null}
               {isUpdate ? renderChangeSummary() : null}
 
               <div className="solid-module-package-checklist__section">
@@ -898,7 +918,7 @@ export function ModulePackageImportContent({
 
             {isUpdate ? (
               <div>
-                <SolidButton type="button" size="small" variant="ghost" onClick={() => setShowAllFiles((current) => !current)}>
+                <SolidButton type="button" variant="ghost" onClick={() => setShowAllFiles((current) => !current)}>
                   {showAllFiles ? "Hide package files" : `Show all package files (${previewResponse?.preview?.fileTree?.length ?? 0})`}
                 </SolidButton>
               </div>
@@ -924,7 +944,6 @@ export function ModulePackageImportContent({
       return (
         <SolidButton
           type="button"
-          size="small"
           onClick={() => setSelectedStep("import")}
           disabled={!canContinueFromPreview || !isUpdateApproved}
           rightIcon={<Sparkles size={14} />}
@@ -937,7 +956,6 @@ export function ModulePackageImportContent({
     const restoreButton = backup && !isRestoreConfirmOpen ? (
       <SolidButton
         type="button"
-        size="small"
         variant="ghost"
         onClick={() => setRestoreConfirmOpen(true)}
         disabled={!canRestore}
@@ -955,7 +973,6 @@ export function ModulePackageImportContent({
       return (
         <SolidButton
           type="button"
-          size="small"
           onClick={handleStartImport}
           disabled={!canImport}
           loading={isProcessing && steps.import.status === "running"}
@@ -972,7 +989,6 @@ export function ModulePackageImportContent({
           {restoreButton}
           <SolidButton
             type="button"
-            size="small"
             variant="outline"
             onClick={handleRunBuild}
             disabled={!canRunBuild}
@@ -990,7 +1006,6 @@ export function ModulePackageImportContent({
           {restoreButton}
           <SolidButton
             type="button"
-            size="small"
             variant="outline"
             onClick={handleRunSeed}
             disabled={!canRunSeed}
@@ -1020,12 +1035,11 @@ export function ModulePackageImportContent({
           <li>After the restart, refresh this page and run build and seed again. Prune is turned on for that seed.</li>
         </ul>
         <div className="solid-module-package-notice__actions">
-          <SolidButton type="button" size="small" variant="ghost" onClick={() => setRestoreConfirmOpen(false)} disabled={isProcessing}>
+          <SolidButton type="button" variant="ghost" onClick={() => setRestoreConfirmOpen(false)} disabled={isProcessing}>
             Cancel
           </SolidButton>
           <SolidButton
             type="button"
-            size="small"
             variant="destructive"
             onClick={handleRestore}
             disabled={!canRestore}
@@ -1169,7 +1183,6 @@ export function ModulePackageImportContent({
                 <span className="solid-module-package-summary__copy">{finalSummary}</span>
                 <SolidButton
                   type="button"
-                  size="small"
                   variant="outline"
                   leftIcon={<RefreshCw size={14} />}
                   onClick={() => window.location.reload()}

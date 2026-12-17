@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Outlet, useNavigate } from "react-router-dom";
+import { Outlet, useNavigate } from "react-router";
 import { useSession } from "../../hooks/useSession";
 import { SolidLoadingState } from "../../components/common/SolidLoadingState";
 

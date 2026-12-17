@@ -38,7 +38,7 @@ export const SolidChatter = ({ modelSingularName, id, refreshChatterMessage, set
     });
     const [isMobileViewport, setIsMobileViewport] = useState(false);
 
-    const [getchatterMessage, { isLoading: isChatterLoading }] = useLazyGetchatterMessageQuery();
+    const [getchatterMessage, { isLoading: isChatterLoading, isFetching: isChatterFetching }] = useLazyGetchatterMessageQuery();
 
     useEffect(() => {
         const updateViewport = () => setIsMobileViewport(window.innerWidth <= 1199);
@@ -216,12 +216,12 @@ export const SolidChatter = ({ modelSingularName, id, refreshChatterMessage, set
         return (
         <div className='flex h-full items-center justify-center'>
             <div className='flex flex-col items-center gap-2 px-3 text-center text-color-secondary'>
-                <div className='rounded bg-[var(--primary-color-text)] p-2 text-[var(--primary-color)]'>
+                <div className='rounded-sm bg-[var(--primary-color-text)] p-2 text-[var(--primary-color)]'>
                     <Inbox size={20} />
                 </div>
                 <p className='m-0 text-base font-medium text-color'>No activity yet</p>
                 <p className='m-0 text-sm'>Log your first internal note or send a message to get things started.</p>
-                <SolidButton size='sm' variant='outline' onClick={() => handleTabClick('log')}>
+                <SolidButton variant='outline' onClick={() => handleTabClick('log')}>
                     {isLogComposerOpen ? 'Cancel' : 'Log a note'}
                 </SolidButton>
             </div>
@@ -266,7 +266,6 @@ export const SolidChatter = ({ modelSingularName, id, refreshChatterMessage, set
                 <div className='flex justify-center'>
                     <SolidButton
                         type='button'
-                        size='sm'
                         variant='outline'
                         onClick={handleLoadMore}
                     >
@@ -278,7 +277,7 @@ export const SolidChatter = ({ modelSingularName, id, refreshChatterMessage, set
     );
 
     return (
-        <div className='h-full'>
+        <div className='solid-chatter-panel h-full'>
             <SolidChatterHeader
                 id={id}
                 refetch={fetchData}
@@ -291,7 +290,7 @@ export const SolidChatter = ({ modelSingularName, id, refreshChatterMessage, set
                 title={title}
                 modelUserKey={modelUserKey}
             />
-            <div className='solid-chatter-body' style={{
+            <div className='solid-chatter-body solid-chatter-activity' style={{
                 height:
                     isMobileViewport
                         ? (visibleBox === 'email-message'
@@ -305,7 +304,7 @@ export const SolidChatter = ({ modelSingularName, id, refreshChatterMessage, set
                                 ? 'calc(100vh - 292px)'
                                 : 'calc(100vh - 127px)'),
             }}>
-                {isChatterLoading
+                {isChatterLoading || isChatterFetching
                     ? renderLoadingState()
                     : !canViewMessages
                         ? permissionError()

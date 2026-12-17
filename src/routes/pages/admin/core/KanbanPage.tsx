@@ -3,7 +3,7 @@ import type { SolidKanbanViewHandle } from "../../../../components/core/kanban/S
 import { getKanbanView, registerKanbanView, unregisterKanbanView } from "../../../../components/core/kanban/kanbanViewRegistry";
 import { camelCase } from "lodash";
 import { useCallback, useEffect } from "react";
-import { useParams } from "react-router-dom";
+import { useParams } from "react-router";
 import { storeCurrentModelViewContext } from "../../../../helpers/modelViewPersistence";
 import { usePathname } from "../../../../hooks/usePathname";
 import { useSearchParams } from "../../../../hooks/useSearchParams";

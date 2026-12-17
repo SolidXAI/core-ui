@@ -150,7 +150,7 @@ export const useDraftPublishWorkflow = ({ entityApi, id, onWorkflowChange, onEmb
 
     const [confirmVisible, setConfirmVisible] = useState(false);
     const [confirmWorkflowAction, setConfirmWorkflowAction] = useState<SolidWorkflowAction | null>(null);
-    const confirmResolveRef = useRef<(value: boolean) => void>();
+    const confirmResolveRef = useRef<(value: boolean) => void>(undefined);
     const [published, setPublished] = useState<string | null>(null);
 
     const { usePublishSolidEntityMutation, useUnpublishSolidEntityMutation } = entityApi;

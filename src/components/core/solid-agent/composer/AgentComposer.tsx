@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUp, FileText, Paperclip, Square, X } from "lucide-react";
 import styles from "../SolidAgent.module.css";
 import type { AgentAttachment, AgentCommand } from "../types";
-import { AGENT_ATTACHMENT_ACCEPT, MAX_AGENT_ATTACHMENTS, formatFileSize, readAgentAttachments } from "../agentAttachments";
+import { AGENT_ATTACHMENT_ACCEPT, AGENT_HUB_ATTACHMENT_ACCEPT, MAX_AGENT_ATTACHMENTS, formatFileSize, readAgentAttachments } from "../agentAttachments";
 
 type Props = {
     working: boolean;
@@ -12,11 +12,12 @@ type Props = {
     /** Text to place in the box (e.g. a prefilled prompt); changing `seedKey` re-applies it. */
     seed?: string;
     seedKey?: number;
-    onSend: (text: string, attachments: AgentAttachment[]) => void | Promise<void>;
+    onSend: (text: string, attachments: AgentAttachment[], onAttachmentUploadChange: (uploading: boolean) => void) => void | Promise<void>;
     onStop: () => void;
     modelIndicator?: React.ReactNode;
     contextPill?: React.ReactNode;
     canAttach?: boolean;
+    allowPdf?: boolean;
 };
 
 /**
@@ -35,6 +36,7 @@ export function AgentComposer({
     modelIndicator,
     contextPill,
     canAttach = true,
+    allowPdf = false,
 }: Props) {
     const [text, setText] = useState("");
     const [active, setActive] = useState(0);
@@ -42,6 +44,7 @@ export function AgentComposer({
     const [attachErrors, setAttachErrors] = useState<string[]>([]);
     const [dragging, setDragging] = useState(false);
     const [sending, setSending] = useState(false);
+    const [uploadingAttachments, setUploadingAttachments] = useState(false);
     const ref = useRef<HTMLTextAreaElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -81,7 +84,7 @@ export function AgentComposer({
 
     const addFiles = async (files: File[]) => {
         if (!canAttach || !files.length || disabled || sending) return;
-        const { added, errors } = await readAgentAttachments(files, attachments);
+        const { added, errors } = await readAgentAttachments(files, attachments, allowPdf);
         if (added.length) setAttachments((prev) => [...prev, ...added]);
         setAttachErrors(errors);
     };
@@ -98,7 +101,7 @@ export function AgentComposer({
         setSending(true);
         setAttachErrors([]);
         try {
-            await onSend(text.trim(), attachments);
+            await onSend(text.trim(), attachments, setUploadingAttachments);
             setText("");
             setAttachments([]);
             requestAnimationFrame(autosize);
@@ -201,7 +204,7 @@ export function AgentComposer({
                 {attachments.length > 0 && (
                     <ul className={styles.attachmentTray} aria-label="Attached files">
                         {attachments.map((item, index) => (
-                            <li key={`${item.meta.name}-${index}`} className={styles.attachmentChip}>
+                            <li key={`${item.meta.name}-${index}`} className={`${styles.attachmentChip}${uploadingAttachments ? ` ${styles.attachmentUploading}` : ""}`}>
                                 {item.meta.previewUrl ? (
                                     <img className={styles.attachmentThumb} src={item.meta.previewUrl} alt="" />
                                 ) : (
@@ -209,11 +212,15 @@ export function AgentComposer({
                                 )}
                                 <span className={styles.attachmentText}>
                                     <span className={styles.attachmentName} title={item.meta.name}>{item.meta.name}</span>
-                                    <span className={styles.attachmentSize}>{formatFileSize(item.meta.size)}</span>
+                                    <span className={styles.attachmentSize} aria-live={index === 0 ? "polite" : undefined}>
+                                        {uploadingAttachments && (item.meta.mimeType.startsWith("image/") ? "Uploading image… · " : "Uploading file… · ")}
+                                        {formatFileSize(item.meta.size)}
+                                    </span>
                                 </span>
-                                <button type="button" className={styles.attachmentRemove} aria-label={`Remove ${item.meta.name}`} onClick={() => removeAttachment(index)}>
+                                <button type="button" className={styles.attachmentRemove} aria-label={`Remove ${item.meta.name}`} disabled={sending} onClick={() => removeAttachment(index)}>
                                     <X size={12} />
                                 </button>
+                                {uploadingAttachments && <span className={styles.attachmentUploadTrack} aria-hidden="true" />}
                             </li>
                         ))}
                     </ul>
@@ -240,7 +247,7 @@ export function AgentComposer({
                         ref={fileInputRef}
                         type="file"
                         multiple
-                        accept={AGENT_ATTACHMENT_ACCEPT}
+                        accept={allowPdf ? AGENT_HUB_ATTACHMENT_ACCEPT : AGENT_ATTACHMENT_ACCEPT}
                         hidden
                         onChange={(event) => {
                             void addFiles(Array.from(event.target.files ?? []));
@@ -260,22 +267,24 @@ export function AgentComposer({
                         </button>
                     )}
                     {modelIndicator}
-                    {contextPill}
-                    {working ? (
-                        <button
-                            type="button"
-                            className={styles.stopBtn}
-                            onClick={onStop}
-                            aria-label="Stop the agent"
-                            title="Stop the agent"
-                        >
-                            <Square size={12} fill="currentColor" />
-                        </button>
-                    ) : (
-                        <button type="button" className={styles.sendBtn} onClick={submit} disabled={!canSend} aria-label="Send">
-                            <ArrowUp size={16} />
-                        </button>
-                    )}
+                    <div className={styles.composerTrailing}>
+                        {contextPill}
+                        {working ? (
+                            <button
+                                type="button"
+                                className={styles.stopBtn}
+                                onClick={onStop}
+                                aria-label="Stop the agent"
+                                title="Stop the agent"
+                            >
+                                <Square size={12} fill="currentColor" />
+                            </button>
+                        ) : (
+                            <button type="button" className={styles.sendBtn} onClick={submit} disabled={!canSend} aria-label="Send">
+                                <ArrowUp size={16} />
+                            </button>
+                        )}
+                    </div>
                 </div>
             </div>
         </div>

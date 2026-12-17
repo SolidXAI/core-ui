@@ -3,7 +3,7 @@ import { getFormViewPermissionNames, permissionExpression } from "../../../helpe
 import { createSolidEntityApi } from "../../../redux/api/solidEntityApi";
 import { useGetSolidViewLayoutQuery, useLazyGetSolidViewLayoutQuery } from "../../../redux/api/solidViewApi";
 import { useLazyCheckIfPermissionExistsQuery } from "../../../redux/api/userApi";
-import { FetchBaseQueryError } from "@reduxjs/toolkit/dist/query";
+import { FetchBaseQueryError } from "@reduxjs/toolkit/query";
 import { useFormik } from "formik";
 import { usePathname } from "../../../hooks/usePathname";
 import { useRouter } from "../../../hooks/useRouter";
@@ -325,7 +325,7 @@ const normalizeWorkflowFieldValueForFormData = (value: any, fieldMetadata: any) 
 }
 
 // solidFieldsMetadata={solidFieldsMetadata} solidView={solidView}
-const SolidField = ({ formik, field, fieldMetadata, initialEntityData, solidFormViewMetaData, modelName, readOnly, viewMode, onChange, onBlur, parentFieldName, parentData, setLightboxUrls, setOpenLightbox, onEmbeddedFormSave }: any) => {
+const SolidField = ({ formik, field, fieldMetadata, initialEntityData, solidFormViewMetaData, modelName, readOnly, viewMode, embeded, onChange, onBlur, parentFieldName, parentData, setLightboxUrls, setOpenLightbox, onEmbeddedFormSave }: any) => {
     const fieldContext: SolidFieldProps = {
         // field metadata - coming from the field-metadata table.
         fieldMetadata: fieldMetadata,
@@ -338,6 +338,7 @@ const SolidField = ({ formik, field, fieldMetadata, initialEntityData, solidForm
         modelName: modelName,
         readOnly: readOnly,
         viewMode: viewMode,
+        embeded: embeded === true,
         onChange: onChange,
         onBlur: onBlur,
         setLightboxUrls: setLightboxUrls,
@@ -362,6 +363,7 @@ const SolidGroup = ({ children, attrs }: any) => {
         "solid-form-layout-group",
         "px-2",
         "pt-2",
+        "mb-4",
         attrs.label ? "solid-form-layout-group--labeled" : "",
         attrs.className,
     ]
@@ -886,6 +888,17 @@ const SolidFormView = (params: SolidFormViewProps) => {
     const entityDisplayName =
         solidFormViewMetaData?.data?.solidView?.model?.displayName || params.modelName;
     const [refreshChatterMessage, setRefreshChatterMessage] = useState<boolean>(true);
+    useEffect(() => {
+        if (isEntityDeleteSuceess) {
+            dispatch(showToast({
+                severity: "success",
+                summary: ERROR_MESSAGES.DELETED,
+                detail: ERROR_MESSAGES.ENTITY_DELETE,
+                life: 3000,
+            }));
+        }
+    }, [dispatch, isEntityDeleteSuceess]);
+
     useEffect(() => {
         if (
             isEntityCreateSuccess == true ||
@@ -1763,6 +1776,7 @@ const SolidFormView = (params: SolidFormViewProps) => {
                             modelName={params.modelName}
                             readOnly={readOnlyPermission || readOnlyArchivedVersion}
                             viewMode={viewMode}
+                            embeded={params.embeded === true}
                             onChange={formFieldOnXXX}
                             onBlur={formFieldOnXXX}
                             setLightboxUrls={setLightboxUrls}
@@ -2061,15 +2075,14 @@ const SolidFormView = (params: SolidFormViewProps) => {
                         {isShowChatter === true &&
                             <SolidButton
                                 icon="si si-angle-double-right"
+                                variant="surface"
                                 size="sm"
-                                text
-                                className="chatter-collapse-btn"
-                                style={{ width: 26, height: 26, aspectRatio: '1/1' }}
+                                className="chatter-collapse-btn solid-icon-button"
                                 onClick={() => setShowChatter(false)}
                             />
                         }
                         {isShowChatter === false ?
-                            <div className="flex flex-col gap-2 justify-center p-1">
+                            <div className="flex w-full flex-col items-center justify-center gap-2 p-0">
                                 {/*Show the info tab when workflow info or internationalisation is enabled. */}
                                 {showChatterInfo &&
                                     <div className="chatter-collapsed-content" onClick={() => handleChatterExpandClick('info')}>
@@ -2081,8 +2094,7 @@ const SolidFormView = (params: SolidFormViewProps) => {
                                 <SolidButton
                                     icon="si si-chevron-left"
                                     size="sm"
-                                    className="px-0"
-                                    style={{ width: 30 }}
+                                    className="solid-icon-button px-0"
                                     onClick={() => handleChatterExpandClick('chatter')}
                                 />
                             </div>
