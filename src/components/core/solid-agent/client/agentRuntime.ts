@@ -153,6 +153,8 @@ export class AgentRuntime {
     private lastContext: AgentContext | undefined;
     private responseStarted = false;
     private hadPriorSession = false;
+    private refreshAfterReconnect = false;
+    private reloadingAfterReconnect = false;
     private preparationControllers = new Set<AbortController>();
     private historySessionId: string | null = null;
     private historyGeneration = 0;
@@ -206,6 +208,11 @@ export class AgentRuntime {
         this.unsubscribers.push(
             this.socket.onEvent((frame) => this.handleFrame(frame)),
             this.socket.onStatus((status) => {
+                if (status === "blocked") {
+                    this.refreshAfterReconnect = true;
+                    this.preparationControllers.forEach((controller) => controller.abort());
+                    this.flushTokens();
+                }
                 queueMicrotask(() => this.dispatch(agentConnectionChanged(status)));
             }),
             this.socket.onStatus((status) => this.publish("onConnectionStateChanged", { state: status })),
@@ -236,6 +243,7 @@ export class AgentRuntime {
     ) {
         const content = text;
         if (!content.trim() && !attachments.length) return;
+        if (this.getState()?.connection === "blocked") throw new Error("Resume the connection before sending a message.");
         if (this.getState()?.pendingReview) throw new Error("Answer the agent’s pending request first.");
         if (this.getState()?.reviewResuming) throw new Error("The agent is resuming after your response.");
         const controller = new AbortController();
@@ -284,6 +292,7 @@ export class AgentRuntime {
             this.publish("onUserMessageFailed", { stage: "upload", code: "attachment_upload_failed", retryable: true });
             throw new Error("SolidX did not confirm every uploaded file. Please retry.");
         }
+        if (this.getState()?.connection === "blocked") throw new Error("Resume the connection before sending a message.");
         this.publish("onUserMessageQueued", { source, hasAttachments: attachments.length > 0,
             contextNamespaces: messageContext ? Object.keys(messageContext.namespaces) : [] });
         this.responseStarted = false;
@@ -447,6 +456,7 @@ export class AgentRuntime {
             const items = this.persistSession ? await resolveAttachmentMedia(rawItems, this.attachmentSession(historySessionId)) : rawItems;
             if (!this.isCurrentHistoryLoad(generation, historySessionId)) return;
             this.loadedHistoryPages.add(key);
+            if (!isOlder) this.reloadingAfterReconnect = false;
             const sessionUsage = result.session_usage;
             const isRunning = result.is_running !== undefined ? result.is_running : (result.status ? result.status === "running" : undefined);
             this.dispatch(agentHistoryLoaded({
@@ -466,9 +476,12 @@ export class AgentRuntime {
                 } : {}),
             }));
         } catch {
-            // History is a convenience; the live session still works without it.
-            // A failed older page stays retryable from the thread.
-            if (!isOlder) this.loadedHistoryPages.add(key);
+            // Recovery requires history so missed events cannot leave a stale or empty thread.
+            // Ordinary initial/older history loads retain their existing fallback behavior.
+            if (!isOlder && this.reloadingAfterReconnect && this.isCurrentHistoryLoad(generation, historySessionId)) {
+                this.reloadingAfterReconnect = false;
+                this.socket.block();
+            } else if (!isOlder) this.loadedHistoryPages.add(key);
             else if (this.isCurrentHistoryLoad(generation, historySessionId)) this.dispatch(agentOlderHistoryFailed());
         } finally {
             if (this.loadingHistoryPages.get(key) === generation) this.loadingHistoryPages.delete(key);
@@ -481,6 +494,15 @@ export class AgentRuntime {
         // Browser frames stay out of Redux and the SDK events.
         if (event.eventType.startsWith("browser_") && this.browser.handle(event.eventType, event.eventData)) return;
         if (event.eventType === AgentEventTypes.sessionStarted) {
+            if (this.refreshAfterReconnect) {
+                this.refreshAfterReconnect = false;
+                this.reloadingAfterReconnect = true;
+                this.resetHistoryLoads();
+                this.pendingDelta = "";
+                this.responseStarted = false;
+                this.browser.reset();
+                this.dispatch(agentThreadReset({ loadingHistory: true }));
+            }
             const state = this.getState();
             if (state?.pendingReview || state?.reviewResuming) {
                 this.resetHistoryLoads();

@@ -84,7 +84,7 @@ export interface ProviderModelInfo {
     supports_fast?: boolean;
 }
 
-export type AgentConnection = "idle" | "connecting" | "open" | "reconnecting" | "offline";
+export type AgentConnection = "idle" | "connecting" | "open" | "reconnecting" | "offline" | "blocked";
 
 export interface AgentUsageStats {
     totalCost: number;

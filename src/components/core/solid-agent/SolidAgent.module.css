@@ -2795,3 +2795,20 @@
   text-align: left;
 }
 .bootstrapNotice p { margin: 0; }
+
+.connectionBlockerOverlay {
+  z-index: 1400 !important;
+  background: rgba(15, 23, 42, 0.4) !important;
+}
+.connectionBlocker {
+  z-index: 1401 !important;
+  width: min(420px, calc(100vw - 32px));
+  color: var(--agent-fg);
+  background: var(--agent-bg);
+}
+.connectionBlockerHint {
+  color: var(--agent-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 0 0 16px;
+}

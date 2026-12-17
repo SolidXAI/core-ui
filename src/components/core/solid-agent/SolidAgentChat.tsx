@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, Globe, History, LogOut, Maximize2, Minimize2, Minus, PanelRight, Plus, WifiOff, X } from "lucide-react";
+import { ChevronDown, Globe, History, LogOut, Maximize2, Minimize2, Minus, PanelRight, Plus, X } from "lucide-react";
 import styles from "./SolidAgent.module.css";
 import { agentModeChanged, agentPrefillConsumed, agentThreadReset } from "../../../redux/features/agentSlice";
 import {
@@ -43,7 +43,7 @@ import type { AgentModelAssignments } from "./types";
 import type { AgentInputDefinition } from "./embed/agentEmbedProtocol";
 import type { BeforeUserMessageSendRequest, EmbedMessageContext } from "./embed/agentEmbedProtocol";
 import { SolidButton } from "../../shad-cn-ui/SolidButton";
-import { SolidDialog, SolidDialogBody } from "../../shad-cn-ui/SolidDialog";
+import { SolidDialog, SolidDialogBody, SolidDialogTitle, SolidDialogDescription } from "../../shad-cn-ui/SolidDialog";
 import { SolidInput } from "../../shad-cn-ui/SolidInput";
 import { SolidTooltip, SolidTooltipContent, SolidTooltipTrigger } from "../../shad-cn-ui/SolidTooltip";
 import { SolidSpinner } from "../../shad-cn-ui/SolidSpinner";
@@ -304,6 +304,23 @@ export function SolidAgentChat({
     // Reuse the tab session or exchange the Admin login before offering manual API-key sign-in.
     const agentAuth = useAgentAuth(agentUrl, agentRuntime === "agentHub", externalEmbed ? undefined : agentRuntime);
     const signedIn = agentAuth.status === "signedIn";
+    const [recoveringConnection, setRecoveringConnection] = useState(false);
+    const connectionBlocked = agent.connection === "blocked";
+    const showConnectionBlocker = connectionBlocked || recoveringConnection;
+    const resumeBusy = recoveringConnection && !connectionBlocked &&
+        (agentAuth.status === "checking" || agent.connection === "connecting" || agent.connection === "reconnecting" ||
+            agent.connection === "open" && agent.loadingHistory);
+    useEffect(() => {
+        if (connectionBlocked) setRecoveringConnection(true);
+        else if (agent.connection === "open" && !agent.loadingHistory) setRecoveringConnection(false);
+    }, [connectionBlocked, agent.connection, agent.loadingHistory]);
+    const resumeConnection = () => {
+        if (!runtime || resumeBusy) return;
+        setRecoveringConnection(true);
+        void runtime.socket.reconnect();
+        if (agentAuth.status === "signedOut") agentAuth.retry();
+    };
+
     const signedInAs = agentAuth.auth?.user?.email ?? agentAuth.auth?.user?.username;
     const emptyStateSuggestions = suggestions ?? (agentRuntime === "agentHub" ? AGENT_HUB_DEFAULT_SUGGESTIONS : DEFAULT_SUGGESTIONS);
 
@@ -1212,7 +1229,7 @@ export function SolidAgentChat({
                     case "cancelTurn":
                         runtime?.cancel(); return { requested: true };
                     case "reconnect":
-                        runtime?.socket.connect(); return { requested: true };
+                        void runtime?.socket.reconnect(); return { requested: true };
                     case "setContext":
                         return { stored: true };
                     default: throw new Error("Unsupported embed command.");
@@ -1223,10 +1240,11 @@ export function SolidAgentChat({
         window.addEventListener("solid-agent-embed:command", onEmbedCommand);
         return () => window.removeEventListener("solid-agent-embed:command", onEmbedCommand);
     }, [runtime, inputContext, messageInputs, beforeSend, onInputsLocked]);
-    const offline = agent.connection === "reconnecting" || agent.connection === "offline";
+    const offline = agent.connection === "reconnecting" || agent.connection === "offline" || connectionBlocked;
     const statusColor = agent.connection === "open" ? (agent.working ? "#eab308" : "#22c55e") : offline ? "#dc2626" : "#94a3b8";
     const statusText =
         agentAuth.status === "signedOut" ? "Sign in required"
+        : connectionBlocked ? "Connection lost"
         : agent.connection === "connecting" ? "Connecting…"
         : offline ? "Reconnecting…" : "";
 
@@ -1442,7 +1460,21 @@ export function SolidAgentChat({
 
     return (
         <>
-            {shouldPromptForInputs && <SolidDialog
+            <SolidDialog open={showConnectionBlocker} dismissible={false} showHeader={false}
+                className={`${styles.inputDialog} ${styles.connectionBlocker}`}
+                overlayClassName={styles.connectionBlockerOverlay}>
+                <SolidDialogTitle>Chat connection lost</SolidDialogTitle>
+                <SolidDialogDescription>
+                    This chat interface is unable to reach the agent runtime. This may be because you opened another browser tab with an agent chat instance.
+                </SolidDialogDescription>
+                <p className={styles.connectionBlockerHint}>If so, and you’d like to continue chatting here, click Resume.</p>
+                {recoveringConnection && !connectionBlocked && agentAuth.status === "signedOut" && !externalEmbed &&
+                    <AgentSignIn agentUrl={agentUrl} expired={!!agent.authError} bootstrapError={agentAuth.error} onRetry={agentAuth.retry} />}
+                <SolidButton onClick={resumeConnection} disabled={resumeBusy || !runtime}>
+                    {resumeBusy ? "Resuming…" : "Resume"}
+                </SolidButton>
+            </SolidDialog>
+            {shouldPromptForInputs && !showConnectionBlocker && <SolidDialog
                 open
                 dismissible={!!windowControls}
                 onOpenChange={(open) => { if (!open) windowControls?.onClose(); }}
@@ -1490,7 +1522,7 @@ export function SolidAgentChat({
                 </SolidDialogBody>
             </SolidDialog>}
             <SolidDialog
-                open={!!sessionToDelete}
+                open={!!sessionToDelete && !showConnectionBlocker}
                 onOpenChange={(open) => { if (!open) setSessionToDelete(null); }}
                 className={styles.inputDialog}
                 overlayClassName={styles.inputDialogOverlay}
@@ -1662,18 +1694,13 @@ export function SolidAgentChat({
                     : <AgentSignIn agentUrl={agentUrl} expired={!!agent.authError} bootstrapError={agentAuth.error} onRetry={agentAuth.retry} />
             ) : (
                 <>
-                {externalEmbed && agent.connection !== "open" && (
+                {externalEmbed && agent.connection !== "open" && !showConnectionBlocker && (
                     <div className={styles.embedWait} role="status" aria-live="polite">
                         <div className={styles.embedWaitCard}>
                             <span className={styles.embedSpinner} aria-hidden="true" />
                             <strong>Please wait</strong>
                             <span>{offline ? "Reconnecting to your agent" : "Connecting to your agent"}</span>
                         </div>
-                    </div>
-                )}
-                {offline && (
-                    <div className={styles.banner} role="status">
-                        <WifiOff size={14} /> Reconnecting to the agent… Your messages will be sent once it is back.
                     </div>
                 )}
                 {agentRuntime === "agentHub" && staleAgentConfig && (
@@ -1810,7 +1837,7 @@ export function SolidAgentChat({
                 )}
                 {browserShown && (
                     <SolidDialog
-                        open={browserExpanded}
+                        open={browserExpanded && !showConnectionBlocker}
                         onOpenChange={setBrowserExpanded}
                         className={`${styles.inputDialog} ${styles.browserDialog}`}
                         overlayClassName={styles.inputDialogOverlay}
