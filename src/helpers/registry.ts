@@ -113,6 +113,7 @@ import { DefaultAgentBrowserPanelWidget } from "../components/core/solid-agent/b
 import { DefaultErrorChatWidget } from "../components/core/solid-agent/widgets/DefaultErrorChatWidget";
 import { DefaultNoticeChatWidget } from "../components/core/solid-agent/widgets/DefaultNoticeChatWidget";
 import { DefaultContextCompactedChatWidget } from "../components/core/solid-agent/widgets/DefaultContextCompactedChatWidget";
+import { DefaultLlmRetryChatWidget } from "../components/core/solid-agent/widgets/DefaultLlmRetryChatWidget";
 import { DefaultUnknownChatWidget } from "../components/core/solid-agent/widgets/DefaultUnknownChatWidget";
 import { DefaultThinkingChatWidget } from "../components/core/solid-agent/widgets/DefaultThinkingChatWidget";
 import { SolidMarkdownChatWidget } from "../components/core/solid-agent/widgets/SolidMarkdownChatWidget";
@@ -208,13 +209,19 @@ export const getExtensionComponents = (type: ExtensionComponentType, fieldType: 
         .map(([name]) => name);
 };
 
-/** Resolve a ToolCalling renderer by the exact tool name declared in its registration metadata. */
-export const getToolCallChatWidgetName = (toolName: string): string | null => {
+/**
+ * Resolve a ToolCalling renderer by the exact tool name declared in its registration metadata,
+ * limited to renderers available to this agent. An agent-scoped renderer wins over a shared one.
+ */
+export const getToolCallChatWidgetName = (toolName: string, agentName?: string): string | null => {
     if (!toolName) return null;
-    return getExtensionComponents(ExtensionComponentTypes.agentToolCallWidget).find((name) => {
-        const metadata = getExtensionComponentMetadata(name);
-        return metadata?.toolName === toolName;
-    }) ?? null;
+    const names = getExtensionComponents(ExtensionComponentTypes.agentToolCallWidget).filter((name) =>
+        getExtensionComponentMetadata(name)?.toolName === toolName && isAgentWidgetAvailable(name, agentName),
+    );
+    return names.find((name) => {
+        const agents = getExtensionComponentMetadata(name)?.agents;
+        return Array.isArray(agents) && agents.length > 0;
+    }) ?? names[0] ?? null;
 };
 
 /** An omitted or empty agents list makes a widget available to every agent. */
@@ -605,6 +612,7 @@ registerExtensionComponent("DefaultAgentBrowserPanelWidget", DefaultAgentBrowser
 registerExtensionComponent("DefaultErrorChatWidget", DefaultErrorChatWidget, ExtensionComponentTypes.agentTurnCompletionWidget, ["error"]);
 registerExtensionComponent("DefaultNoticeChatWidget", DefaultNoticeChatWidget, ExtensionComponentTypes.agentTurnCompletionWidget);
 registerExtensionComponent("DefaultContextCompactedChatWidget", DefaultContextCompactedChatWidget, ExtensionComponentTypes.agentTurnCompletionWidget);
+registerExtensionComponent("DefaultLlmRetryChatWidget", DefaultLlmRetryChatWidget, ExtensionComponentTypes.agentTurnCompletionWidget);
 registerExtensionComponent("DefaultThinkingChatWidget", DefaultThinkingChatWidget, ExtensionComponentTypes.agentTurnCompletionWidget);
 registerExtensionComponent("DefaultUnknownChatWidget", DefaultUnknownChatWidget, ExtensionComponentTypes.agentTurnCompletionWidget);
 // Named widgets, chosen by event_data.widget (full name or the short alias).

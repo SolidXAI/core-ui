@@ -264,7 +264,8 @@ export function AgentThread({ items, agentName, thinking, working = thinking, lo
                     if (
                         isAssistantMessage(item) ||
                         (item.eventType === "HumanRequestCreated" && item.widget === "question") ||
-                        (item.eventType === AgentEventTypes.contextCompacted && !item.widget)
+                        (item.eventType === AgentEventTypes.contextCompacted && !item.widget) ||
+                        (item.eventType === AgentEventTypes.llmRetry && !item.widget)
                     ) {
                         flushActivity(false, item.at);
                         turnContent.push(renderItem(item, false));

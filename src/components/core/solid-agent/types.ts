@@ -144,6 +144,7 @@ export const AgentEventTypes = {
     agentError: "AgentError",
     error: "error",
     contextCompacted: "ContextCompacted",
+    llmRetry: "LlmRetry",
 } as const;
 
 // ── Outbound ──────────────────────────────────────────────────────────────────

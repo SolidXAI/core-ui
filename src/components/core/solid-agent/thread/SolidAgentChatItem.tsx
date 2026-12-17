@@ -26,6 +26,8 @@ export const getDefaultChatWidgetName = (eventType: string): string => {
         case AgentEventTypes.executionCancelled:
         case AgentEventTypes.executionCancelledLegacy:
             return "DefaultNoticeChatWidget";
+        case AgentEventTypes.llmRetry:
+            return "DefaultLlmRetryChatWidget";
         case AgentEventTypes.contextCompacted:
             return "DefaultContextCompactedChatWidget";
         case AgentEventTypes.agentStarted:
@@ -133,7 +135,7 @@ type RenderChatWidgetParams = SolidAgentChatItemProps & {
 
 function renderChatWidget({ item, inline, widgetId, agentName, agentContext, showMessageMeta, onReply, onPrompt, onStartNewSession }: RenderChatWidgetParams) {
     const toolWidgetName = item.eventType === AgentEventTypes.toolCalling
-        ? getToolCallChatWidgetName(item.eventData?.tool_name)
+        ? getToolCallChatWidgetName(item.eventData?.tool_name, agentName)
         : null;
     const userWidgetName = item.eventType === AgentEventTypes.userMessage
         ? getUserMessageChatWidgetName(agentName)

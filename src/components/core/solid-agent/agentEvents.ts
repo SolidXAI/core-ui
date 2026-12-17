@@ -342,6 +342,13 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
             freezeLiveTool(state);
             break;
 
+        case AgentEventTypes.llmRetry: {
+            // The streamed reply stays open: the LlmComplete that follows replaces its text.
+            // One line per attempt, so each attempt's data stays readable.
+            state.items.push({ id: nextItemId("retry"), at, eventType, eventData });
+            break;
+        }
+
         case AgentEventTypes.contextCompacted:
             freezeLiveTool(state);
             stopStreaming(state);

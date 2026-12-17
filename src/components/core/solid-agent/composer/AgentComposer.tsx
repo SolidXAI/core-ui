@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowUp, FileText, Paperclip, Square, X } from "lucide-react";
 import styles from "../SolidAgent.module.css";
 import type { AgentAttachment, AgentCommand } from "../types";
@@ -75,6 +75,9 @@ export function AgentComposer({
         el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
     }
 
+    // Runs after React has written the new text, so a cleared box shrinks back.
+    useLayoutEffect(autosize, [text]);
+
     useEffect(() => {
         if (!canAttach && attachments.length > 0) {
             setAttachments([]);
@@ -104,7 +107,6 @@ export function AgentComposer({
             await onSend(text.trim(), attachments, setUploadingAttachments);
             setText("");
             setAttachments([]);
-            requestAnimationFrame(autosize);
         } catch (error) {
             setAttachErrors([error instanceof Error ? error.message : "The message could not be sent."]);
         } finally {
