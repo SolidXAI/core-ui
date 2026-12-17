@@ -175,6 +175,42 @@ function setPendingReview(state: AgentThreadState, data: Record<string, any> | n
 }
 
 /**
+ * A snapshot listing every open review (``pendingRequests``, oldest first) replaces the queue: cards the server no
+ * longer lists are closed, the rest keep their place, and the open card stays open while it is still listed.
+ */
+function setPendingReviewsSnapshot(state: AgentThreadState, list: unknown[], at: number) {
+    const valid = list.filter((data): data is Record<string, any> => {
+        const entry = data as Record<string, any> | null;
+        return !!entry && Number.isInteger(entry.request_id ?? entry.requestId) && typeof entry.question === "string"
+            && isHumanReviewKind(entry.kind);
+    });
+    if (!valid.length) {
+        setPendingReview(state, null, at, true);
+        return;
+    }
+    const listed = new Set(valid.map((data) => data.request_id ?? data.requestId));
+    const known = [...state.pendingReviews.map((entry) => entry.request.requestId),
+        ...(state.pendingReview ? [state.pendingReview.requestId] : [])];
+    for (const requestId of known) {
+        if (listed.has(requestId)) continue;
+        const stale = findItem(state, humanReviewId(requestId));
+        if (stale) stale.final = true;
+    }
+    const keepOpen = state.pendingReview && listed.has(state.pendingReview.requestId) ? state.pendingReview.requestId : null;
+    const previousAt = new Map(state.pendingReviews.map((entry) => [entry.request.requestId, entry.at]));
+    state.pendingReviews = [];
+    state.pendingReview = keepOpen === null ? null : state.pendingReview;
+    for (const data of valid) {
+        const requestId = data.request_id ?? data.requestId;
+        state.pendingReviews.push({ request: { requestId, kind: data.kind, question: data.question, options: data.options,
+            context: data.context ?? null, toolName: data.tool_name ?? data.toolName ?? null,
+            toolArguments: data.tool_arguments ?? data.toolArguments ?? null }, at: previousAt.get(requestId) ?? at });
+    }
+    const open = state.pendingReviews.find((entry) => entry.request.requestId === keepOpen) ?? state.pendingReviews[0];
+    activatePendingReview(state, open.request, open.at);
+}
+
+/**
  * Applies the context-window figures AgentHub sends on StepComplete and ContextCompacted, so the
  * usage ring follows a long turn instead of updating only when it ends.
  */
@@ -280,8 +316,10 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
                 state.working = false;
                 state.thinking = false;
             }
-            if ("pendingRequest" in frame || "pendingRequest" in eventData || "status" in frame || "status" in eventData) {
-                setPendingReview(state, frame.pendingRequest ?? eventData.pendingRequest ?? null, at, true);
+            if ("pendingRequest" in frame || "pendingRequest" in eventData || "pendingRequests" in frame || "pendingRequests" in eventData || "status" in frame || "status" in eventData) {
+                const allPending = frame.pendingRequests ?? eventData.pendingRequests;
+                if (Array.isArray(allPending)) setPendingReviewsSnapshot(state, allPending, at);
+                else setPendingReview(state, frame.pendingRequest ?? eventData.pendingRequest ?? null, at, true);
                 if (status !== undefined) {
                     state.working = status === "queued" || status === "running";
                     state.reviewResuming = state.working && !state.pendingReview;
@@ -630,6 +668,10 @@ export function historyToItems(rows: any[]): AgentChatItem[] {
     }
     freezeLiveTool(state);
     stopStreaming(state);
+    for (const entry of state.pendingReviews) {
+        const question = findItem(state, humanReviewId(entry.request.requestId));
+        if (question) question.final = true;
+    }
     if (state.pendingReview) {
         const question = findItem(state, humanReviewId(state.pendingReview.requestId));
         if (question) question.final = true;

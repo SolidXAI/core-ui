@@ -481,11 +481,12 @@ export class AgentRuntime {
         if (event.eventType.startsWith("browser_") && this.browser.handle(event.eventType, event.eventData)) return;
         if (event.eventType === AgentEventTypes.sessionStarted) {
             const state = this.getState();
-            if (state?.pendingReview || state?.reviewResuming) {
+            const sessionId = frame.session_id ?? event.eventData.session_id ?? null;
+            const currentSessionId = state?.sessionId ?? state?.historySessionId;
+            if ((state?.pendingReview || state?.reviewResuming) && currentSessionId && sessionId && currentSessionId !== sessionId) {
                 this.resetHistoryLoads();
                 this.dispatch(agentThreadReset());
             }
-            const sessionId = frame.session_id ?? event.eventData.session_id ?? null;
             this.browser.sessionStarted(sessionId);
             this.publish(this.hadPriorSession ? "onSessionResumed" : "onSessionStarted", { sessionId });
             this.hadPriorSession = true;
@@ -611,7 +612,7 @@ export class AgentRuntime {
                 this.historySessionId = historyId;
             }
             if (event.eventType === AgentEventTypes.sessionStarted && state &&
-                state.items.every((item) => item.id === humanReviewId(state.pendingReview?.requestId ?? 0)) && historyId) {
+                state.items.every((item) => item.id.startsWith("human-request-")) && historyId) {
                 void this.loadHistory(historyId, 1);
             } else if (event.eventType === AgentEventTypes.sessionStarted && this.loadingHistoryPages.size === 0) {
                 this.dispatch(agentHistoryLoadingChanged(false));

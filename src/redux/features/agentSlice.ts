@@ -1,5 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { applyAgentEvent, createThreadState, nextItemId, type AgentThreadState } from "../../components/core/solid-agent/agentEvents";
+import { humanReviewId } from "../../components/core/solid-agent/humanReview";
 import { mergeToolFileMedia, type AgentToolFileMedia } from "../../components/core/solid-agent/toolFiles";
 import {
     AgentEventTypes,
@@ -178,7 +179,9 @@ const agentSlice = createSlice({
             const { items, hasMore, page, usage, isRunning } = action.payload;
             // History is always older than anything already in the thread.
             const currentIds = new Set(state.items.map((item) => item.id));
-            state.items = [...items.filter((item) => !currentIds.has(item.id)), ...state.items];
+            const openReviewIds = new Set(state.pendingReviews.map((entry) => humanReviewId(entry.request.requestId)));
+            if (state.pendingReview) openReviewIds.add(humanReviewId(state.pendingReview.requestId));
+            state.items = [...items.filter((item) => !currentIds.has(item.id) && !openReviewIds.has(item.id)), ...state.items];
             state.hasMoreHistory = hasMore;
             state.historyPage = page;
             state.loadingHistory = false;
