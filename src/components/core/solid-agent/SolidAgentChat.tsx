@@ -386,6 +386,14 @@ export function SolidAgentChat({
     const [resumingSessionId, setResumingSessionId] = useState<string | null>(null);
     const [isStartingNewChat, setIsStartingNewChat] = useState(false);
     const skipProviderEffectRef = useRef<string | null>(null);
+    // Each model-list request takes a number: an answer to an older one (a provider switched away from) is dropped,
+    // so a slow reply can never overwrite the current provider's list.
+    const modelsRequestRef = useRef(0);
+    const fetchLatestModels = useCallback(async (providerId: string) => {
+        const ticket = ++modelsRequestRef.current;
+        const res = await fetchProviderModels(agentUrl, providerId);
+        return { res, latest: ticket === modelsRequestRef.current };
+    }, [agentUrl]);
     const [showProviderMenu, setShowProviderMenu] = useState(false);
     const providerMenuRef = useRef<HTMLDivElement>(null);
     const headerRef = useRef<HTMLDivElement>(null);
@@ -556,8 +564,8 @@ export function SolidAgentChat({
             return;
         }
         let alive = true;
-        fetchProviderModels(agentUrl, selectedProvider).then((res) => {
-            if (!alive) return;
+        fetchLatestModels(selectedProvider).then(({ res, latest }) => {
+            if (!alive || !latest) return;
             const nextModels = res?.models || [];
             setModels(nextModels);
             setModelsIncomplete(res?.complete === false);
@@ -583,7 +591,7 @@ export function SolidAgentChat({
             }
         });
         return () => { alive = false; };
-    }, [agentRuntime, agentUrl, signedIn, selectedProvider]);
+    }, [agentRuntime, agentUrl, signedIn, selectedProvider, fetchLatestModels]);
 
     useEffect(() => {
         if (!modelsIncomplete || !selectedProvider) return;
@@ -591,8 +599,9 @@ export function SolidAgentChat({
         let attempts = 0;
         const timer = setInterval(async () => {
             attempts += 1;
+            const ticket = modelsRequestRef.current;
             const res = await fetchProviderModels(agentUrl, selectedProvider);
-            if (!alive) return;
+            if (!alive || ticket !== modelsRequestRef.current) return;
             if (res?.models?.length) setModels(res.models);
             if (res?.complete !== false || attempts >= 6) setModelsIncomplete(false);
         }, 3000);
@@ -776,7 +785,8 @@ export function SolidAgentChat({
         setIsSwitchingProvider(true);
         setShowProviderMenu(false);
         try {
-            const res = await fetchProviderModels(agentUrl, providerId);
+            const { res, latest } = await fetchLatestModels(providerId);
+            if (!latest) return;  // another provider was picked meanwhile
             const nextModels = res?.models || [];
             setModels(nextModels);
             setModelsIncomplete(res?.complete === false);
@@ -882,14 +892,17 @@ export function SolidAgentChat({
             const targetProvider = session.provider || selectedProvider;
             let fallbackModel = models.find((m) => m.is_default)?.id || models[0]?.id || "";
             if (targetProvider && targetProvider !== selectedProvider) {
-                const res = await fetchProviderModels(agentUrl, targetProvider);
+                const { res, latest } = await fetchLatestModels(targetProvider);
                 const targetModels = res?.models || [];
                 fallbackModel = res?.default_model || targetModels[0]?.id || "";
                 skipProviderEffectRef.current = targetProvider;
                 setSelectedProvider(targetProvider);
-                setModels(targetModels);
-                setModes(res?.modes || []);
-                setAdapterControls(res?.controls || []);
+                if (latest) {
+                    setModels(targetModels);
+                    setModelsIncomplete(res?.complete === false);  // fetched again until each model's choices are in
+                    setModes(res?.modes || []);
+                    setAdapterControls(res?.controls || []);
+                }
             }
 
             setSelectedModel(session.model || fallbackModel);
@@ -1169,9 +1182,11 @@ export function SolidAgentChat({
                 setSelectedModel(payload.model || "");
                 if (payload.model) setStoredProviderAndModel(nextProvider, payload.model);
                 applySnapshotOptions();
-                fetchProviderModels(agentUrl, nextProvider).then((res) => {
+                fetchLatestModels(nextProvider).then(({ res, latest }) => {
+                    if (!latest) return;
                     const nextModels = res?.models || [];
                     setModels(nextModels);
+                    setModelsIncomplete(res?.complete === false);
                     const nextModes = res?.modes || [];
                     setModes(nextModes);
                     const nextControls = res?.controls || [];
@@ -1204,7 +1219,7 @@ export function SolidAgentChat({
                 if (selectedProvider) applySnapshotOptions();
             }
         });
-    }, [agentUrl, selectedProvider, selectedModel, agentRuntime]);
+    }, [agentUrl, selectedProvider, selectedModel, agentRuntime, fetchLatestModels]);
 
     const activeProviderObj = providers.find((p) => p.id === selectedProvider);
     const providerDisplayName = formatProviderName(activeProviderObj?.name) || (selectedProvider ? formatProviderName(selectedProvider) : "");

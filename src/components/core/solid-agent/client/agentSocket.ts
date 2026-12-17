@@ -329,11 +329,15 @@ export class AgentSocket {
         if (opts.provider) this.provider = opts.provider;
         if (opts.model !== undefined) this.model = opts.model;
         const { provider: _p, model: _m, ...rest } = opts;
-        this.sessionOptions = { ...this.sessionOptions, ...rest };
+        // Controls are merged key by key: two quick changes (say collaboration mode, then sandbox) both stay.
+        const withControls = <T extends { controls?: Record<string, string> }>(before: T, change: typeof opts): T =>
+            change.controls ? { ...before, ...change, controls: { ...(before.controls ?? {}), ...change.controls } }
+                : { ...before, ...change };
+        this.sessionOptions = withControls(this.sessionOptions, rest);
         if (this.sessionId && this.sessionReady && this.ws?.readyState === WebSocket.OPEN) {
             void this.sendRaw({ action: "update_session", session_id: this.sessionId, runtime: this.runtime, ...opts });
         } else {
-            this.pendingChanges = { ...this.pendingChanges, ...opts };
+            this.pendingChanges = withControls(this.pendingChanges, opts);
         }
     }
 

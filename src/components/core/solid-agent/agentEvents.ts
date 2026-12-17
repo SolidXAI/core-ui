@@ -135,7 +135,11 @@ function advancePendingReview(state: AgentThreadState, resolvedId: number, fallb
     state.reviewResuming = nextWorking;
 }
 
-function setPendingReview(state: AgentThreadState, data: Record<string, any> | null, at: number) {
+/**
+ * ``fromSnapshot``: the request comes with the session's own state (session started or updated, after a reconnect).
+ * The server knows best which approval is open: a different card still open here is stale, and is closed.
+ */
+function setPendingReview(state: AgentThreadState, data: Record<string, any> | null, at: number, fromSnapshot = false) {
     const requestId = data?.request_id ?? data?.requestId;
     if (!data || !Number.isInteger(requestId) || typeof data.question !== "string" || !isHumanReviewKind(data.kind)) {
         if (state.pendingReview) {
@@ -152,6 +156,13 @@ function setPendingReview(state: AgentThreadState, data: Record<string, any> | n
         context: data.context ?? null, toolName: data.tool_name ?? data.toolName ?? null,
         toolArguments: data.tool_arguments ?? data.toolArguments ?? null,
     };
+    if (fromSnapshot && state.pendingReview && state.pendingReview.requestId !== requestId) {
+        const stale = state.pendingReview.requestId;
+        const previous = findItem(state, humanReviewId(stale));
+        if (previous) previous.final = true;
+        state.pendingReviews = state.pendingReviews.filter((entry) => entry.request.requestId !== stale);
+        state.pendingReview = null;
+    }
     const queuedIdx = state.pendingReviews.findIndex((entry) => entry.request.requestId === requestId);
     if (queuedIdx >= 0) state.pendingReviews[queuedIdx] = { request, at: state.pendingReviews[queuedIdx].at };
     else state.pendingReviews.push({ request, at });
@@ -270,7 +281,7 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
                 state.thinking = false;
             }
             if ("pendingRequest" in frame || "pendingRequest" in eventData || "status" in frame || "status" in eventData) {
-                setPendingReview(state, frame.pendingRequest ?? eventData.pendingRequest ?? null, at);
+                setPendingReview(state, frame.pendingRequest ?? eventData.pendingRequest ?? null, at, true);
                 if (status !== undefined) {
                     state.working = status === "queued" || status === "running";
                     state.reviewResuming = state.working && !state.pendingReview;

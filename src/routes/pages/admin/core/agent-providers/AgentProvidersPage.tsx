@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Copy, ExternalLink, RefreshCw } from "lucide-react";
 import { checkedAgo } from "../../../../../components/core/solid-agent/AgentProviderDropdown";
 import type { AgentProviderInfo, ProviderModelInfo } from "../../../../../components/core/solid-agent/types";
@@ -167,17 +167,22 @@ function Install({ provider, onDone }: { provider: AgentProviderInfo; onDone: ()
     return () => { alive = false; };
   }, [provider.id]);
 
-  // While it runs, follow it; once it ends, check the provider again to show the new CLI.
+  // While it runs, follow it; once it ends, check the provider again to show the new CLI. ``onDone`` is read from a
+  // ref: the page passes a new function on every render, and depending on it would restart the timer each time.
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
   useEffect(() => {
     if (!running) return;
+    let alive = true;  // an answer arriving after a provider switch (or after leaving the page) is dropped
     const timer = setTimeout(() => {
       providerInstall(provider.id).then(next => {
+        if (!alive) return;
         setInfo(next);
-        if (!installRunning(next)) onDone();
+        if (!installRunning(next)) onDoneRef.current();
       }, () => undefined);
     }, POLL_MS);
-    return () => clearTimeout(timer);
-  }, [info, running, provider.id, onDone]);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [info, running, provider.id]);
 
   if (info === undefined) return <Loading label="Loading install" />;
   if (info === null) return <Note tone="err">Could not load how to install this provider.</Note>;

@@ -596,7 +596,12 @@ export class AgentRuntime {
             const sessionId = event.frame.session_id ?? event.eventData.session_id ?? null;
             const provider = event.frame.provider ?? event.eventData.provider ?? this.socket.currentProvider ?? undefined;
             const model = event.frame.model ?? event.eventData.model ?? this.socket.currentModel ?? null;
-            const mode = event.frame.mode ?? event.eventData.mode ?? null;
+            // A frame without a mode (a title-only update) leaves the mode as it is: only a mode the server sent as
+            // empty clears the picker.
+            const sentMode = (source: unknown) => !!source && typeof source === "object" && "mode" in source;
+            const mode = sentMode(event.frame) || sentMode(event.eventData)
+                ? (event.frame.mode ?? event.eventData.mode ?? null)
+                : undefined;
             const reasoning = event.frame.reasoning ?? event.eventData.reasoning ?? null;
             const speed = event.frame.speed ?? event.eventData.speed ?? null;
             const rawControls = event.frame.controls ?? event.eventData.controls;
