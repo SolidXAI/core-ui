@@ -115,7 +115,8 @@ export function SolidAgentEmbedded(props: Props) {
                 inputs={props.inputs} requiredInputs={props.requiredInputs} externalEmbed={!!props.externalEmbed} onInputsLocked={props.externalEmbed?.onInputsLocked}
                 sessionOwnerKey={props.externalEmbed?.sessionOwnerKey}
                 beforeSend={props.externalEmbed?.beforeSend}
-                embedded suggestions={suggestions} windowControls={windowControls} workspaceControls={props.workspaceControls} />
+                embedded suggestions={suggestions} windowControls={windowControls} workspaceControls={props.workspaceControls}
+                onSignOut={props.externalEmbed ? undefined : windowControls?.onClose} />
         </div>
     );
 }

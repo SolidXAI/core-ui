@@ -2,19 +2,21 @@ import React, { useState } from "react";
 import { Eye, EyeOff, KeyRound } from "lucide-react";
 import { SolidSpinner } from "../../shad-cn-ui/SolidSpinner";
 import styles from "./SolidAgent.module.css";
-import { signInWithApiKey } from "./client/agentAuth";
+import { signInWithApiKey, type AgentSignInFailure } from "./client/agentAuth";
 
 type Props = {
     agentUrl: string;
     /** The previous login expired (the agent forgot the token); say so. */
     expired?: boolean;
+    bootstrapError?: AgentSignInFailure;
+    onRetry?: () => void;
 };
 
 /**
  * Sign-in for the agent: the user pastes a Solid API key, which the agent exchanges for an
  * agentToken kept in this tab only (see client/agentAuth.ts). The key itself is not stored.
  */
-export function AgentSignIn({ agentUrl, expired = false }: Props) {
+export function AgentSignIn({ agentUrl, expired = false, bootstrapError, onRetry }: Props) {
     const [apiKey, setApiKey] = useState("");
     const [reveal, setReveal] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -46,6 +48,17 @@ export function AgentSignIn({ agentUrl, expired = false }: Props) {
                 <div className={styles.signInIcon}>
                     <KeyRound size={18} />
                 </div>
+                {bootstrapError && (
+                    <div className={styles.bootstrapNotice} role="alert">
+                        {bootstrapError.reason === "DEFAULT_API_KEY_REQUIRED" ? <>
+                            <strong>Set up your default API key</strong>
+                            <p>Go to <b>Users → your user → API Keys</b>. Generate a new key, or choose <b>Make default</b> on an active, unexpired key.</p>
+                            <p>Keys marked <b>Legacy</b> cannot be used for automatic sign-in. Generate a new key instead.</p>
+                            <p>If you cannot manage API keys, ask your administrator.</p>
+                        </> : <p>{bootstrapError.error}</p>}
+                        {onRetry && <button type="button" className={styles.signInBtn} onClick={onRetry}>Retry connection</button>}
+                    </div>
+                )}
                 <strong className={styles.signInTitle}>Sign in to the agent</strong>
                 <p className={styles.signInText}>
                     {expired ? "Your agent session expired. " : ""}
@@ -66,7 +79,7 @@ export function AgentSignIn({ agentUrl, expired = false }: Props) {
                         value={apiKey}
                         onChange={(event) => setApiKey(event.target.value)}
                         disabled={busy}
-                        autoFocus
+                        autoFocus={!bootstrapError}
                     />
                     <button
                         type="button"

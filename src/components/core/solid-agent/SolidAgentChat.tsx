@@ -84,6 +84,8 @@ type Props = {
     suggestions?: string[];
     agents?: Array<{ name: string; title: string; id?: number }>;
     onSelectAgent?: (agentName: string, agentId?: number) => void;
+    /** Admin host close action after intentional agent logout. External embeds do not use it. */
+    onSignOut?: () => void;
     /** Controlled window actions for an embedded chat rendered in a modal. */
     windowControls?: {
         mode: "docked" | "maximized";
@@ -205,6 +207,7 @@ export function SolidAgentChat({
     suggestions,
     agents,
     onSelectAgent,
+    onSignOut,
     windowControls,
     workspaceControls,
 }: Props) {
@@ -298,8 +301,8 @@ export function SolidAgentChat({
         setBrowserSideWidth(null);
         storeBrowserSideWidth(null);
     };
-    // Agent login (API key → agentToken in sessionStorage); the chat is usable once signed in.
-    const agentAuth = useAgentAuth(agentUrl, agentRuntime === "agentHub");
+    // Reuse the tab session or exchange the Admin login before offering manual API-key sign-in.
+    const agentAuth = useAgentAuth(agentUrl, agentRuntime === "agentHub", externalEmbed ? undefined : agentRuntime);
     const signedIn = agentAuth.status === "signedIn";
     const signedInAs = agentAuth.auth?.user?.email ?? agentAuth.auth?.user?.username;
     const emptyStateSuggestions = suggestions ?? (agentRuntime === "agentHub" ? AGENT_HUB_DEFAULT_SUGGESTIONS : DEFAULT_SUGGESTIONS);
@@ -1610,7 +1613,8 @@ export function SolidAgentChat({
                             onClick={() => {
                                 setShowHistory(false);
                                 setHistorySearchQuery("");
-                                void signOutOfAgent(agentUrl);
+                                void signOutOfAgent(agentUrl, { suspendHostSignIn: true });
+                                onSignOut?.();
                             }}
                         >
                             <LogOut size={15} />
@@ -1645,13 +1649,17 @@ export function SolidAgentChat({
                 {review.kind === "approval" ? "Approval required" : review.kind === "browser_control" ? "The agent is waiting for you in the browser" : "Waiting for your input"}
             </div>}
             {agentAuth.status === "checking" ? (
-                externalEmbed
-                    ? <div className={styles.embedWait} role="status" aria-live="polite"><div className={styles.embedWaitCard}><span className={styles.embedSpinner} aria-hidden="true" /><strong>Please wait</strong><span>Checking your connection</span></div></div>
-                    : <div style={{ flex: "1 1 auto" }} />
+                <div className={styles.embedWait} role="status" aria-live="polite" aria-busy="true">
+                    <div className={styles.embedWaitCard}>
+                        <span className={styles.embedSpinner} aria-hidden="true" />
+                        <strong>{externalEmbed ? "Please wait" : "Getting your agent ready"}</strong>
+                        <span>{externalEmbed ? "Checking your connection" : "Securely connecting with your admin account"}</span>
+                    </div>
+                </div>
             ) : agentAuth.status === "signedOut" ? (
                 // The agent forgot the token (expired/restarted) if it already reported an auth error.
                 externalEmbed ? <div className={styles.embedWait} role="status" aria-live="polite"><div className={styles.embedWaitCard}><span className={styles.embedSpinner} aria-hidden="true" /><strong>Please wait</strong><span>Connecting to your agent</span></div></div>
-                    : <AgentSignIn agentUrl={agentUrl} expired={!!agent.authError} />
+                    : <AgentSignIn agentUrl={agentUrl} expired={!!agent.authError} bootstrapError={agentAuth.error} onRetry={agentAuth.retry} />
             ) : (
                 <>
                 {externalEmbed && agent.connection !== "open" && (

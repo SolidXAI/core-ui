@@ -325,6 +325,7 @@ export default function SolidAgentHost() {
                         title={activeAgentTitle}
                         agents={registeredAgents}
                         onSelectAgent={isTestHub ? undefined : handleSelectAgent}
+                        onSignOut={() => dispatch(agentModeChanged("bubble"))}
                     />
                 </div>
             ) : (

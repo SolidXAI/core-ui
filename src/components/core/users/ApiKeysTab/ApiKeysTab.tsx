@@ -32,12 +32,14 @@ function getExpiryStatus(expiresAt: string | null): "expired" | "expiring-soon" 
 function ApiKeysTable({
   keys,
   onToggleActive,
+  onMakeDefault,
   isTogglingId,
   onGenerateFirstKey,
   canCreate,
 }: {
   keys: ApiKeyRecord[];
   onToggleActive: (key: ApiKeyRecord) => void;
+  onMakeDefault: (key: ApiKeyRecord) => void;
   isTogglingId: string | null;
   onGenerateFirstKey: () => void;
   canCreate: boolean;
@@ -97,6 +99,9 @@ function ApiKeysTable({
               <tr key={key.id} className={isExpired ? "solid-api-keys-row--expired" : undefined}>
                 <td className="solid-api-keys-td">
                   <span className="solid-api-keys-name">{key.name}</span>
+                  {key.isLegacy === true ? <SolidTag tone="info">Legacy</SolidTag> : key.isDefault ? <SolidTag tone="success">Default</SolidTag> : key.isLegacy === false && key.isActive && !isExpired ? (
+                    <SolidButton type="button" disabled={isTogglingId !== null} onClick={() => onMakeDefault(key)}>Make default</SolidButton>
+                  ) : null}
                 </td>
 
                 <td className="solid-api-keys-td">
@@ -192,6 +197,19 @@ export function ApiKeysTab({ userId, canCreate = false }: ApiKeysTabProps) {
     }
   };
 
+  const handleMakeDefault = async (key: ApiKeyRecord) => {
+    setTogglingId(key.id);
+    try {
+      await updateApiKey({ id: key.id, isDefault: true }).unwrap();
+      setOptimisticKeys([]);
+      dispatch(showToast({ severity: "success", summary: "Updated", detail: `API key "${key.name}" is now the default.` }));
+    } catch (err: any) {
+      dispatch(showToast({ severity: "error", summary: "Error", detail: err?.data?.message || "Failed to set the default API key." }));
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
   return (
     <>
       <div className="solid-api-keys-tab">
@@ -199,7 +217,7 @@ export function ApiKeysTab({ userId, canCreate = false }: ApiKeysTabProps) {
           <div className="solid-api-keys-copy">
             <p className="solid-api-keys-title m-0">API Keys</p>
             <p className="solid-api-keys-subtitle m-0">
-              Keys grant programmatic access. Store them securely — they are shown only once.
+              Keys grant programmatic access. The default key also connects your admin chat automatically. Store keys securely — they are shown only once.
             </p>
           </div>
           <div className="solid-api-keys-actions">
@@ -226,6 +244,7 @@ export function ApiKeysTab({ userId, canCreate = false }: ApiKeysTabProps) {
           <ApiKeysTable
             keys={keys}
             onToggleActive={handleToggle}
+            onMakeDefault={handleMakeDefault}
             isTogglingId={togglingId}
             onGenerateFirstKey={() => setShowGenerate(true)}
             canCreate={canCreate}

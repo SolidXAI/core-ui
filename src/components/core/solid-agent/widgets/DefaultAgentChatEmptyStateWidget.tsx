@@ -6,7 +6,7 @@ import styles from "../SolidAgent.module.css";
 export function DefaultAgentChatEmptyStateWidget({ title, agentRuntime, providerDisplayName, suggestions, sendPrompt }: SolidAgentChatEmptyStateWidgetProps) {
     return (
         <div className={styles.empty}>
-            <div className={styles.emptyMark}><Sparkles size={24} /></div>
+            <div className={styles.emptyMark}><Sparkles size={20} strokeWidth={1.8} /></div>
             <div>
                 <h2 className={styles.emptyTitle}>{agentRuntime === "agentHub" ? `Start a conversation with ${title}` : "How can I help?"}</h2>
                 <p className={styles.emptyText}>{agentRuntime === "agentHub"
