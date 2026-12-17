@@ -14,7 +14,7 @@ import {
 import { camelCase, startCase } from "lodash";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch } from "react-redux";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router";
 import { showToast } from "../../../../redux/features/toastSlice";
 import { SolidJsonEditor } from "../../../../components/core/json/SolidJsonEditor";
 import { Column, SolidDataTable } from "../../../../components/core/list/SolidDataTable";

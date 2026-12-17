@@ -18,6 +18,7 @@ export type AgentSessionSummary = {
 };
 
 export type AgentHistoryPage = { messages: any[]; has_more: boolean; session_usage?: Record<string, any>; status?: string; is_running?: boolean };
+export type StoredMedia = { id?: number | string; _full_url?: string; originalFileName?: string; mimeType?: string; fileSize?: number };
 export type AgentSessionPage = {
     sessions: AgentSessionSummary[];
     next_cursor: string | null;
@@ -80,6 +81,15 @@ export function fetchSessionHistory(agentUrl: string, sessionId: string, page = 
     return agentFetch<AgentHistoryPage>(
         agentUrl,
         `/api/agent/sessions/${encodeURIComponent(sessionId)}/messages?page=${page}&page_size=${HISTORY_PAGE_SIZE}`,
+    );
+}
+
+export function fetchSessionEventMedia(agentUrl: string, sessionId: string, eventIds: number[]) {
+    const query = new URLSearchParams();
+    eventIds.forEach((id) => query.append("event_ids", String(id)));
+    return agentFetch<{ mediaByEvent: Record<string, StoredMedia[]> }>(
+        agentUrl,
+        `/api/agent/sessions/${encodeURIComponent(sessionId)}/event-media?${query.toString()}`,
     );
 }
 

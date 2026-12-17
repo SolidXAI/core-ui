@@ -162,7 +162,7 @@ export const SolidListView = forwardRef<SolidListViewHandle, SolidListViewParams
   const visibleNavbar = useSelector((state: any) => state.navbarState?.visibleNavbar);
 
   const pathname = usePathname();
-  const solidGlobalSearchElementRef = useRef<any>();
+  const solidGlobalSearchElementRef = useRef<any>(undefined);
 
   const router = useRouter();
   const searchParams = useSearchParams();

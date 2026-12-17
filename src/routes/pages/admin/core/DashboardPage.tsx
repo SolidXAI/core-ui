@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams } from "react-router";
 import { useDispatch } from "react-redux";
 import { AlertTriangle, Filter, RefreshCw, Save } from "lucide-react";
 import { GridStack, type GridStackNode } from "gridstack";
@@ -652,12 +652,13 @@ export function DashboardPage() {
         column: activeGridColumns,
         cellHeight: activeGridColumns === 1 ? 90 : 92,
         margin: activeGridColumns === 1 ? 10 : 8,
-        float: true,
+        mode: "float",
         disableDrag: isCompactLayout,
         disableResize: isCompactLayout,
       },
       gridRef.current
     );
+    if (!instance) return;
 
     // React renders the DOM; make sure Gridstack converts every item node to a widget,
     // then explicitly apply layout from API to avoid attribute-parsing or timing issues.

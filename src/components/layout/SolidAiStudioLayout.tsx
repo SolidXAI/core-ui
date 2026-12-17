@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { exitStudioMode, setStudioView, type StudioView } from "../../redux/features/solidStudioSlice";
 import { useSession } from "../../hooks/useSession";
 import { signOut } from "../../adapters/auth/index";

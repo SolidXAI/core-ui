@@ -1,6 +1,6 @@
 import { ArrowLeft, Braces, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Layers3, Search, X } from "lucide-react";
 import React from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router";
 import qs from "qs";
 import YAML from "yaml";
 import { createSolidEntityApi } from "../../../../redux/api/solidEntityApi";

@@ -4,6 +4,65 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.1.24-beta.11] - 2026-12-16
+
+### Other
+
+- 4d react-router 8
+
+## [0.1.24-beta.10] - 2026-12-16
+
+### Fixed
+
+- call SolidPopoverContent hooks unconditionally; use fillOpacity in the column selector icon
+- refresh after posting without an isSuccess effect; revert unplanned Radix dialog bump
+
+### Other
+
+- 4c React 19, @types/react 19, peer ^18.2.0 || ^19.0.0
+- 4c React 18.3.1, widen react peer to ^18.2.0
+- 4b @reduxjs/toolkit 2, react-redux 9
+
+## [0.1.24-beta.9] - 2026-12-16
+
+### Fixed
+
+- keep typed text when the view's fields finish loading
+- refresh the message list right after a post succeeds
+
+## [0.1.24-beta.8] - 2026-12-16
+
+### Other
+
+- 4b @reduxjs/toolkit 2, react-redux 9 (#339)
+
+## [0.1.24-beta.7] - 2026-12-16
+
+### Fixed
+
+- keep react-dropzone 20 hidden input visible to tests
+- clear child margins in converted gap stacks
+- Tailwind 4 parity for space-y stacks with typography children
+- Tailwind 4 parity (unlayered utilities, border style, renamed classes)
+
+### Other
+
+- 4a-3 gridstack 14, @xyflow/react 13, lucide-react 1.x
+- 4a-2 react-datepicker 9, react-dropzone 20
+- 4a-1 react-markdown 10, html-react-parser 6, react-chartjs-2 6, react-diff-viewer-continued 4
+- Tailwind 4 in core-ui
+
+## [0.1.24-beta.6] - 2026-12-15
+
+### Added
+
+- enable PDF attachments in AgentComposer and SolidAgentChat
+- enhance attachment upload functionality and add local agent context file
+
+### Other
+
+- UI outdated r4 (#337)
+
 ## [0.1.24-beta.5] - 2026-12-14
 
 ### Other

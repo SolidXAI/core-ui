@@ -1,6 +1,6 @@
 import React from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, CircleHelp, Cpu, EqualNot, FileText, GitCompareArrows, Puzzle, Settings, Wrench, X } from "lucide-react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router";
 import ReactDiffViewer, { DiffMethod } from "react-diff-viewer-continued";
 import { SolidButton, SolidDialog, SolidDialogBody, SolidDialogClose, SolidDialogDescription, SolidDialogHeader, SolidDialogTitle, SolidTooltip, SolidTooltipContent, SolidTooltipTrigger } from "../../../../components/shad-cn-ui";
 import { formatConfigDate, loadConfigComparison, loadConfigDiff, type ConfigComparison, type ConfigDiff, type ConfigVersion, type ComparisonRow } from "./agentConfigComparison";

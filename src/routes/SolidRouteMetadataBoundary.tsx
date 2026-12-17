@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { matchRoutes, Outlet, useLocation, type RouteObject } from "react-router-dom";
+import { matchRoutes, Outlet, useLocation, type RouteObject } from "react-router";
 import { getSettingsMap } from "../helpers/settingsPayload";
 import { useGetAuthSettingsQuery } from "../redux/api/solidSettingsApi";
 import type { SolidPageMeta } from "./types";

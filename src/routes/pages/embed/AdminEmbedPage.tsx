@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   HashRouter, matchRoutes, UNSAFE_DataRouterContext, UNSAFE_DataRouterStateContext,
   UNSAFE_LocationContext, UNSAFE_RouteContext, useLocation, useRoutes, type RouteObject,
-} from "react-router-dom";
+} from "react-router";
 import { registerAdminEmbedSession, type PortalSession } from "../../../adapters/auth/adminEmbedSession";
 import { isAdminEmbedDocument } from "../../../adapters/auth/storage";
 import SolidPopupContainer from "../../../components/common/SolidPopupContainer";

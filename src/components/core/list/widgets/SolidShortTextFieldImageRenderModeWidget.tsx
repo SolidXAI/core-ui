@@ -7,7 +7,7 @@ export const SolidShortTextFieldImageListWidget = ({ rowData, solidListViewMetaD
         <img
             src={rowData[fieldMetadata.name]}
             alt="product-image-single"
-            className="rounded shadow-md"
+            className="rounded-sm shadow-md"
             width={40}
             height={40}
             style={{ objectFit: "cover" }}

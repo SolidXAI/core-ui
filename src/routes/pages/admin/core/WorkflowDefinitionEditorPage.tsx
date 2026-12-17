@@ -14,7 +14,7 @@ import {
   X,
 } from "lucide-react";
 import React from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router";
 import { useDispatch } from "react-redux";
 import qs from "qs";
 import YAML from "yaml";

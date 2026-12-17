@@ -1,7 +1,7 @@
 import { SolidListView } from "../../../../components/core/list/SolidListView";
 import { camelCase } from "lodash";
 import { useCallback, useEffect } from "react";
-import { useParams, useSearchParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router";
 import type { SolidListViewHandle } from "../../../../components/core/list/SolidListView";
 import { getListView, registerListView, unregisterListView } from "../../../../components/core/list/listViewRegistry";
 import { usePathname } from "../../../../hooks/usePathname";

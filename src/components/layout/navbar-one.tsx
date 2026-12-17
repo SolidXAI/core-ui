@@ -124,7 +124,7 @@ const NavbarOne = () => {
                             <SolidButton
                                 variant="ghost"
                                 aria-label="Search"
-                                className="transparent-background min-w-0 rounded border border-[var(--surface-200)] px-2 py-1"
+                                className="transparent-background min-w-0 rounded-sm border border-[var(--surface-200)] px-2 py-1"
                                 onClick={() => setSearchShow(true)}
                                 leftIcon={<SolidIcon name="si-search" />}
                             />

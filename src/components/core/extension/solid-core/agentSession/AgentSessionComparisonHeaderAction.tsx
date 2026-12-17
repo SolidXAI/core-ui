@@ -234,7 +234,7 @@ export default function AgentSessionComparisonHeaderAction({ selectedRecords, so
         {!showComparison ? (
           <div className={styles.selectionEmpty}>
             <span className={styles.selectionIcon}><GitCompareArrows size={21} /></span>
-            <div className="space-y-1">
+            <div className="flex flex-col gap-1">
               <h3 className={styles.selectionTitle}>{invalidSelection ? "Select up to two sessions" : "Choose sessions to compare"}</h3>
               <p className={styles.selectionDescription}>Select a maximum of two sessions in the list to view their agent conversations here.</p>
             </div>

@@ -1,6 +1,6 @@
 import { camelCase } from "lodash";
 import { useCallback, useEffect } from "react";
-import { useParams, useSearchParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router";
 import type { SolidTreeViewHandle } from "../../../../components/core/tree/SolidTreeView";
 import { getTree, registerTree, unregisterTree } from "../../../../components/core/tree/treeViewRegistry";
 import { SolidTreeView } from "../../../../components/core/tree/SolidTreeView";

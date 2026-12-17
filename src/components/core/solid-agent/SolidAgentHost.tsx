@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router";
 import { Sparkles } from "lucide-react";
 import styles from "./SolidAgent.module.css";
 import { agentModeChanged, agentOpenRequested, agentSelected, type AgentState } from "../../../redux/features/agentSlice";

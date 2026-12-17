@@ -145,7 +145,7 @@ export const SolidCardView = forwardRef<SolidCardViewHandle, SolidCardViewParams
   const dispatch = useDispatch();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const solidGlobalSearchElementRef = useRef<any>();
+  const solidGlobalSearchElementRef = useRef<any>(undefined);
   const { data: solidSettingsData } = useGetSolidSettingsQuery(undefined);
   const solidSettingsMap = getSettingsMap(solidSettingsData);
 

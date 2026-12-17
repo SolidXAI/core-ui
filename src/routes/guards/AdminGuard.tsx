@@ -1,4 +1,4 @@
-import { Navigate, Outlet } from "react-router-dom";
+import { Navigate, Outlet } from "react-router";
 import { useSession } from "../../hooks/useSession";
 import { hasAnyRole } from "../../helpers/rolesHelper";
 import { SolidLoadingState } from "../../components/common/SolidLoadingState";

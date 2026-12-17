@@ -212,13 +212,13 @@ export function SolidPopoverTrigger({
   return child as any;
 }
 
-export const SolidPopoverContent = React.forwardRef<HTMLDivElement, SolidPopoverContentProps>(function SolidPopoverContent(
-  { className, children, sideOffset = 4, align = "end", side = "bottom", style, portal = true, ...props },
+type SolidPopoverContentOpenProps = SolidPopoverContentProps & { ctx: SolidPopoverContextValue };
+
+// The hooks live in this inner component so the closed state can return null without skipping hooks (Rules of Hooks).
+const SolidPopoverContentOpen = React.forwardRef<HTMLDivElement, SolidPopoverContentOpenProps>(function SolidPopoverContentOpen(
+  { ctx, className, children, sideOffset = 4, align = "end", side = "bottom", style, portal = true, ...props },
   ref
 ) {
-  const ctx = React.useContext(SolidPopoverContext);
-  if (!ctx || !ctx.open) return null;
-
   const localRef = React.useRef<HTMLDivElement | null>(null);
   const [portalPosition, setPortalPosition] = React.useState<PopoverPosition | null>(null);
 
@@ -309,4 +309,10 @@ export const SolidPopoverContent = React.forwardRef<HTMLDivElement, SolidPopover
   return portal && typeof document !== "undefined"
     ? createPortal(content, document.body)
     : content;
+});
+
+export const SolidPopoverContent = React.forwardRef<HTMLDivElement, SolidPopoverContentProps>(function SolidPopoverContent(props, ref) {
+  const ctx = React.useContext(SolidPopoverContext);
+  if (!ctx || !ctx.open) return null;
+  return <SolidPopoverContentOpen {...props} ctx={ctx} ref={ref} />;
 });
