@@ -25,6 +25,8 @@ function Loading({ label }: { label: string }) {
 
 /** How often the page asks again while AgentHub is still checking something in the background. */
 const POLL_MS = 1500;
+const MAX_MODELS_POLL_MS = 15_000;
+const MAX_MODELS_WAIT_MS = 120_000;
 
 /** One line on how a provider stands, in the words the list and the detail both use. */
 export function providerSummary(p: AgentProviderInfo): { tone: Tone; text: string } {
@@ -62,18 +64,33 @@ function useNow(everyMs = 30_000) {
 
 function Models({ provider }: { provider: AgentProviderInfo }) {
   const [models, setModels] = useState<ProviderModelInfo[] | null | undefined>();
+  const [timedOut, setTimedOut] = useState(false);
   useEffect(() => {
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let delayMs = POLL_MS;
+    let waitedMs = 0;
     setModels(undefined);
+    setTimedOut(false);
     const ask = () => providerModels(provider.id).then(data => {
       if (!alive) return;
-      if (data?.status === "checking") timer = setTimeout(ask, POLL_MS);  // being read behind: ask again
-      else setModels(data?.models ?? null);
+      if (data?.status === "checking") {
+        if (waitedMs >= MAX_MODELS_WAIT_MS) {
+          setTimedOut(true);
+          return;
+        }
+        const wait = Math.min(delayMs, MAX_MODELS_WAIT_MS - waitedMs);
+        waitedMs += wait;
+        delayMs = Math.min(delayMs * 2, MAX_MODELS_POLL_MS);
+        timer = setTimeout(ask, wait);  // being read behind: ask again with backoff up to 15s
+      } else {
+        setModels(data?.models ?? null);
+      }
     }, () => { if (alive) setModels(null); });
     void ask();
     return () => { alive = false; clearTimeout(timer); };
   }, [provider.id, provider.checked_at]);
+  if (timedOut) return <Note tone="warn">Still checking: try Check again later.</Note>;
   if (models === undefined) return <Loading label="Loading models" />;
   if (models === null || !models.length) return <Note tone="warn">AgentHub could not list this provider's models.</Note>;
   return <ul className="prov-models">{models.map(m =>
@@ -282,6 +299,7 @@ export default function AgentProvidersPage() {
   const [selected, setSelected] = useState("");
   const [canEdit, setCanEdit] = useState(false);
   const [switching, setSwitching] = useState<string | null>(null);
+  const switchingRef = useRef(new Set<string>());
   const [tab, setTab] = useState<DetailTab>("overview");  // kept when another provider is chosen, to compare them
   const now = useNow();
 
@@ -291,7 +309,12 @@ export default function AgentProvidersPage() {
     try {
       const { providers: list, canEdit: admin } = await listProviders(force);
       setFailure("");
-      setProviders(list);
+      setProviders(prev => {
+        const saving = switchingRef.current;
+        if (!saving.size || !prev) return list;
+        const localEnabled = new Map(prev.map(p => [p.id, p.enabled]));
+        return list.map(p => (saving.has(p.id) && localEnabled.has(p.id) ? { ...p, enabled: localEnabled.get(p.id) } : p));
+      });
       setCanEdit(admin);
       setSelected(current => current && list.some(p => p.id === current) ? current : list[0]?.id ?? "");
     } catch (err) {
@@ -325,23 +348,26 @@ export default function AgentProvidersPage() {
 
   // The switch saves at once; the provider is then checked again (turned on) or left alone (turned off).
   const turn = async (id: string, on: boolean) => {
+    switchingRef.current.add(id);
     setSwitching(id);
     setProviders(list => list?.map(p => p.id === id ? { ...p, enabled: on } : p) ?? list);
     try {
-      await saveProviderSettings(id, { enabled: on });
-      setFailure("");
-    } catch (err) {  // not saved: put the switch back
-      setProviders(list => list?.map(p => p.id === id ? { ...p, enabled: !on } : p) ?? list);
-      setFailure(problem(err, on ? "The provider was not turned on." : "The provider was not turned off."));
-      setSwitching(null);
-      return;
-    }
-    try {  // saved: a failed re-check must not flip the switch back
-      const fresh = await checkProvider(id);
-      setProviders(list => list?.map(p => p.id === id ? fresh : p) ?? list);
-    } catch (err) {
-      setFailure(problem(err, "Saved, but AgentHub could not check this provider again."));
+      try {
+        await saveProviderSettings(id, { enabled: on });
+        setFailure("");
+      } catch (err) {  // not saved: put the switch back
+        setProviders(list => list?.map(p => p.id === id ? { ...p, enabled: !on } : p) ?? list);
+        setFailure(problem(err, on ? "The provider was not turned on." : "The provider was not turned off."));
+        return;
+      }
+      try {  // saved: a failed re-check must not flip the switch back
+        const fresh = await checkProvider(id);
+        setProviders(list => list?.map(p => p.id === id ? fresh : p) ?? list);
+      } catch (err) {
+        setFailure(problem(err, "Saved, but AgentHub could not check this provider again."));
+      }
     } finally {
+      switchingRef.current.delete(id);
       setSwitching(null);
     }
   };
