@@ -2010,6 +2010,7 @@
 }
 .textarea:focus { border: 0; box-shadow: none; outline: none; }
 .textarea:disabled { cursor: not-allowed; color: var(--agent-muted); }
+.textarea::placeholder { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .composerRow {
   display: flex;
   align-items: center;

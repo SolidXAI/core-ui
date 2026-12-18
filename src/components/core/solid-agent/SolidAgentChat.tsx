@@ -517,8 +517,8 @@ export function SolidAgentChat({
                 .map((p) => {
                     const name = formatProviderName(p.name) || p.id;
                     return [p.id, p.enabled === false
-                        ? `${name} is turned off on the Providers page`
-                        : `${name} is not installed on the AgentHub server`];
+                        ? `${name} is turned off`
+                        : `${name} is not installed`];
                 })));
             // Authentication is intentionally loaded separately from fast provider discovery.
             installed.forEach((p) => {
@@ -1166,7 +1166,7 @@ export function SolidAgentChat({
         || providers.some((p) => p.id === selectedProvider)
         ? undefined
         : unavailableProviders[selectedProvider]
-            ?? `${formatProviderName(selectedProvider) || selectedProvider} is not available on this server`;
+            ?? `${formatProviderName(selectedProvider) || selectedProvider} is unavailable`;
     const isSelectedProviderCheckingAuth =
         selectedProvider !== "solidx" &&
         !!activeProviderObj &&
@@ -1331,7 +1331,7 @@ export function SolidAgentChat({
             disabled={!!agent.authError || agent.reviewResuming || !!browserHandoff || acpApproval || (review ? reviewDisabled : false) || isBusyTransitioning || isSelectedProviderCheckingAuth || !!selectedProviderUnavailable}
             placeholder={
                 selectedProviderUnavailable
-                    ? `${selectedProviderUnavailable}, so this chat cannot continue`
+                    ? selectedProviderUnavailable
                     : browserHandoff
                     ? "The agent is waiting for you in the browser"
                     : acpApproval
