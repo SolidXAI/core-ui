@@ -1373,7 +1373,7 @@ export function SolidAgentChat({
                     providers={providers}
                     models={models}
                     onModelSelect={handleModelChange}
-                    disabled={agent.working || isBusyTransitioning}
+                    disabled={agent.working || isBusyTransitioning || isSelectedProviderCheckingAuth || !!selectedProviderUnavailable}
                     isFast={isFast}
                     selectedReasoning={selectedReasoning}
                     selectedSpeed={selectedSpeed}
@@ -1387,7 +1387,7 @@ export function SolidAgentChat({
                     usage={agent.usage}
                     activeProvider={selectedProvider}
                     modelName={selectedModel}
-                    disabled={agent.working || isBusyTransitioning}
+                    disabled={agent.working || isBusyTransitioning || isSelectedProviderCheckingAuth || !!selectedProviderUnavailable}
                 />
             }
         />

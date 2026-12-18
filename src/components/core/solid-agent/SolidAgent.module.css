@@ -1473,9 +1473,13 @@
   user-select: none;
 }
 .modelInfoSummary::-webkit-details-marker { display: none; }
-.modelInfoSummary:hover, .modelInfo[open] .modelInfoSummary {
+.modelInfo:not(.modelInfoDisabled) .modelInfoSummary:hover, .modelInfo[open] .modelInfoSummary {
   background: var(--agent-tint);
   color: var(--agent-fg);
+}
+.modelInfoDisabled .modelInfoSummary {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 .modelInfoChevron { transition: transform .15s; }
 .modelInfo[open] .modelInfoChevron { transform: rotate(180deg); }
@@ -1516,7 +1520,7 @@
   white-space: nowrap;
   transition: color .15s;
 }
-.modelInfoSummary:hover .modelInfoEffortText,
+.modelInfo:not(.modelInfoDisabled) .modelInfoSummary:hover .modelInfoEffortText,
 .modelInfo[open] .modelInfoSummary .modelInfoEffortText {
   color: var(--agent-fg);
   opacity: 0.85;

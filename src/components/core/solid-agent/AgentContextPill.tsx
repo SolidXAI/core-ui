@@ -40,6 +40,12 @@ export function AgentContextPill({
     const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     useEffect(() => {
+        if (!disabled) return;
+        setOpen(false);
+        setPinned(false);
+    }, [disabled]);
+
+    useEffect(() => {
         return () => {
             if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
         };

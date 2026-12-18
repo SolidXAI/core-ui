@@ -133,6 +133,15 @@ export function AgentModelIndicator({
     };
 
     useEffect(() => {
+        if (!disabled) return;
+        setModelOpen(false);
+        setEffortSubmenuOpen(false);
+        setViewMode("models");
+        setSearchQuery("");
+        if (detailsRef.current) detailsRef.current.open = false;
+    }, [disabled]);
+
+    useEffect(() => {
         if (!modelOpen) return;
         evaluateSpace();
         const handleResize = () => evaluateSpace();
@@ -273,10 +282,16 @@ export function AgentModelIndicator({
         <div className={styles.composerControlsGroup}>
             <details
                 ref={detailsRef}
-                className={`${styles.modelInfo} ${styles.modelInfoInline}`}
-                open={modelOpen}
+                className={`${styles.modelInfo} ${styles.modelInfoInline} ${disabled ? styles.modelInfoDisabled : ""}`}
+                open={disabled ? false : modelOpen}
                 onToggle={(e) => {
-                    const isOpen = (e.target as HTMLDetailsElement).open;
+                    const details = e.target as HTMLDetailsElement;
+                    if (disabled) {
+                        details.open = false;
+                        setModelOpen(false);
+                        return;
+                    }
+                    const isOpen = details.open;
                     setModelOpen(isOpen);
                     if (!isOpen) {
                         setEffortSubmenuOpen(false);
@@ -294,6 +309,11 @@ export function AgentModelIndicator({
                     className={styles.modelInfoSummary}
                     title={rawModelLabel}
                     aria-label={rawModelLabel}
+                    aria-disabled={disabled || undefined}
+                    tabIndex={disabled ? -1 : undefined}
+                    onClick={(e) => {
+                        if (disabled) e.preventDefault();
+                    }}
                 >
                     <span className={styles.modelInfoModelText}>{displayModelLabel}</span>
                     {hasReasoningSupport && !isOffActive && (
