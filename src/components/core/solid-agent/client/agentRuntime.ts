@@ -91,15 +91,6 @@ export function setStoredProviderAndModel(provider: string, model?: string) {
     }
 }
 
-export function getStoredThinking(provider: string): boolean {
-    try {
-        const saved = localStorage.getItem(`solid-agent.thinking.${provider}`);
-        return saved === "true";
-    } catch {
-        return false;
-    }
-}
-
 export function getStoredReasoning(provider: string): string | null {
     try {
         return localStorage.getItem(`solid-agent.reasoning.${provider}`);
@@ -127,10 +118,9 @@ export function getStoredSpeed(provider: string): string | null {
 
 export function setStoredSessionOptions(
     provider: string,
-    opts: { thinking?: boolean; reasoning?: string | null; fast?: boolean; speed?: string | null },
+    opts: { reasoning?: string | null; fast?: boolean; speed?: string | null },
 ) {
     try {
-        if (opts.thinking !== undefined) localStorage.setItem(`solid-agent.thinking.${provider}`, String(opts.thinking));
         if (opts.reasoning !== undefined) {
             opts.reasoning ? localStorage.setItem(`solid-agent.reasoning.${provider}`, opts.reasoning) : localStorage.removeItem(`solid-agent.reasoning.${provider}`);
         }
@@ -184,7 +174,6 @@ export class AgentRuntime {
         const initialProvider = getStoredProvider();
         const initialModel = getStoredModel(initialProvider);
         const initialOptions: AgentSessionOptions = {
-            thinking: getStoredThinking(initialProvider),
             reasoning: getStoredReasoning(initialProvider) ?? undefined,
             fast: getStoredFast(initialProvider),
             speed: getStoredSpeed(initialProvider) ?? undefined,
@@ -625,10 +614,7 @@ export class AgentRuntime {
             if (provider) {
                 setStoredProviderAndModel(provider, model ?? undefined);
                 const optsToStore: AgentSessionOptions = {};
-                if (typeof reasoning === "string") {
-                    optsToStore.reasoning = reasoning;
-                    optsToStore.thinking = !["none", "off", "disabled", "false", "0"].includes(reasoning.toLowerCase().trim());
-                }
+                if (typeof reasoning === "string") optsToStore.reasoning = reasoning;
                 if (typeof speed === "string") {
                     optsToStore.speed = speed;
                     optsToStore.fast = speed === "fast";

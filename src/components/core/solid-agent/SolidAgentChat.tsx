@@ -23,7 +23,6 @@ import {
     getStoredProvider,
     getStoredReasoning,
     getStoredSpeed,
-    getStoredThinking,
     setStoredProviderAndModel,
     setStoredSessionOptions,
 } from "./client/agentRuntime";
@@ -32,6 +31,8 @@ import { AgentComposer } from "./composer/AgentComposer";
 import { AgentSessionCancelledNotice } from "./composer/AgentSessionCancelledNotice";
 import { humanReviewId, humanReviewText, isAcpApproval } from "./humanReview";
 import type { AgentAttachment, AgentMode, AgentProviderInfo, AgentRuntimeType, ProviderModelInfo } from "./types";
+import type { ProviderModelsResponse } from "./client/agentRest";
+import { nextModelList } from "./client/modelList";
 import type { AgentInputContext } from "./useAdminInputContext";
 import { useAgentChat } from "./useAgentChat";
 import { useAgentAuth } from "./useAgentAuth";
@@ -372,6 +373,11 @@ export function SolidAgentChat({
     });
     const [providersLoadError, setProvidersLoadError] = useState(false);
     const [providersReloadKey, setProvidersReloadKey] = useState(0);
+    // CLI providers a chat cannot use right now (id -> why): turned off on the Providers page, or not installed on
+    // the AgentHub server. A chat on one of them stays readable but cannot continue until the provider is back, and
+    // then it continues where it was (the CLI resumes it, or AgentHub replays its history). Nothing switches it to
+    // another provider.
+    const [unavailableProviders, setUnavailableProviders] = useState<Record<string, string>>({});
     const [selectedProvider, setSelectedProvider] = useState<string>(() => getStoredProvider());
     // The runtime first answers a provider's model list without each model's own effort and Fast choices
     // (`complete: false`, read right after): fetch it again until they are there.
@@ -381,7 +387,6 @@ export function SolidAgentChat({
         return cached?.models || [];
     });
     const [selectedModel, setSelectedModel] = useState<string>(() => getStoredModel(getStoredProvider()) || "");
-    const [isThinking, setIsThinking] = useState<boolean>(() => getStoredThinking(getStoredProvider()));
     const [selectedReasoning, setSelectedReasoning] = useState<string>(() => getStoredReasoning(getStoredProvider()) || "");
     const [isFast, setIsFast] = useState<boolean>(() => getStoredFast(getStoredProvider()));
     const [selectedSpeed, setSelectedSpeed] = useState<string>(() => getStoredSpeed(getStoredProvider()) || "standard");
@@ -397,6 +402,13 @@ export function SolidAgentChat({
         const res = await fetchProviderModels(agentUrl, providerId);
         return { res, latest: ticket === modelsRequestRef.current };
     }, [agentUrl]);
+    // Whose models ``models`` holds, so a failed or partial fetch can keep that provider's list.
+    const modelsProviderRef = useRef<string | null>(null);
+    const applyModels = useCallback((providerId: string, res: ProviderModelsResponse | null) => {
+        const sameProvider = modelsProviderRef.current === providerId;
+        modelsProviderRef.current = providerId;
+        setModels((prev) => nextModelList(prev, res?.models, sameProvider));
+    }, []);
     const [showProviderMenu, setShowProviderMenu] = useState(false);
     const providerMenuRef = useRef<HTMLDivElement>(null);
     const headerRef = useRef<HTMLDivElement>(null);
@@ -449,12 +461,7 @@ export function SolidAgentChat({
             const matched = validEfforts.find((r) => r.id === savedReasoning);
             const nextReasoning = matched ? matched.id : (activeModelInfo.default_reasoning || validEfforts[0].id);
             setSelectedReasoning(nextReasoning);
-            setIsThinking(true);
-            setStoredSessionOptions(selectedProvider, { reasoning: nextReasoning, thinking: true });
-        } else {
-            const savedThinking = getStoredThinking(selectedProvider);
-            const thinkActive = activeModelInfo.id.includes("thinking") || savedThinking;
-            setIsThinking(thinkActive);
+            setStoredSessionOptions(selectedProvider, { reasoning: nextReasoning });
         }
 
         const validSpeedTiers = activeModelInfo.speed_tiers || [];
@@ -505,13 +512,14 @@ export function SolidAgentChat({
                 ? { ...provider, authenticated: true, authStatus: "authenticated" as const }
                 : { ...provider, authenticated: null, authStatus: "checking" as const });
             setProviders(installed);
-            if (installed.length > 0) {
-                const current = getStoredProvider();
-                const matched = installed.find((p) => p.id === current);
-                if (!matched) {
-                    setSelectedProvider(installed[0].id);
-                }
-            }
+            setUnavailableProviders(Object.fromEntries((list || [])
+                .filter((p) => p.id !== "solidx" && (p.enabled === false || !p.installed))
+                .map((p) => {
+                    const name = formatProviderName(p.name) || p.id;
+                    return [p.id, p.enabled === false
+                        ? `${name} is turned off on the Providers page`
+                        : `${name} is not installed on the AgentHub server`];
+                })));
             // Authentication is intentionally loaded separately from fast provider discovery.
             installed.forEach((p) => {
                 if (p.id === "solidx") return;
@@ -570,7 +578,7 @@ export function SolidAgentChat({
         fetchLatestModels(selectedProvider).then(({ res, latest }) => {
             if (!alive || !latest) return;
             const nextModels = res?.models || [];
-            setModels(nextModels);
+            applyModels(selectedProvider, res);
             setModelsIncomplete(res?.complete === false);
             const savedModel = getStoredModel(selectedProvider);
             const matchedModel = nextModels.find((m) => m.id === savedModel);
@@ -580,25 +588,41 @@ export function SolidAgentChat({
             }
         });
         return () => { alive = false; };
-    }, [agentRuntime, agentUrl, signedIn, selectedProvider, fetchLatestModels]);
+    }, [agentRuntime, agentUrl, signedIn, selectedProvider, fetchLatestModels, applyModels]);
 
+    // While the runtime is still reading each model's own choices (``complete: false``), ask again: one request at a
+    // time, waiting longer each round, for about a minute in all (a cold Claude read alone can take 10 s or more).
     useEffect(() => {
         if (!modelsIncomplete || !selectedProvider) return;
         let alive = true;
-        let attempts = 0;
-        const timer = setInterval(async () => {
-            attempts += 1;
+        let timer: ReturnType<typeof setTimeout> | null = null;
+        let delay = 2000;
+        let waited = 0;
+        const poll = async () => {
             const ticket = modelsRequestRef.current;
             const res = await fetchProviderModels(agentUrl, selectedProvider);
             if (!alive || ticket !== modelsRequestRef.current) return;
-            if (res?.models?.length) setModels(res.models);
-            if (res?.complete !== false || attempts >= 6) setModelsIncomplete(false);
-        }, 3000);
+            applyModels(selectedProvider, res);
+            const listed = res?.models || [];
+            if (listed.length) {
+                // The selected model may be gone from the full list: fall back to the default one.
+                setSelectedModel((current) => !current || listed.some((m) => m.id === current)
+                    ? current : (res?.default_model || listed[0].id));
+            }
+            waited += delay;
+            if (res?.complete !== false || waited >= 60_000) {
+                setModelsIncomplete(false);
+                return;
+            }
+            delay = Math.min(delay * 1.5, 10_000);
+            timer = setTimeout(() => void poll(), delay);
+        };
+        timer = setTimeout(() => void poll(), delay);
         return () => {
             alive = false;
-            clearInterval(timer);
+            if (timer) clearTimeout(timer);
         };
-    }, [agentUrl, modelsIncomplete, selectedProvider]);
+    }, [agentUrl, modelsIncomplete, selectedProvider, applyModels]);
 
     const updateDropdownPosition = useCallback(() => {
         if (!providerMenuRef.current) return;
@@ -777,7 +801,7 @@ export function SolidAgentChat({
             const { res, latest } = await fetchLatestModels(providerId);
             if (!latest) return;  // another provider was picked meanwhile
             const nextModels = res?.models || [];
-            setModels(nextModels);
+            applyModels(providerId, res);
             setModelsIncomplete(res?.complete === false);
             skipProviderEffectRef.current = providerId;
             setSelectedProvider(providerId);
@@ -786,16 +810,13 @@ export function SolidAgentChat({
             const targetModel = matchedModel ? matchedModel.id : (res?.default_model || nextModels[0]?.id || "");
             setSelectedModel(targetModel);
             setStoredProviderAndModel(providerId, targetModel);
-            const nextThinking = getStoredThinking(providerId);
             const nextReasoning = getStoredReasoning(providerId) ?? undefined;
             const nextFast = getStoredFast(providerId);
             const nextSpeed = getStoredSpeed(providerId) ?? undefined;
-            setIsThinking(nextThinking);
             setSelectedReasoning(nextReasoning ?? "");
             setIsFast(nextFast);
             setSelectedSpeed(nextSpeed ?? "standard");
             runtime?.newChat(providerId, targetModel, {
-                thinking: nextThinking,
                 reasoning: nextReasoning,
                 fast: nextFast,
                 speed: nextSpeed,
@@ -819,7 +840,6 @@ export function SolidAgentChat({
         startingNewChatRef.current = true;
         try {
             runtime.newChat(selectedProvider, selectedModel, {
-                thinking: isThinking,
                 reasoning: selectedReasoning,
                 fast: isFast,
                 speed: selectedSpeed,
@@ -868,7 +888,7 @@ export function SolidAgentChat({
                 skipProviderEffectRef.current = targetProvider;
                 setSelectedProvider(targetProvider);
                 if (latest) {
-                    setModels(targetModels);
+                    applyModels(targetProvider, res);
                     setModelsIncomplete(res?.complete === false);  // fetched again until each model's choices are in
                 }
             }
@@ -898,25 +918,10 @@ export function SolidAgentChat({
         runtime?.updateModel(modelId, selectedProvider);
     };
 
+    // A level the CLI listed for this model, "Off" included where the CLI has one: sent as it is.
     const handleReasoningChange = (newReasoning: string) => {
-        const val = (newReasoning || "").toLowerCase().trim();
-        const isOff = !newReasoning || val === "none" || val === "off" || val === "disabled" || val === "false" || val === "0";
-        const thinkingBool = !isOff;
         setSelectedReasoning(newReasoning);
-        setIsThinking(thinkingBool);
-        runtime?.updateSessionOptions({
-            reasoning: newReasoning,
-            thinking: thinkingBool,
-        });
-    };
-
-    const handleThinkingToggle = () => {
-        const nextThinking = !isThinking;
-        setIsThinking(nextThinking);
-        runtime?.updateSessionOptions({
-            thinking: nextThinking,
-            reasoning: nextThinking ? (selectedReasoning || undefined) : "none",
-        });
+        runtime?.updateSessionOptions({ reasoning: newReasoning });
     };
 
     const handleSpeedChange = (newSpeed: string) => {
@@ -1115,11 +1120,7 @@ export function SolidAgentChat({
         return onAgentConversationEvent("sessionChanged", runtime.conversationId, (payload) => {
             if (!payload) return;
             const applySnapshotOptions = () => {
-                if (typeof payload.reasoning === "string") {
-                    setSelectedReasoning(payload.reasoning);
-                    const val = payload.reasoning.toLowerCase().trim();
-                    setIsThinking(!["none", "off", "disabled", "false", "0"].includes(val));
-                }
+                if (typeof payload.reasoning === "string") setSelectedReasoning(payload.reasoning);
                 if (typeof payload.speed === "string") {
                     setSelectedSpeed(payload.speed);
                     setIsFast(payload.speed === "fast");
@@ -1129,14 +1130,14 @@ export function SolidAgentChat({
                 const nextProvider = payload.provider;
                 skipProviderEffectRef.current = nextProvider;
                 setSelectedProvider(nextProvider);
-                setModels([]);
+                applyModels(nextProvider, null);
                 setSelectedModel(payload.model || "");
                 if (payload.model) setStoredProviderAndModel(nextProvider, payload.model);
                 applySnapshotOptions();
                 fetchLatestModels(nextProvider).then(({ res, latest }) => {
                     if (!latest) return;
                     const nextModels = res?.models || [];
-                    setModels(nextModels);
+                    applyModels(nextProvider, res);
                     setModelsIncomplete(res?.complete === false);
                     if (!payload.model) {
                         const saved = getStoredModel(nextProvider);
@@ -1152,10 +1153,16 @@ export function SolidAgentChat({
                 if (selectedProvider) applySnapshotOptions();
             }
         });
-    }, [runtime, agentUrl, selectedProvider, selectedModel, fetchLatestModels]);
+    }, [runtime, agentUrl, selectedProvider, selectedModel, fetchLatestModels, applyModels]);
 
     const activeProviderObj = providers.find((p) => p.id === selectedProvider);
     const providerDisplayName = formatProviderName(activeProviderObj?.name) || (selectedProvider ? formatProviderName(selectedProvider) : "");
+    // Why the selected provider cannot be used, once the provider list is known (never while it loads or failed).
+    const selectedProviderUnavailable = loadingProviders || providersLoadError || !selectedProvider || selectedProvider === "solidx"
+        || providers.some((p) => p.id === selectedProvider)
+        ? undefined
+        : unavailableProviders[selectedProvider]
+            ?? `${formatProviderName(selectedProvider) || selectedProvider} is not available on this server`;
     const isSelectedProviderCheckingAuth =
         selectedProvider !== "solidx" &&
         !!activeProviderObj &&
@@ -1317,9 +1324,11 @@ export function SolidAgentChat({
         <AgentComposer
             key={review?.requestId ?? "chat"}
             working={agent.working || acpApproval}
-            disabled={!!agent.authError || agent.reviewResuming || !!browserHandoff || acpApproval || (review ? reviewDisabled : false) || isBusyTransitioning || isSelectedProviderCheckingAuth}
+            disabled={!!agent.authError || agent.reviewResuming || !!browserHandoff || acpApproval || (review ? reviewDisabled : false) || isBusyTransitioning || isSelectedProviderCheckingAuth || !!selectedProviderUnavailable}
             placeholder={
-                browserHandoff
+                selectedProviderUnavailable
+                    ? `${selectedProviderUnavailable}, so this chat cannot continue`
+                    : browserHandoff
                     ? "The agent is waiting for you in the browser"
                     : acpApproval
                     ? "Choose a permission option on the review card…"
@@ -1355,11 +1364,9 @@ export function SolidAgentChat({
                     models={models}
                     onModelSelect={handleModelChange}
                     disabled={agent.working || isBusyTransitioning}
-                    isThinking={isThinking}
                     isFast={isFast}
                     selectedReasoning={selectedReasoning}
                     selectedSpeed={selectedSpeed}
-                    onThinkingToggle={handleThinkingToggle}
                     onFastToggle={handleFastToggle}
                     onReasoningSelect={handleReasoningChange}
                     onSpeedSelect={handleSpeedChange}

@@ -12,11 +12,9 @@ export type AgentModelIndicatorProps = {
     onModelSelect?: (modelId: string) => void;
     onProviderSelect?: (providerId: string) => void;
     disabled?: boolean;
-    isThinking?: boolean;
     isFast?: boolean;
     selectedReasoning?: string;
     selectedSpeed?: string;
-    onThinkingToggle?: () => void;
     onFastToggle?: () => void;
     onReasoningSelect?: (effortId: string) => void;
     onSpeedSelect?: (speedId: string) => void;
@@ -110,10 +108,8 @@ export function AgentModelIndicator({
     models = [],
     onModelSelect,
     disabled = false,
-    isThinking = false,
     isFast = false,
     selectedReasoning,
-    onThinkingToggle,
     onFastToggle,
     onReasoningSelect,
     onSpeedSelect,
@@ -222,17 +218,13 @@ export function AgentModelIndicator({
         });
     }, [reasoningEfforts]);
 
-    // "Off" exists only when the provider reports an off level; otherwise thinking cannot be switched off.
+    // Only the levels the CLI lists are offered. "Off" is one of them where the CLI has it (Droid); there is no
+    // separate Thinking switch, which could only send a level the CLI never offered.
     const isOffActive =
-        Boolean(providerOffEffort) &&
-        (!isThinking || !selectedReasoning || isOffEffort({ id: selectedReasoning, name: selectedReasoning }));
+        Boolean(providerOffEffort) && Boolean(selectedReasoning) &&
+        isOffEffort({ id: selectedReasoning, name: selectedReasoning });
 
-    const hasReasoningSupport =
-        !isNativeProvider &&
-        !isAutoModel &&
-        (nonOffEfforts.length > 0 ||
-            Boolean(activeModelInfo?.supports_thinking) ||
-            (activeModel?.includes("thinking") ?? false));
+    const hasReasoningSupport = !isNativeProvider && !isAutoModel && nonOffEfforts.length > 0;
 
     const speedTiers = activeModelInfo?.speed_tiers || [];
     const hasSpeedSupport =
@@ -304,7 +296,7 @@ export function AgentModelIndicator({
                     aria-label={rawModelLabel}
                 >
                     <span className={styles.modelInfoModelText}>{displayModelLabel}</span>
-                    {hasReasoningSupport && isThinking && !isOffActive && (
+                    {hasReasoningSupport && !isOffActive && (
                         <span className={styles.modelInfoEffortText}>
                             {effortName || "Thinking"}
                         </span>
@@ -456,7 +448,6 @@ export function AgentModelIndicator({
                             {hasReasoningSupport && (
                                 <>
                                     <div className={styles.modelMenuDivider} />
-                                    {reasoningEfforts.length > 0 ? (
                                         <div
                                             className={styles.modelSubmenuContainer}
                                             onMouseEnter={() => {
@@ -468,7 +459,7 @@ export function AgentModelIndicator({
                                         >
                                             <button
                                                 type="button"
-                                                className={`${styles.modelSubmenuRow} ${isThinking ? styles.modelSubmenuRowActive : ""}`}
+                                                className={`${styles.modelSubmenuRow} ${!isOffActive ? styles.modelSubmenuRowActive : ""}`}
                                                 onClick={(e) => {
                                                     e.stopPropagation();
                                                     if (canFitFlyout) {
@@ -481,12 +472,12 @@ export function AgentModelIndicator({
                                                 aria-expanded={effortSubmenuOpen}
                                             >
                                                 <div className={styles.modelSubmenuRowLeft}>
-                                                    <Brain size={13} className={isThinking ? styles.modelSubmenuIconActive : ""} />
+                                                    <Brain size={13} className={!isOffActive ? styles.modelSubmenuIconActive : ""} />
                                                     <span>Thinking</span>
                                                 </div>
                                                 <div className={styles.modelSubmenuRowRight}>
                                                     <span className={styles.modelSubmenuValue}>
-                                                        {isThinking && !isOffActive ? (effortName || "On") : "Off"}
+                                                        {!isOffActive ? (effortName || "On") : "Off"}
                                                     </span>
                                                     <ChevronRight size={12} className={styles.modelSubmenuChevron} />
                                                 </div>
@@ -538,26 +529,6 @@ export function AgentModelIndicator({
                                                 </div>
                                             )}
                                         </div>
-                                    ) : (
-                                        <button
-                                            type="button"
-                                            className={`${styles.modelSelectItem} ${isThinking ? styles.modelSelectItemActive : ""}`}
-                                            onClick={() => {
-                                                onThinkingToggle?.();
-                                                setModelOpen(false);
-                                                if (detailsRef.current) detailsRef.current.open = false;
-                                            }}
-                                            disabled={disabled}
-                                        >
-                                            <div className={styles.modelSubmenuRowLeft}>
-                                                <Brain size={13} className={isThinking ? styles.modelSubmenuIconActive : ""} />
-                                                <span>Thinking</span>
-                                            </div>
-                                            <span className={isThinking ? styles.modelDefaultTagActive : styles.modelSubmenuValue}>
-                                                {isThinking ? "On" : "Off"}
-                                            </span>
-                                        </button>
-                                    )}
                                 </>
                             )}
 

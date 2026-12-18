@@ -209,7 +209,6 @@ export type AgentAttachment = { payload: AgentAttachmentPayload; meta: AgentAtta
 export type AgentUploadedAttachment = { id: number; name: string; mimeType: string; size: number };
 
 export type AgentSessionOptions = {
-    thinking?: boolean;
     fast?: boolean;
     reasoning?: string;
     speed?: string;
