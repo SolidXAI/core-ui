@@ -354,7 +354,10 @@ export default function AgentProvidersPage() {
     <header className="page-header solid-list-toolbar prov-toolbar">
       <div>
         <h1 className="m-0 view-title">Providers</h1>
-        <p className="prov-subtitle">The coding agents AgentHub can chat through: whether each is installed and signed in.</p>
+        <p className="prov-subtitle">
+          The coding agents AgentHub can chat through: whether each is installed and signed in on the AgentHub server.
+          Turning one on or off applies to every AgentHub worker; installs, sign-ins and paths are on the AgentHub server.
+        </p>
       </div>
       <div className="solid-list-toolbar-actions prov-toolbar-actions">
         {newest && <span className="prov-checked">{checkedAgo(newest, now)}</span>}
