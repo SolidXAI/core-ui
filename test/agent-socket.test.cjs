@@ -157,3 +157,39 @@ test('Resume bootstraps again when a cached AgentHub worker is unavailable', asy
     await env.settle();
     assert.equal(env.statuses.at(-1), 'open');
 });
+
+test('reopening an expired session restarts with its saved reasoning and speed, and clears restart options afterwards', async () => {
+    const env = setup();
+    await env.ready();
+    const ws = env.sockets[0];
+    ws.sent.length = 0;
+
+    env.client.resume('expired-session', { provider: 'codex', model: 'gpt-6-sol', reasoning: 'high', speed: 'fast' });
+    await env.settle();
+    assert.equal(ws.sent[0].action, 'resume_session');
+    assert.equal(ws.sent[0].reasoning, undefined);
+    assert.equal(ws.sent[0].speed, undefined);
+
+    ws.frame({ type: 'error', data: { code: 'SESSION_EXPIRED', error: 'Session expired' } });
+    await env.settle();
+    assert.equal(ws.sent[1].action, 'start_session');
+    assert.equal(ws.sent[1].provider, 'codex');
+    assert.equal(ws.sent[1].model, 'gpt-6-sol');
+    assert.equal(ws.sent[1].reasoning, 'high');
+    assert.equal(ws.sent[1].speed, 'fast');
+
+    // A successful session_started (even without reasoning/speed fields) clears restartOptions.
+    ws.frame({ type: 'session_started', session_id: 'fresh-1', provider: 'codex', model: 'gpt-6-sol' });
+    await env.settle();
+    assert.equal(env.client.currentSessionOptions.reasoning, undefined);
+    assert.equal(env.client.currentSessionOptions.speed, undefined);
+
+    // newSession() also clears any stale restartOptions from an unfinished resume.
+    env.client.resume('another-expired', { provider: 'codex', model: 'gpt-6-sol', reasoning: 'high', speed: 'fast' });
+    env.client.newSession({ provider: 'solidx' });
+    await env.settle();
+    const startFrame = ws.sent.at(-1);
+    assert.equal(startFrame.action, 'start_session');
+    assert.equal(startFrame.reasoning, undefined);
+    assert.equal(startFrame.speed, undefined);
+});

@@ -33,6 +33,8 @@ export class AgentSocket {
     private provider: string | null = null;
     private model: string | null = null;
     private sessionOptions: AgentSessionOptions = {};
+    /** Options saved for a resumed history row, sent only if start_session restarts after SESSION_EXPIRED. */
+    private restartOptions: AgentSessionOptions = {};
     /** False until the agent confirms the session (session_started) on the current socket. */
     private sessionReady = false;
     private unacknowledgedMessage: AgentAction | null = null;
@@ -77,7 +79,7 @@ export class AgentSocket {
         void this.sendRaw(
             this.sessionId
                 ? { action: "resume_session", session_id: this.sessionId, runtime, widget_catalog: this.widgetCatalog }
-                : { action: "start_session", provider, model, runtime, widget_catalog: this.widgetCatalog, ...this.sessionOptions }
+                : { action: "start_session", provider, model, runtime, widget_catalog: this.widgetCatalog, ...this.restartOptions, ...this.sessionOptions }
         );
     }
 
@@ -187,6 +189,7 @@ export class AgentSocket {
                 else if ("speed" in frame || (payload && "speed" in payload)) delete nextOptions.speed;
                 this.sessionOptions = nextOptions;
                 if (eventType === "session_started") {
+                    this.restartOptions = {};
                     this.sessionReady = true;
                     if (this.timer) clearTimeout(this.timer);
                     this.timer = null;
@@ -224,6 +227,7 @@ export class AgentSocket {
                     model,
                     runtime: this.runtime,
                     widget_catalog: this.widgetCatalog,
+                    ...this.restartOptions,
                     ...this.sessionOptions,
                 });
                 return;
@@ -304,6 +308,7 @@ export class AgentSocket {
         } else {
             this.sessionOptions = {};
         }
+        this.restartOptions = {};
         this.unacknowledgedMessage = null;
         this.sessionId = null;
         this.sessionReady = false;
@@ -350,12 +355,17 @@ export class AgentSocket {
 
     /**
      * Switches to an existing conversation. The backend restores the authoritative provider and options, so the frame
-     * carries only the id; `opts.provider` and `opts.model` are kept to start a replacement on them if the session expired.
+     * carries only the id; `opts` are kept to start a replacement with the same settings if the session expired.
      */
     resume(sessionId: string, opts?: { provider?: string; model?: string } & AgentSessionOptions) {
         this.provider = opts?.provider ?? null;
         this.model = opts?.model ?? null;
         this.sessionOptions = {};
+        const nextRestart: AgentSessionOptions = {};
+        if (opts?.reasoning !== undefined) nextRestart.reasoning = opts.reasoning;
+        if (opts?.speed !== undefined) nextRestart.speed = opts.speed;
+        if (opts?.fast !== undefined) nextRestart.fast = opts.fast;
+        this.restartOptions = nextRestart;
         this.sessionId = sessionId;
         this.sessionReady = false;
         this.pendingChanges = {};

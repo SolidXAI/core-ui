@@ -9,6 +9,7 @@ const ts = require('typescript');
 function setup() {
     let state = { items: [], connection: 'idle', historySessionId: null, loadingHistory: false };
     let history = { messages: [{ id: 'old-turn' }] }, historyCalls = 0;
+    const resumeCalls = [];
     const browser = { reset() {}, sessionStarted() {}, handle() { return false; } };
     class Socket {
         currentSessionId = 'session-1';
@@ -19,6 +20,7 @@ function setup() {
         onSent() { return () => {}; }
         setOnSessionExpired() {}
         connect() {}
+        resume(sessionId, opts) { resumeCalls.push({ sessionId, opts }); }
         status(status) { this.statuses.forEach(fn => fn(status)); }
         block() { this.blocks++; this.status('blocked'); }
         started() { this.status('open'); this.event({ type: 'session_started', session_id: this.currentSessionId }); }
@@ -67,6 +69,7 @@ function setup() {
     const runtime = new exports.AgentRuntime('https://runtime.example', dispatch, () => state);
     const settle = async () => { for (let i = 0; i < 3; i++) await new Promise(resolve => setImmediate(resolve)); };
     return { runtime, state: () => state, historyCalls: () => historyCalls,
+        resumeCalls: () => resumeCalls,
         history: value => { history = value; }, settle };
 }
 
@@ -102,4 +105,13 @@ test('failed recovery history keeps the chat blocked and the next Resume retries
     assert.equal(env.historyCalls(), 3);
     assert.equal(env.state().items[0].id, 'recovered');
     assert.equal(env.state().connection, 'open');
+});
+
+test('AgentRuntime.resume forwards reasoning and speed options to AgentSocket.resume', () => {
+    const env = setup();
+    env.runtime.resume('session-2', 'codex', 'gpt-6-sol', { reasoning: 'high', speed: 'fast' });
+    assert.deepEqual(JSON.parse(JSON.stringify(env.resumeCalls())), [{
+        sessionId: 'session-2',
+        opts: { provider: 'codex', model: 'gpt-6-sol', reasoning: 'high', speed: 'fast' },
+    }]);
 });

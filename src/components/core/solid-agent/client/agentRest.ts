@@ -14,6 +14,8 @@ export type AgentSessionSummary = {
     title?: string;
     provider?: string;
     model?: string;
+    reasoning?: string | null;
+    speed?: string | null;
     runtime?: AgentSessionRuntime;
 };
 
