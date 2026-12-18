@@ -27,11 +27,16 @@ export type AgentMessageContext = {
 
 export type AgentMode = "bubble" | "compact" | "docked" | "maximized";
 
-/**
- * Which agent backend a chat talks to: "solidx" (setting solidxAgentBackendUrl; the floating
- * launcher) or "agentHub" (setting solidxAgentHubBackendUrl).
- */
-export type AgentRuntimeType = "solidx" | "agentHub";
+/** AgentHub is the sole live runtime. Keep the wire spelling stable. */
+export type AgentRuntimeType = "agentHub";
+/** Historical session provenance, never used to select a live backend. */
+export type AgentSessionRuntime = AgentRuntimeType | "solidx" | null;
+export type AgentEventSource = {
+    conversationId: string;
+    agentUrl: string;
+    agentName?: string;
+    isHostConversation: boolean;
+};
 export type AgentModelAssignment = { provider: string; model: string } | null;
 export type AgentModelAssignments = { reasoning: AgentModelAssignment; fast: AgentModelAssignment };
 /** @deprecated Use AgentRuntimeType. */
@@ -111,7 +116,7 @@ export interface ProviderModelInfo {
     supports_fast?: boolean;
 }
 
-export type AgentConnection = "idle" | "connecting" | "open" | "reconnecting" | "offline";
+export type AgentConnection = "idle" | "connecting" | "open" | "reconnecting" | "offline" | "blocked";
 
 export interface AgentUsageStats {
     totalCost: number;
@@ -172,6 +177,7 @@ export const AgentEventTypes = {
     agentError: "AgentError",
     error: "error",
     contextCompacted: "ContextCompacted",
+    llmRetry: "LlmRetry",
 } as const;
 
 // ── Outbound ──────────────────────────────────────────────────────────────────
@@ -218,7 +224,6 @@ export type AgentAction =
           session_id: string;
           content: string;
           source?: "composer" | "sdk" | "prefill" | "widget";
-          context?: AgentContext;
           message_context?: AgentMessageContext;
           inputs?: Record<string, unknown>;
           widget_reply?: WidgetReply | null;

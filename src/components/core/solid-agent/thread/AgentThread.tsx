@@ -28,6 +28,7 @@ type Props = {
     onLoadOlder: () => void;
     onReply: (widgetId: string, widget: string, value: unknown) => void;
     onPrompt: (text: string) => void;
+    onWidgetEvent?: (event: string, payload: Record<string, unknown>) => void;
     onStartNewSession?: () => void | Promise<void>;
 };
 
@@ -89,7 +90,7 @@ function formatWorkedDuration(seconds: number): string {
     return rem > 0 ? `${m}m ${rem}s` : `${m}m`;
 }
 /** Renders thread items; sticks to the bottom while new content streams unless the user scrolled up. */
-export function AgentThread({ items, agentName, thinking, working = thinking, loadingHistory = false, hasMore, loadingOlder = false, loadOlderFailed = false, context, emptyState, onLoadOlder, onReply, onPrompt, onStartNewSession }: Props) {
+export function AgentThread({ items, agentName, thinking, working = thinking, loadingHistory = false, hasMore, loadingOlder = false, loadOlderFailed = false, context, emptyState, onLoadOlder, onReply, onPrompt, onWidgetEvent, onStartNewSession }: Props) {
     // The scroll container unmounts while history loads or the empty state shows, so it is tracked as state.
     const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
     const topSentinelRef = useRef<HTMLDivElement>(null);
@@ -168,7 +169,7 @@ export function AgentThread({ items, agentName, thinking, working = thinking, lo
         });
     }
     const renderItem = (item: AgentChatItem, showMessageMeta?: boolean) => (
-        <SolidAgentChatItem key={item.id} item={item} agentName={agentName} agentContext={context} showMessageMeta={showMessageMeta} onReply={onReply} onPrompt={onPrompt} onStartNewSession={onStartNewSession} />
+        <SolidAgentChatItem key={item.id} item={item} agentName={agentName} agentContext={context} showMessageMeta={showMessageMeta} onReply={onReply} onPrompt={onPrompt} onWidgetEvent={onWidgetEvent} onStartNewSession={onStartNewSession} />
     );
     const toolGroupWidgetName = getToolGroupChatWidgetName(agentName) ?? "DefaultAgentToolGroupWidget";
     const ToolGroupWidget = getExtensionComponent(toolGroupWidgetName, ExtensionComponentTypes.agentToolGroupWidget)
@@ -264,7 +265,8 @@ export function AgentThread({ items, agentName, thinking, working = thinking, lo
                     if (
                         isAssistantMessage(item) ||
                         (item.eventType === "HumanRequestCreated" && item.widget === "question") ||
-                        (item.eventType === AgentEventTypes.contextCompacted && !item.widget)
+                        (item.eventType === AgentEventTypes.contextCompacted && !item.widget) ||
+                        (item.eventType === AgentEventTypes.llmRetry && !item.widget)
                     ) {
                         flushActivity(false, item.at);
                         turnContent.push(renderItem(item, false));

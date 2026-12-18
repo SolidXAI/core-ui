@@ -6,6 +6,8 @@ export interface ApiKeyRecord {
   name: string;
   maskedKey: string;
   isActive: boolean;
+  isDefault: boolean;
+  isLegacy?: boolean;
   expiresAt: string | null;
   lastUsedAt: string | null;
   createdAt: string;
@@ -14,6 +16,7 @@ export interface ApiKeyRecord {
 export interface CreateApiKeyBody {
   name: string;
   expiresAt?: string;
+  isDefault?: boolean;
 }
 
 export interface CreateApiKeyResponse {
@@ -42,11 +45,11 @@ export const apiKeyApi = createApi({
       }),
       invalidatesTags: ["ApiKey"],
     }),
-    updateApiKey: builder.mutation<void, { id: string; isActive: boolean }>({
-      query: ({ id, isActive }) => ({
+    updateApiKey: builder.mutation<void, { id: string; isActive?: boolean; isDefault?: boolean }>({
+      query: ({ id, ...body }) => ({
         url: `/iam/api-keys/${id}`,
         method: "PATCH",
-        body: { isActive },
+        body,
       }),
       invalidatesTags: ["ApiKey"],
     }),

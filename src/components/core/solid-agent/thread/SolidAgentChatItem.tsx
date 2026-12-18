@@ -26,6 +26,8 @@ export const getDefaultChatWidgetName = (eventType: string): string => {
         case AgentEventTypes.executionCancelled:
         case AgentEventTypes.executionCancelledLegacy:
             return "DefaultNoticeChatWidget";
+        case AgentEventTypes.llmRetry:
+            return "DefaultLlmRetryChatWidget";
         case AgentEventTypes.contextCompacted:
             return "DefaultContextCompactedChatWidget";
         case AgentEventTypes.agentStarted:
@@ -83,6 +85,7 @@ type SolidAgentChatItemProps = {
     showMessageMeta?: boolean;
     onReply: (widgetId: string, widget: string, value: unknown) => void;
     onPrompt: (text: string) => void;
+    onWidgetEvent?: SolidChatWidgetProps["emitEvent"];
     onStartNewSession?: () => void | Promise<void>;
 };
 
@@ -94,7 +97,7 @@ type SolidAgentChatItemProps = {
  * through the extension registry, so a UI module can register new chat widgets or override a
  * default by registering the same name.
  */
-export const SolidAgentChatItem = ({ item, agentName, agentContext, showMessageMeta, onReply, onPrompt, onStartNewSession }: SolidAgentChatItemProps) => {
+export const SolidAgentChatItem = ({ item, agentName, agentContext, showMessageMeta, onReply, onPrompt, onWidgetEvent, onStartNewSession }: SolidAgentChatItemProps) => {
     const isText = !item.widget && TEXT_EVENT_TYPES.has(item.eventType);
     const content = item.eventData?.content;
     const inlineState = useMemo(
@@ -109,7 +112,7 @@ export const SolidAgentChatItem = ({ item, agentName, agentContext, showMessageM
 
     const baseWidgetId = item.widgetId ?? item.id;
     if (!inlineWidgets || inlineWidgets.length === 1) {
-        return renderChatWidget({ item, inline: inlineWidgets?.[0] ?? null, widgetId: baseWidgetId, agentName, agentContext, showMessageMeta, onReply, onPrompt, onStartNewSession });
+        return renderChatWidget({ item, inline: inlineWidgets?.[0] ?? null, widgetId: baseWidgetId, agentName, agentContext, showMessageMeta, onReply, onPrompt, onWidgetEvent, onStartNewSession });
     }
     // The first widget keeps the item's id so replies to single-widget replies are addressed as before.
     return (
@@ -118,7 +121,7 @@ export const SolidAgentChatItem = ({ item, agentName, agentContext, showMessageM
                 const widgetId = index === 0 ? baseWidgetId : `${baseWidgetId}:${index}`;
                 return (
                     <React.Fragment key={widgetId}>
-                        {renderChatWidget({ item, inline, widgetId, agentName, agentContext, showMessageMeta, onReply, onPrompt, onStartNewSession })}
+                        {renderChatWidget({ item, inline, widgetId, agentName, agentContext, showMessageMeta, onReply, onPrompt, onWidgetEvent, onStartNewSession })}
                     </React.Fragment>
                 );
             })}
@@ -131,9 +134,9 @@ type RenderChatWidgetParams = SolidAgentChatItemProps & {
     widgetId: string;
 };
 
-function renderChatWidget({ item, inline, widgetId, agentName, agentContext, showMessageMeta, onReply, onPrompt, onStartNewSession }: RenderChatWidgetParams) {
+function renderChatWidget({ item, inline, widgetId, agentName, agentContext, showMessageMeta, onReply, onPrompt, onWidgetEvent, onStartNewSession }: RenderChatWidgetParams) {
     const toolWidgetName = item.eventType === AgentEventTypes.toolCalling
-        ? getToolCallChatWidgetName(item.eventData?.tool_name)
+        ? getToolCallChatWidgetName(item.eventData?.tool_name, agentName)
         : null;
     const userWidgetName = item.eventType === AgentEventTypes.userMessage
         ? getUserMessageChatWidgetName(agentName)
@@ -172,6 +175,7 @@ function renderChatWidget({ item, inline, widgetId, agentName, agentContext, sho
         showMessageMeta,
         reply: (value: unknown) => onReply(widgetId, resolvedWidgetName, value),
         sendPrompt: onPrompt,
+        emitEvent: onWidgetEvent,
         startNewSession: item.live ? undefined : onStartNewSession,
         agentContext,
     };

@@ -8,11 +8,11 @@ import { agentWsUrl, clearAgentAuth, isAgentProcessAvailable, loadAgentAuth, onA
  * Held outside Redux because sockets are not serializable; the host wires its listeners to
  * dispatch into agentSlice. Every outbound frame carries the `agentToken` from the agent login;
  * there is no socket until the user has signed in with an API key, and signing out closes it. Unexpected closes
- * reconnect with backoff (1s, 2s, 4s, then 15s) and re-send `resume_session`; frames sent
- * while disconnected are queued and flushed once the session is re-established.
+ * block the chat until the user explicitly resumes it, avoiding competing tabs reclaiming
+ * the session. Resume re-sends `resume_session` without replaying already-sent messages.
  */
 
-const BACKOFF_MS = [1000, 2000, 4000, 8000, 15000];
+const CONNECT_TIMEOUT_MS = 20000;
 
 type EventListener = (frame: AgentWireFrame) => void;
 type StatusListener = (status: AgentConnection) => void;
@@ -20,7 +20,9 @@ type SentListener = (action: AgentAction) => void;
 
 export class AgentSocket {
     private ws: WebSocket | null = null;
-    private attempt = 0;
+    private blocked = false;
+    private resuming = false;
+    private needsFreshAuth = false;
     private timer: ReturnType<typeof setTimeout> | null = null;
     private closedByUser = false;
     private queue: AgentAction[] = [];
@@ -33,7 +35,6 @@ export class AgentSocket {
     private sessionOptions: AgentSessionOptions = {};
     /** False until the agent confirms the session (session_started) on the current socket. */
     private sessionReady = false;
-    private checkingProcessAvailability = false;
     private unacknowledgedMessage: AgentAction | null = null;
     private onSessionExpiredHook: (() => void) | null = null;
     /** Setting changes made before the session was ready; sent once it is (see ``updateSession``). */
@@ -45,7 +46,7 @@ export class AgentSocket {
     constructor(
         private agentUrl: string,
         private initialSessionId: string | null = null,
-        private checkProcessAvailability = false,
+        private checkProcessAvailability = true,
         initialProvider: string | null = null,
         initialModel: string | null = null,
         initialOptions?: AgentSessionOptions,
@@ -59,14 +60,14 @@ export class AgentSocket {
         if (this.debugEmbed) console.info("[agent-embed][runtime] socket created", { endpoint: this.safeEndpoint(), hasInitialSession: !!initialSessionId, provider: initialProvider, model: initialModel, options: initialOptions });
         // Signing in opens the socket on the wsUrl it named; signing out (or the token expiring) closes it.
         this.offAuthChange = onAgentAuthChange(agentUrl, () => {
-            if (this.closedByUser) return;
+            if (this.closedByUser || this.blocked) return;
             if (agentWsUrl(agentUrl)) this.connect();
             else this.disconnect();
         });
     }
 
     get runtime(): AgentRuntimeType {
-        return this.checkProcessAvailability ? "agentHub" : "solidx";
+        return "agentHub";
     }
 
     private openSession() {
@@ -121,7 +122,7 @@ export class AgentSocket {
     }
 
     connect() {
-        if (this.closedByUser) return;
+        if (this.closedByUser || this.blocked) return;
         const state = this.ws?.readyState;
         if (state === WebSocket.OPEN || state === WebSocket.CONNECTING) return;
         this.closedByUser = false;
@@ -129,28 +130,28 @@ export class AgentSocket {
         if (!url) {
             if (this.debugEmbed) console.warn("[agent-embed][runtime] no WebSocket URL is available from auth yet");
             // Not signed in: the auth listener connects once sign-in names the wsUrl.
+            this.resuming = false;
             this.setStatus("idle");
             return;
         }
-        this.setStatus(this.attempt === 0 ? "connecting" : "reconnecting");
-        if (this.debugEmbed) console.info("[agent-embed][runtime] opening WebSocket", { endpoint: this.safeEndpoint(url), attempt: this.attempt + 1 });
+        this.setStatus(this.resuming ? "reconnecting" : "connecting");
+        if (this.debugEmbed) console.info("[agent-embed][runtime] opening WebSocket", { endpoint: this.safeEndpoint(url) });
 
         let ws: WebSocket;
         try {
             ws = new WebSocket(url);
         } catch (error) {
             if (this.debugEmbed) console.error("[agent-embed][runtime] WebSocket construction failed", { name: error instanceof Error ? error.name : "unknown", message: error instanceof Error ? error.message : String(error) });
-            this.scheduleReconnect();
+            this.block();
             return;
         }
         this.ws = ws;
+        this.timer = setTimeout(() => { if (this.ws === ws) this.block(); }, CONNECT_TIMEOUT_MS);
 
         ws.onopen = () => {
             if (this.ws !== ws) return;
             if (this.debugEmbed) console.info("[agent-embed][runtime] WebSocket open");
-            this.attempt = 0;
             this.sessionReady = false;
-            this.setStatus("open");
             this.openSession();
         };
 
@@ -165,6 +166,11 @@ export class AgentSocket {
             const eventType = frame.event_type ?? frame.type;
             const payload = frame.event_data ?? frame.data;
             if (this.debugEmbed) console.info("[agent-embed][runtime] WebSocket frame", { eventType, hasSessionId: !!(frame.session_id ?? payload?.session_id), isError: eventType === "error" });
+            if (eventType === "session_replaced") {
+                const sid = frame.session_id ?? payload?.session_id;
+                if (!sid || sid === this.sessionId) this.block();
+                return;
+            }
             if (eventType === "session_started" || eventType === "session_updated") {
                 // After an agent restart the old session is gone and resume returns a new id.
                 this.sessionId = frame.session_id ?? payload?.session_id ?? this.sessionId;
@@ -182,6 +188,10 @@ export class AgentSocket {
                 this.sessionOptions = nextOptions;
                 if (eventType === "session_started") {
                     this.sessionReady = true;
+                    if (this.timer) clearTimeout(this.timer);
+                    this.timer = null;
+                    this.resuming = false;
+                    this.setStatus("open");
                     this.flushPendingChanges();
                     this.flushQueue();
                 }
@@ -218,9 +228,10 @@ export class AgentSocket {
                 });
                 return;
             } else if (eventType === "error" && !this.sessionReady) {
-                // Start/resume failed (e.g. auth); stop holding messages so their errors show.
-                this.sessionReady = true;
-                this.flushQueue();
+                // A rejected handshake must never enable the composer or flush queued turns.
+                this.eventListeners.forEach((listener) => listener(frame));
+                this.block();
+                return;
             }
             if (eventType === "UserMessage" || eventType === "turn_complete" || eventType === "error") {
                 this.unacknowledgedMessage = null;
@@ -245,12 +256,10 @@ export class AgentSocket {
                 return;
             }
             if (event.code === 1012 || event.code === 4421) {
-                // A new worker needs a new token. A sent turn may already have run.
-                this.unacknowledgedMessage = null;
-                clearAgentAuth(this.agentUrl);
-                return;
+                // Refresh credentials only on Resume; bootstrapping now would reclaim a background tab.
+                this.needsFreshAuth = true;
             }
-            this.scheduleReconnect();
+            this.block();
         };
 
         ws.onerror = () => {
@@ -261,7 +270,7 @@ export class AgentSocket {
 
     /** Sends an action, or queues it until the socket and session are ready. */
     send(action: AgentAction) {
-        if (this.closedByUser) return;
+        if (this.closedByUser || this.blocked) return;
         const resolvedAction: AgentAction =
             action.action === "message"
                 ? { ...this.sessionOptions, ...action }
@@ -279,7 +288,7 @@ export class AgentSocket {
      * and control requests must not replay late after a reconnect.
      */
     sendNow(action: AgentAction): boolean {
-        if (this.closedByUser || this.ws?.readyState !== WebSocket.OPEN || !this.sessionId || !this.sessionReady) return false;
+        if (this.closedByUser || this.blocked || this.ws?.readyState !== WebSocket.OPEN || !this.sessionId || !this.sessionReady) return false;
         void this.sendRaw(action, false);
         return true;
     }
@@ -376,7 +385,6 @@ export class AgentSocket {
     private disconnect() {
         if (this.timer) clearTimeout(this.timer);
         this.timer = null;
-        this.attempt = 0;
         this.sessionReady = false;
         if (this.ws) {
             this.ws.onclose = null; // No reconnect.
@@ -397,48 +405,56 @@ export class AgentSocket {
     }
 
     private async sendRaw(action: AgentAction, queueOnFailure = true) {
+        const ws = this.ws;
         const agentToken = (await loadAgentAuth(this.agentUrl))?.agentToken;
-        if (!agentToken || this.ws?.readyState !== WebSocket.OPEN) {
+        if (this.closedByUser || this.blocked || ws !== this.ws) return;
+        if (!agentToken || ws?.readyState !== WebSocket.OPEN) {
             if (this.debugEmbed) console.warn("[agent-embed][runtime] skipped outbound frame", { action: action.action, hasAgentToken: !!agentToken, socketOpen: this.ws?.readyState === WebSocket.OPEN });
             if (queueOnFailure && action.action !== "start_session" && action.action !== "resume_session") this.queue.push(action);
             return;
         }
         if (this.debugEmbed) console.info("[agent-embed][runtime] sending WebSocket action", { action: action.action });
-        this.ws.send(JSON.stringify({ ...action, agentToken }));
+        ws.send(JSON.stringify({ ...action, agentToken }));
         if (action.action === "message") {
             this.unacknowledgedMessage = action;
             this.sentListeners.forEach((listener) => listener(action));
         }
     }
 
-    private scheduleReconnect() {
-        if (this.timer) return;
-        const delay = BACKOFF_MS[Math.min(this.attempt, BACKOFF_MS.length - 1)];
-        this.attempt += 1;
-        this.setStatus(this.attempt > BACKOFF_MS.length ? "offline" : "reconnecting");
-        if (this.checkProcessAvailability && this.attempt >= 2 && this.attempt % 3 === 2) {
-            void this.checkAgentProcess(this.attempt);
+    /** Explicitly reattach this tab. Auth refresh uses the host's existing bootstrap listeners. */
+    async reconnect() {
+        if (this.closedByUser || (this.resuming && !this.blocked)) return;
+        if (!this.blocked && this.sessionReady && this.ws?.readyState === WebSocket.OPEN) return;
+        this.blocked = false;
+        this.resuming = true;
+        this.unacknowledgedMessage = null; // It may already have executed; never replay it.
+        this.setStatus("reconnecting");
+        let refreshAuth = this.needsFreshAuth || !agentWsUrl(this.agentUrl);
+        if (!refreshAuth && this.checkProcessAvailability) {
+            const auth = await loadAgentAuth(this.agentUrl);
+            refreshAuth = !auth || !(await isAgentProcessAvailable(auth));
+            if (this.closedByUser || this.blocked || this.ws) return;
         }
-        this.timer = setTimeout(() => {
-            this.timer = null;
-            this.connect();
-        }, delay);
+        if (refreshAuth) {
+            this.needsFreshAuth = false;
+            clearAgentAuth(this.agentUrl);
+        }
+        this.connect();
     }
 
-    private async checkAgentProcess(failedAttempt: number) {
-        if (this.checkingProcessAvailability) return;
-        this.checkingProcessAvailability = true;
-        try {
-            const auth = await loadAgentAuth(this.agentUrl);
-            if (!auth || this.closedByUser || this.attempt !== failedAttempt) return;
-            if (!(await isAgentProcessAvailable(auth)) && !this.closedByUser && this.attempt === failedAttempt) {
-                // Repeated WebSocket failures plus a failed process health check mean the stored
-                // endpoint is stale. Returning to sign-in lets the manager issue a fresh wsUrl.
-                clearAgentAuth(this.agentUrl);
-            }
-        } finally {
-            this.checkingProcessAvailability = false;
-        }
+    /** Pause delivery until Resume, including when recovery could not reload history. */
+    block() {
+        if (this.closedByUser) return;
+        this.blocked = true;
+        this.resuming = false;
+        this.sessionReady = false;
+        this.unacknowledgedMessage = null;
+        if (this.timer) clearTimeout(this.timer);
+        this.timer = null;
+        const ws = this.ws;
+        this.ws = null;
+        ws?.close();
+        this.setStatus("blocked");
     }
 
     private setStatus(status: AgentConnection) {

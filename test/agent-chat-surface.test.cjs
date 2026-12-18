@@ -1,0 +1,122 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const ts = require('typescript');
+const { chromium, expect } = require('@playwright/test');
+
+// Bundle the real component and CSS with React for a browser fixture, without starting a host app.
+function fixtureBundle() {
+    const modules = new Map();
+    const cssFile = path.resolve(__dirname, '../src/components/core/solid-agent/SolidAgent.module.css');
+    const css = fs.readFileSync(cssFile, 'utf8');
+    function add(file) {
+        if (modules.has(file)) return file;
+        modules.set(file, '');
+        let source = fs.readFileSync(file, 'utf8');
+        if (file.endsWith('.css')) {
+            const classes = Object.fromEntries([...source.matchAll(/\.([a-zA-Z][\w-]*)/g)].map(match => [match[1], match[1]]));
+            source = `module.exports = ${JSON.stringify(classes)};`;
+        } else {
+            if (file.endsWith('.tsx')) source = ts.transpileModule(source, { compilerOptions: {
+                module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2021, jsx: ts.JsxEmit.React,
+                esModuleInterop: true,
+            } }).outputText;
+            source = source.replace(/require\(["']([^"']+)["']\)/g, (_match, specifier) => {
+                const resolved = require.resolve(specifier, { paths: [path.dirname(file)] });
+                add(resolved);
+                return `require(${JSON.stringify(resolved)})`;
+            });
+        }
+        modules.set(file, source);
+        return file;
+    }
+    const component = add(path.resolve(__dirname, '../src/components/core/solid-agent/AgentChatSurface.tsx'));
+    const react = add(require.resolve('react'));
+    const dom = add(require.resolve('react-dom/client'));
+    const script = `(() => {
+        const process = { env: { NODE_ENV: 'production' } };
+        const modules = {${[...modules].map(([file, source]) => `${JSON.stringify(file)}: function(module, exports, require) {\n${source}\n}`).join(',')}};
+        const cache = {};
+        function require(id) { if (cache[id]) return cache[id].exports; const module = cache[id] = { exports: {} }; modules[id](module, module.exports, require); return module.exports; }
+        window.fixture = { React: require(${JSON.stringify(react)}), createRoot: require(${JSON.stringify(dom)}).createRoot,
+            AgentChatSurface: require(${JSON.stringify(component)}).AgentChatSurface };
+    })();`;
+    return { script, css: css.replace(/:global\(([^)]+)\)/g, '$1') };
+}
+
+test('the blocker stays inside its chat and leaves the host usable by pointer and keyboard', { timeout: 30000 }, async () => {
+    const installedChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+    const browser = await chromium.launch({ headless: true,
+        ...(fs.existsSync(installedChrome) ? { executablePath: installedChrome } : {}) });
+    try {
+        const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
+        const { script, css } = fixtureBundle();
+        await page.setContent('<div id="fixture"></div>');
+        await page.addStyleTag({ content: css + `
+            body { margin: 0; font-family: Arial, sans-serif; }
+            #shell { display: flex; height: 700px; }
+            #host { flex: 1; padding: 24px; }
+            #chat { width: 420px; display: flex; flex-direction: column; border: 1px solid #ddd; border-radius: 12px; }
+            #chat input, #chat .chatSurfaceContent > button { margin: 20px; }
+        ` });
+        await page.addScriptTag({ content: script });
+        await page.evaluate(() => {
+            const { React, createRoot, AgentChatSurface } = window.fixture;
+            const h = React.createElement;
+            function Fixture() {
+                const [blocked, setBlocked] = React.useState(false);
+                const [resuming, setResuming] = React.useState(false);
+                const [clicks, setClicks] = React.useState(0);
+                return h('div', { id: 'shell' },
+                    h('main', { id: 'host' },
+                        h('button', { onClick: () => setClicks(n => n + 1) }, `Host action ${clicks}`),
+                        h('button', { onClick: () => setBlocked(true) }, 'Disconnect'),
+                        h('button', { onClick: () => { setBlocked(false); setResuming(false); } }, 'Complete resume')),
+                    h('aside', { id: 'chat', className: 'root' }, h(AgentChatSurface, {
+                        blocked, resuming, onResume: () => setResuming(true),
+                    }, h('input', { placeholder: 'Chat composer' }), h('button', {}, 'Send message'))));
+            }
+            createRoot(document.getElementById('fixture')).render(h(Fixture));
+        });
+        await page.getByPlaceholder('Chat composer').fill('Keep this draft');
+        // Trigger connection loss without moving focus out of the chat.
+        await page.getByRole('button', { name: 'Disconnect', exact: true }).evaluate(button => button.click());
+        const dialog = page.getByRole('dialog', { name: 'Chat connection lost' });
+        await expect(dialog).toBeVisible();
+        if (process.env.AGENT_CHAT_SCREENSHOT) await page.screenshot({ path: process.env.AGENT_CHAT_SCREENSHOT });
+        await page.keyboard.press('Escape');
+        await expect(dialog).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Resume', exact: true })).toBeFocused();
+        assert.equal(await dialog.getAttribute('aria-modal'), null, 'the host must not be marked as modal background');
+        assert.equal(await page.locator('.chatSurfaceContent').evaluate(node => node.inert), true);
+        const chat = await page.locator('#chat').boundingBox();
+        const overlay = await page.locator('.connectionBlockerOverlay').boundingBox();
+        const card = await dialog.boundingBox();
+        assert.ok(overlay.x >= chat.x && overlay.x + overlay.width <= chat.x + chat.width);
+        assert.ok(overlay.y >= chat.y && overlay.y + overlay.height <= chat.y + chat.height);
+        assert.ok(card.x > overlay.x && card.x + card.width < overlay.x + overlay.width, 'card has side spacing');
+        assert.equal(await dialog.evaluate(node => getComputedStyle(node).padding), '24px');
+        await page.getByRole('button', { name: 'Host action 0' }).click();
+        await expect(page.getByRole('button', { name: 'Host action 1' })).toBeVisible();
+        await page.getByRole('button', { name: 'Resume', exact: true }).focus();
+        await page.keyboard.press('Tab');
+        assert.equal(await page.locator('#chat').evaluate(node => node.contains(document.activeElement)), false,
+            'Tab can leave the chat instead of trapping focus across the host');
+        await page.getByRole('button', { name: 'Resume', exact: true }).click();
+        await expect(page.getByRole('button', { name: 'Resuming…', exact: true })).toBeDisabled();
+        await page.getByRole('button', { name: 'Complete resume', exact: true }).click();
+        await expect(dialog).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Complete resume', exact: true })).toBeFocused();
+        await expect(page.getByPlaceholder('Chat composer')).toHaveValue('Keep this draft');
+        assert.equal(await page.locator('.chatSurfaceContent').evaluate(node => node.inert), false);
+        // A narrow and short chat must scroll its blocker, with no spill into the host.
+        await page.locator('#chat').evaluate(node => { node.style.width = '280px'; node.style.height = '250px'; });
+        await page.getByRole('button', { name: 'Disconnect', exact: true }).click();
+        await expect(dialog).toBeVisible();
+        await page.getByRole('button', { name: 'Resume', exact: true }).scrollIntoViewIfNeeded();
+        assert.equal(await page.locator('.connectionBlockerOverlay').evaluate(node => node.scrollWidth <= node.clientWidth), true);
+        await page.getByRole('button', { name: 'Resume', exact: true }).click();
+        await expect(page.getByRole('button', { name: 'Resuming…', exact: true })).toBeDisabled();
+    } finally { await browser.close(); }
+});

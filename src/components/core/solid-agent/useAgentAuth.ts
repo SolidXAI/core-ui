@@ -1,43 +1,70 @@
-import { useEffect, useState } from "react";
-import { clearAgentAuth, isAgentProcessAvailable, loadAgentAuth, onAgentAuthChange, readStored, type AgentAuth } from "./client/agentAuth";
+import { useCallback, useEffect, useState } from "react";
+import { clearAgentAuth, isAgentProcessAvailable, isHostAgentSignInSuspended, resumeHostAgentSignIn, loadAgentAuth, onAgentAuthChange, signInWithHostSession, type AgentSignInFailure, type AgentAuth } from "./client/agentAuth";
 
 export type AgentAuthState =
     | { status: "checking"; auth: null }
-    | { status: "signedOut"; auth: null }
+    | { status: "signedOut"; auth: null; error?: AgentSignInFailure }
     | { status: "signedIn"; auth: AgentAuth };
 
-/** The agent login for `agentUrl` in this tab, kept current as the user signs in or the token expires. */
-export function useAgentAuth(agentUrl: string, checkProcessAvailability = false): AgentAuthState {
-    const [state, setState] = useState<AgentAuthState>(() => {
-        const stored = readStored(agentUrl);
-        return stored ? { status: "signedIn", auth: stored } : { status: "signedOut", auth: null };
-    });
+/** Check the tab login, then try the host session before offering manual API-key sign-in. */
+export function useAgentAuth(agentUrl: string, hostSession = true): AgentAuthState & { retry: () => void } {
+    const scope = `${agentUrl}:${hostSession ? "admin" : "external"}`;
+    const [result, setResult] = useState<{ scope: string; state: AgentAuthState }>(() => ({ scope, state: { status: "checking", auth: null } }));
+
+    const [retryCount, setRetryCount] = useState(0);
+    const retry = useCallback(() => {
+        setResult({ scope, state: { status: "checking", auth: null } });
+        setRetryCount(count => count + 1);
+    }, [scope]);
 
     useEffect(() => {
+        if (hostSession) resumeHostAgentSignIn(agentUrl);
         let alive = true;
-        const refresh = () => {
-            void loadAgentAuth(agentUrl).then(async (auth) => {
-                if (!auth) {
-                    if (alive) setState({ status: "signedOut", auth: null });
-                    return;
+        let failure: AgentSignInFailure | undefined;
+        let refreshing = false;
+        let refreshAgain = false;
+        let hostSignInFailed = false;
+        let checkedToken: string | undefined;
+        const update = (state: AgentAuthState) => { if (alive) setResult({ scope, state }); };
+        const refresh = async () => {
+            if (refreshing) { refreshAgain = true; return; }
+            refreshing = true;
+            try {
+                let auth = await loadAgentAuth(agentUrl);
+                if (!alive) return;
+                if (auth && checkedToken !== auth.agentToken) {
+                    const available = await isAgentProcessAvailable(auth);
+                    if (!alive) return;
+                    if (!available) {
+                        clearAgentAuth(agentUrl);
+                        auth = null;
+                    } else checkedToken = auth.agentToken;
                 }
-                if (checkProcessAvailability && !(await isAgentProcessAvailable(auth))) {
-                    // The stored wsUrl points at a dead process. Signing in again asks the manager
-                    // for a live process and its current WebSocket URL.
-                    clearAgentAuth(agentUrl);
-                    if (alive) setState({ status: "signedOut", auth: null });
-                    return;
+                if (alive && !auth && hostSession && !hostSignInFailed && !isHostAgentSignInSuspended(agentUrl)) {
+                    update({ status: "checking", auth: null });
+                    const result = await signInWithHostSession(agentUrl);
+                    hostSignInFailed = !result.ok;
+                    failure = result.ok ? undefined : result;
+                    auth = await loadAgentAuth(agentUrl);
+                    // A fresh exchange already selected a ready worker. Health-check cached tokens only.
+                    if (result.ok) checkedToken = auth?.agentToken;
                 }
-                if (alive) setState({ status: "signedIn", auth });
-            });
+                update(auth ? { status: "signedIn", auth } : { status: "signedOut", auth: null, error: failure });
+            } catch {
+                hostSignInFailed = true;
+                failure = { ok: false, error: "Could not connect to your agent. Retry the connection or use your API key.", status: 0 };
+                update({ status: "signedOut", auth: null, error: failure });
+            } finally {
+                refreshing = false;
+                if (alive && refreshAgain) { refreshAgain = false; void refresh(); }
+            }
         };
-        refresh();
-        const off = onAgentAuthChange(agentUrl, refresh);
-        return () => {
-            alive = false;
-            off();
-        };
-    }, [agentUrl, checkProcessAvailability]);
+        setResult({ scope, state: { status: "checking", auth: null } });
+        const off = onAgentAuthChange(agentUrl, () => { void refresh(); });
+        void refresh();
+        return () => { alive = false; off(); };
+    }, [agentUrl, hostSession, scope, retryCount]);
 
-    return state;
+    const state: AgentAuthState = result.scope === scope ? result.state : { status: "checking", auth: null };
+    return { ...state, retry };
 }

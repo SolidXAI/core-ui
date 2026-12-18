@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, Globe, History, LogOut, Maximize2, Minimize2, Minus, PanelRight, Plus, WifiOff, X } from "lucide-react";
+import { ChevronDown, Globe, History, LogOut, Maximize2, Minimize2, Minus, PanelRight, Plus, X } from "lucide-react";
 import styles from "./SolidAgent.module.css";
 import { agentModeChanged, agentPrefillConsumed, agentThreadReset } from "../../../redux/features/agentSlice";
 import {
@@ -35,6 +35,7 @@ import type { AgentAttachment, AgentMode, AgentProviderInfo, AgentRuntimeType, P
 import type { AgentInputContext } from "./useAdminInputContext";
 import { useAgentChat } from "./useAgentChat";
 import { useAgentAuth } from "./useAgentAuth";
+import { AgentChatSurface } from "./AgentChatSurface";
 import { AgentSignIn } from "./AgentSignIn";
 import { signOutOfAgent } from "./client/agentAuth";
 import { AgentModelIndicator, isVisionModel } from "./AgentModelIndicator";
@@ -48,7 +49,7 @@ import { SolidInput } from "../../shad-cn-ui/SolidInput";
 import { SolidTooltip, SolidTooltipContent, SolidTooltipTrigger } from "../../shad-cn-ui/SolidTooltip";
 import { SolidSpinner } from "../../shad-cn-ui/SolidSpinner";
 import { eventBus } from "../../../helpers/eventBus";
-import { SOLID_AGENT_EVENTS } from "./sdk/solidAgent";
+import { onAgentConversationEvent } from "./sdk/solidAgent";
 import { AgentProviderDropdown, formatProviderName, getProviderAuthStatus, withProviderAuth } from "./AgentProviderDropdown";
 import { AgentSessionList, AgentSessionSearch } from "./AgentSessionList";
 import { AgentWorkspaceHeaderActions } from "./AgentWorkspaceHeaderActions";
@@ -68,7 +69,7 @@ type Props = {
     agentName?: string;
     /** AgentHub configuration version to display in the header. */
     agentVersion?: number;
-    /** Which agent backend `agentUrl` belongs to (default "solidx", shared with the launcher). */
+    /** @deprecated AgentHub is the sole runtime; this compatibility prop may be omitted. */
     agentRuntime?: AgentRuntimeType;
     inputContext?: AgentInputContext;
     inputs?: Record<string, unknown>;
@@ -84,6 +85,8 @@ type Props = {
     suggestions?: string[];
     agents?: Array<{ name: string; title: string; id?: number }>;
     onSelectAgent?: (agentName: string, agentId?: number) => void;
+    /** Admin host close action after intentional agent logout. External embeds do not use it. */
+    onSignOut?: () => void;
     /** Controlled window actions for an embedded chat rendered in a modal. */
     windowControls?: {
         mode: "docked" | "maximized";
@@ -122,12 +125,6 @@ function storeBrowserSideWidth(width: number | null) {
         // ignore
     }
 }
-
-const DEFAULT_SUGGESTIONS = [
-    "What can you help me with in this app?",
-    "Show me the models in this module",
-    "Explain what this screen does",
-];
 
 const AGENT_HUB_DEFAULT_SUGGESTIONS = [
     "What can you help me with?",
@@ -191,7 +188,7 @@ export function SolidAgentChat({
     title = "SolidX Agent",
     agentName,
     agentVersion,
-    agentRuntime = "solidx",
+    agentRuntime = "agentHub",
     inputContext = {},
     inputs,
     requiredInputs = [],
@@ -200,11 +197,12 @@ export function SolidAgentChat({
     onInputsLocked,
     beforeSend,
     embedded = false,
-    // SDK prefill goes through the shared conversation (solidx or agentHub launcher).
-    handlesPrefill = !embedded && (agentRuntime === "solidx" || agentRuntime === "agentHub"),
+    // SDK prefill belongs only to the shared admin conversation.
+    handlesPrefill = !embedded && !externalEmbed,
     suggestions,
     agents,
     onSelectAgent,
+    onSignOut,
     windowControls,
     workspaceControls,
 }: Props) {
@@ -299,11 +297,28 @@ export function SolidAgentChat({
         setBrowserSideWidth(null);
         storeBrowserSideWidth(null);
     };
-    // Agent login (API key → agentToken in sessionStorage); the chat is usable once signed in.
-    const agentAuth = useAgentAuth(agentUrl, agentRuntime === "agentHub");
+    // Reuse the tab session or exchange the Admin login before offering manual API-key sign-in.
+    const agentAuth = useAgentAuth(agentUrl, !externalEmbed);
     const signedIn = agentAuth.status === "signedIn";
+    const [recoveringConnection, setRecoveringConnection] = useState(false);
+    const connectionBlocked = agent.connection === "blocked";
+    const showConnectionBlocker = connectionBlocked || recoveringConnection;
+    const resumeBusy = recoveringConnection && !connectionBlocked &&
+        (agentAuth.status === "checking" || agent.connection === "connecting" || agent.connection === "reconnecting" ||
+            agent.connection === "open" && agent.loadingHistory);
+    useEffect(() => {
+        if (connectionBlocked) setRecoveringConnection(true);
+        else if (agent.connection === "open" && !agent.loadingHistory) setRecoveringConnection(false);
+    }, [connectionBlocked, agent.connection, agent.loadingHistory]);
+    const resumeConnection = () => {
+        if (!runtime || resumeBusy) return;
+        setRecoveringConnection(true);
+        void runtime.socket.reconnect();
+        if (agentAuth.status === "signedOut") agentAuth.retry();
+    };
+
     const signedInAs = agentAuth.auth?.user?.email ?? agentAuth.auth?.user?.username;
-    const emptyStateSuggestions = suggestions ?? (agentRuntime === "agentHub" ? AGENT_HUB_DEFAULT_SUGGESTIONS : DEFAULT_SUGGESTIONS);
+    const emptyStateSuggestions = suggestions ?? AGENT_HUB_DEFAULT_SUGGESTIONS;
 
     const windowMode = windowControls?.mode ?? agent.mode;
     const isFullScreen = windowMode === "maximized";
@@ -410,7 +425,7 @@ export function SolidAgentChat({
             return next;
         });
     }, [agentUrl, requiredInputsSignature]);
-    const shouldPromptForInputs = !externalEmbed && agentRuntime === "agentHub" && signedIn
+    const shouldPromptForInputs = !externalEmbed && signedIn
         && requiredInputs.length > 0 && inputs === undefined && collectedInputs === null;
     const messageInputs = inputs ?? collectedInputs ?? undefined;
 
@@ -787,7 +802,7 @@ export function SolidAgentChat({
             });
             setShowHistory(false);
             onInputsLocked?.(false);
-            if (!externalEmbed && agentRuntime === "agentHub" && requiredInputs.length && inputs === undefined) {
+            if (!externalEmbed && requiredInputs.length && inputs === undefined) {
                 setCollectedInputs(null);
                 setInputError("");
             }
@@ -816,7 +831,7 @@ export function SolidAgentChat({
         setShowHistory(false);
         setShowProviderMenu(false);
         onInputsLocked?.(false);
-        if (!externalEmbed && agentRuntime === "agentHub" && requiredInputs.length && inputs === undefined) {
+        if (!externalEmbed && requiredInputs.length && inputs === undefined) {
             setCollectedInputs(null);
             setInputError("");
         }
@@ -921,7 +936,7 @@ export function SolidAgentChat({
     };
 
     useEffect(() => {
-        if (agentRuntime !== "agentHub" || !signedIn) {
+        if (!signedIn) {
             setStaleAgentConfig(false);
             return;
         }
@@ -1075,8 +1090,8 @@ export function SolidAgentChat({
     historyListLiveRef.current = shouldLoadHistory && !debouncedHistorySearch;
 
     useEffect(() => {
-        return eventBus.on(SOLID_AGENT_EVENTS.turnComplete, (payload) => {
-            if (payload?.agentType && payload.agentType !== agentRuntime) return;
+        if (!runtime) return;
+        return onAgentConversationEvent("turnComplete", runtime.conversationId, (payload) => {
             const sessionId = payload?.sessionId;
             if (!sessionId || !historyListLiveRef.current) return;
             if (sessionsRef.current.some((s) => s.session_id === sessionId)) return;
@@ -1092,11 +1107,12 @@ export function SolidAgentChat({
                 });
             }).catch(() => undefined);
         });
-    }, [agentRuntime, agentUrl]);
+    }, [runtime, agentUrl]);
 
     useEffect(() => {
-        return eventBus.on(SOLID_AGENT_EVENTS.sessionChanged, (payload) => {
-            if (payload.agentType && payload.agentType !== agentRuntime) return;
+        if (!runtime) return;
+        // Only this chat's own conversation (dev): another chat of the same runtime type must not move this picker.
+        return onAgentConversationEvent("sessionChanged", runtime.conversationId, (payload) => {
             if (!payload) return;
             const applySnapshotOptions = () => {
                 if (typeof payload.reasoning === "string") {
@@ -1136,7 +1152,7 @@ export function SolidAgentChat({
                 if (selectedProvider) applySnapshotOptions();
             }
         });
-    }, [agentUrl, selectedProvider, selectedModel, agentRuntime, fetchLatestModels]);
+    }, [runtime, agentUrl, selectedProvider, selectedModel, fetchLatestModels]);
 
     const activeProviderObj = providers.find((p) => p.id === selectedProvider);
     const providerDisplayName = formatProviderName(activeProviderObj?.name) || (selectedProvider ? formatProviderName(selectedProvider) : "");
@@ -1202,7 +1218,7 @@ export function SolidAgentChat({
                     case "cancelTurn":
                         runtime?.cancel(); return { requested: true };
                     case "reconnect":
-                        runtime?.socket.connect(); return { requested: true };
+                        void runtime?.socket.reconnect(); return { requested: true };
                     case "setContext":
                         return { stored: true };
                     default: throw new Error("Unsupported embed command.");
@@ -1213,10 +1229,11 @@ export function SolidAgentChat({
         window.addEventListener("solid-agent-embed:command", onEmbedCommand);
         return () => window.removeEventListener("solid-agent-embed:command", onEmbedCommand);
     }, [runtime, inputContext, messageInputs, beforeSend, onInputsLocked]);
-    const offline = agent.connection === "reconnecting" || agent.connection === "offline";
+    const offline = agent.connection === "reconnecting" || agent.connection === "offline" || connectionBlocked;
     const statusColor = agent.connection === "open" ? (agent.working ? "#eab308" : "#22c55e") : offline ? "#dc2626" : "#94a3b8";
     const statusText =
         agentAuth.status === "signedOut" ? "Sign in required"
+        : connectionBlocked ? "Connection lost"
         : agent.connection === "connecting" ? "Connecting…"
         : offline ? "Reconnecting…" : "";
 
@@ -1287,8 +1304,9 @@ export function SolidAgentChat({
             context={agent.context ?? undefined}
             emptyState={empty}
             onLoadOlder={() => void runtime?.loadOlder()}
-            onReply={(widgetId, widget, value) => runtime?.replyToWidget(widgetId, widget, value, beforeSend)}
+            onReply={(widgetId, widget, value) => runtime?.replyToWidget(widgetId, widget, value, beforeSend, inputContext)}
             onPrompt={send}
+            onWidgetEvent={(event, payload) => runtime?.emitWidgetEvent(event, payload)}
             onStartNewSession={!agent.working && !review && !agent.reviewResuming && agent.connection === "open" ? handleStartNewChat : undefined}
         />
     );
@@ -1327,7 +1345,7 @@ export function SolidAgentChat({
             onSend={sendWithAttachments}
             onStop={() => runtime?.cancel()}
             canAttach={!review && canAttach}
-            allowPdf={agentRuntime === "agentHub"}
+            allowPdf
             modelIndicator={
                 <AgentModelIndicator
                     assignments={modelAssignments}
@@ -1433,8 +1451,11 @@ export function SolidAgentChat({
     );
 
     return (
-        <>
-            {shouldPromptForInputs && <SolidDialog
+        <AgentChatSurface blocked={showConnectionBlocker} resuming={resumeBusy || !runtime} onResume={resumeConnection}
+            signIn={recoveringConnection && !connectionBlocked && agentAuth.status === "signedOut" && !externalEmbed
+                ? <AgentSignIn agentUrl={agentUrl} expired={!!agent.authError} bootstrapError={agentAuth.error} onRetry={agentAuth.retry} />
+                : undefined}>
+            {shouldPromptForInputs && !showConnectionBlocker && <SolidDialog
                 open
                 dismissible={!!windowControls}
                 onOpenChange={(open) => { if (!open) windowControls?.onClose(); }}
@@ -1482,7 +1503,7 @@ export function SolidAgentChat({
                 </SolidDialogBody>
             </SolidDialog>}
             <SolidDialog
-                open={!!sessionToDelete}
+                open={!!sessionToDelete && !showConnectionBlocker}
                 onOpenChange={(open) => { if (!open) setSessionToDelete(null); }}
                 className={styles.inputDialog}
                 overlayClassName={styles.inputDialogOverlay}
@@ -1605,7 +1626,8 @@ export function SolidAgentChat({
                             onClick={() => {
                                 setShowHistory(false);
                                 setHistorySearchQuery("");
-                                void signOutOfAgent(agentUrl);
+                                void signOutOfAgent(agentUrl, { suspendHostSignIn: true });
+                                onSignOut?.();
                             }}
                         >
                             <LogOut size={15} />
@@ -1640,16 +1662,20 @@ export function SolidAgentChat({
                 {review.kind === "approval" ? "Approval required" : review.kind === "browser_control" ? "The agent is waiting for you in the browser" : "Waiting for your input"}
             </div>}
             {agentAuth.status === "checking" ? (
-                externalEmbed
-                    ? <div className={styles.embedWait} role="status" aria-live="polite"><div className={styles.embedWaitCard}><span className={styles.embedSpinner} aria-hidden="true" /><strong>Please wait</strong><span>Checking your connection</span></div></div>
-                    : <div style={{ flex: "1 1 auto" }} />
+                <div className={styles.embedWait} role="status" aria-live="polite" aria-busy="true">
+                    <div className={styles.embedWaitCard}>
+                        <span className={styles.embedSpinner} aria-hidden="true" />
+                        <strong>{externalEmbed ? "Please wait" : "Getting your agent ready"}</strong>
+                        <span>{externalEmbed ? "Checking your connection" : "Securely connecting with your admin account"}</span>
+                    </div>
+                </div>
             ) : agentAuth.status === "signedOut" ? (
                 // The agent forgot the token (expired/restarted) if it already reported an auth error.
                 externalEmbed ? <div className={styles.embedWait} role="status" aria-live="polite"><div className={styles.embedWaitCard}><span className={styles.embedSpinner} aria-hidden="true" /><strong>Please wait</strong><span>Connecting to your agent</span></div></div>
-                    : <AgentSignIn agentUrl={agentUrl} expired={!!agent.authError} />
+                    : <AgentSignIn agentUrl={agentUrl} expired={!!agent.authError} bootstrapError={agentAuth.error} onRetry={agentAuth.retry} />
             ) : (
                 <>
-                {externalEmbed && agent.connection !== "open" && (
+                {externalEmbed && agent.connection !== "open" && !showConnectionBlocker && (
                     <div className={styles.embedWait} role="status" aria-live="polite">
                         <div className={styles.embedWaitCard}>
                             <span className={styles.embedSpinner} aria-hidden="true" />
@@ -1658,12 +1684,7 @@ export function SolidAgentChat({
                         </div>
                     </div>
                 )}
-                {offline && (
-                    <div className={styles.banner} role="status">
-                        <WifiOff size={14} /> Reconnecting to the agent… Your messages will be sent once it is back.
-                    </div>
-                )}
-                {agentRuntime === "agentHub" && staleAgentConfig && (
+                {staleAgentConfig && (
                     <div className={styles.banner} role="status">
                         This session is using an older agent configuration. Ask an administrator to restart the agent, then sign in again to load the latest version.
                     </div>
@@ -1797,7 +1818,7 @@ export function SolidAgentChat({
                 )}
                 {browserShown && (
                     <SolidDialog
-                        open={browserExpanded}
+                        open={browserExpanded && !showConnectionBlocker}
                         onOpenChange={setBrowserExpanded}
                         className={`${styles.inputDialog} ${styles.browserDialog}`}
                         overlayClassName={styles.inputDialogOverlay}
@@ -1812,6 +1833,6 @@ export function SolidAgentChat({
                 )}
                 </>
             )}
-        </>
+        </AgentChatSurface>
     );
 }

@@ -1,27 +1,18 @@
 import { useEffect, useState } from "react";
 import { solidGet } from "../../../http/solidHttp";
 import { getSettingsMap } from "../../../helpers/settingsPayload";
-import type { AgentRuntimeType } from "./types";
 
 export type AgentAvailability = {
     ready: boolean;
     enabled: boolean;
+    launcherEnabled: boolean;
     loadFailed: boolean;
-    /** Backend URL of the "solidx" runtime (the floating launcher). */
+    /** AgentHub manager URL. Worker URLs come from authentication. */
     agentUrl: string | null;
-    /** Backend URL per agent type; null when that backend is not configured. */
-    agentUrls: Record<AgentRuntimeType, string | null>;
     canUse: boolean;
 };
 
-const NO_URLS: Record<AgentRuntimeType, string | null> = { solidx: null, agentHub: null };
-const UNAVAILABLE: AgentAvailability = { ready: true, enabled: false, loadFailed: true, agentUrl: null, agentUrls: NO_URLS, canUse: false };
-
-/** Settings key holding each agent type's backend URL (see solid-core default settings). */
-const URL_SETTING: Record<AgentRuntimeType, string> = {
-    solidx: "solidxAgentBackendUrl",
-    agentHub: "solidxAgentHubBackendUrl",
-};
+const UNAVAILABLE: AgentAvailability = { ready: true, enabled: false, launcherEnabled: false, loadFailed: true, agentUrl: null, canUse: false };
 
 /** Solid's response interceptor wraps bodies as { data: <payload> }; descend until `user` shows up. */
 function unwrapUser(body: any): any {
@@ -43,24 +34,20 @@ async function loadAvailability(): Promise<AgentAvailability> {
     const config = { params: { agentAvailabilityRefresh: Date.now() } };
     const [settingsRes, meRes] = await Promise.all([solidGet("/setting/wrapped", config), solidGet("/iam/me", config)]);
     const settings = getSettingsMap(settingsRes?.data);
-    const enabled = settings.solidAgentEnabled === true || settings.solidAgentEnabled === "true" || settings.solidxAgentHubEnabled === true || settings.solidxAgentHubEnabled === "true";
-    const agentUrls: Record<AgentRuntimeType, string | null> = {
-        solidx: urlSetting(settings[URL_SETTING.solidx]),
-        agentHub: urlSetting(settings[URL_SETTING.agentHub]),
-    };
+    const enabled = settings.solidxAgentHubEnabled === true || settings.solidxAgentHubEnabled === "true";
+    const launcherEnabled = settings.solidAgentEnabled === true || settings.solidAgentEnabled === "true";
+    const agentUrl = urlSetting(settings.solidxAgentHubBackendUrl);
     const canUse = unwrapUser(meRes?.data)?.canUseAgent === true;
-    const preferredAgentUrl = agentUrls.agentHub || agentUrls.solidx;
-    return { ready: true, enabled, loadFailed: false, agentUrl: preferredAgentUrl, agentUrls, canUse };
+    return { ready: true, enabled, launcherEnabled, loadFailed: false, agentUrl, canUse };
 }
 
 /**
- * Whether the SolidX Agent can be shown for the current user: the `solidAgentEnabled` setting,
- * the backend URL settings (`solidxAgentBackendUrl`, `solidxAgentHubBackendUrl`), and
+ * AgentHub integration availability, with separate admin launcher visibility, and
  * `canUseAgent` (agent:invoke) from /iam/me. Concurrent mounts share one request;
  * later mounts get current settings and permission values.
  */
 export function useAgentAvailability(enabled = true): AgentAvailability {
-    const [state, setState] = useState<AgentAvailability>({ ready: false, enabled: false, loadFailed: false, agentUrl: null, agentUrls: NO_URLS, canUse: false });
+    const [state, setState] = useState<AgentAvailability>({ ...UNAVAILABLE, ready: false, loadFailed: false });
 
     useEffect(() => {
         if (!enabled) return;

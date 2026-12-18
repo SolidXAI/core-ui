@@ -4,8 +4,8 @@ import { SolidTooltip, SolidTooltipContent, SolidTooltipTrigger } from "../../..
 import type { SolidAgentChatHeaderWidgetProps } from "../../../../types/solid-core";
 import styles from "../SolidAgent.module.css";
 
-export function DefaultAgentChatHeaderWidget({ title, agentName, agentRuntime, agentConfigVersion,
-    statusText, providerDisplayName, signedIn, activeSessionId, displaySessionId, agents, onSelectAgent }: SolidAgentChatHeaderWidgetProps) {
+export function DefaultAgentChatHeaderWidget({ title, agentName, agentConfigVersion,
+    statusText, providerDisplayName, signedIn, activeSessionId, agents, onSelectAgent }: SolidAgentChatHeaderWidgetProps) {
     const [copiedSession, setCopiedSession] = useState(false);
     const [openSelector, setOpenSelector] = useState(false);
     const selectorRef = useRef<HTMLDivElement>(null);
@@ -87,27 +87,14 @@ export function DefaultAgentChatHeaderWidget({ title, agentName, agentRuntime, a
                 ) : (
                     <strong>{title}</strong>
                 )}
-                {agentRuntime === "agentHub" && agentConfigVersion != null && (
-                    <span className={styles.headerVersionTag} title={`Agent Version: v${agentConfigVersion}`}>
-                        v{agentConfigVersion}
-                    </span>
-                )}
-            </div>
-            <span className={styles.headerSub}>
-                {agentRuntime !== "agentHub" && signedIn && providerDisplayName && (
-                    <span className={styles.headerProviderTag} title={`Active Provider: ${providerDisplayName}`}>
-                        {providerDisplayName}
-                    </span>
-                )}
                 {signedIn && activeSessionId && (
                     <SolidTooltip delayDuration={150}>
                         <SolidTooltipTrigger asChild>
                             <button type="button" className={styles.headerSessionTag} onClick={onCopySessionId}
-                                aria-label={`Session ID: ${activeSessionId}. Click to copy`}>
-                                <span className={styles.headerSessionCode}>{displaySessionId}</span>
+                                aria-label="Copy session ID">
                                 {copiedSession
-                                    ? <Check size={11} className={`${styles.headerSessionIcon} ${styles.headerSessionIconCopied}`} />
-                                    : <Copy size={11} className={styles.headerSessionIcon} />}
+                                    ? <Check size={14} className={`${styles.headerSessionIcon} ${styles.headerSessionIconCopied}`} />
+                                    : <Copy size={14} className={styles.headerSessionIcon} />}
                             </button>
                         </SolidTooltipTrigger>
                         <SolidTooltipContent side="bottom" align="start">
@@ -115,8 +102,15 @@ export function DefaultAgentChatHeaderWidget({ title, agentName, agentRuntime, a
                         </SolidTooltipContent>
                     </SolidTooltip>
                 )}
-                {statusText && <span className={styles.headerStatusText}>{statusText}</span>}
-            </span>
+                {agentConfigVersion != null && (
+                    <span className={styles.headerVersionTag} title={`Agent Version: v${agentConfigVersion}`}>
+                        v{agentConfigVersion}
+                    </span>
+                )}
+            </div>
+            {statusText && <span className={styles.headerSub}>
+                <span className={styles.headerStatusText}>{statusText}</span>
+            </span>}
         </div>
     </>;
 }

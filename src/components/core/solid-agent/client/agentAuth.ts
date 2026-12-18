@@ -1,17 +1,15 @@
+import { solidAxios } from "../../../../http/solidHttp";
 import { getSession } from "../../../../adapters/auth/getSession";
 import { agentIdOf, agentNameOf, toHttpBase } from "./agentUrls";
 
 /**
- * Agent login (same flow as the SolidX agent-ui).
+ * Admin chat exchanges its authenticated host session at /agent-chat/token for an agentToken,
+ * wsUrl and httpUrl. Solid recovers the user's default API key server-side. If that fails, the
+ * existing manual API-key sign-in remains available. Raw keys are never persisted in the browser.
  *
- * The user pastes a Solid API key once; POST <backend>/api/agent/api-keys/me (with the agentId, if
- * any) checks it with Solid and returns a random `agentToken`, a few public user fields, and where
- * to chat: `wsUrl` for the WebSocket and `httpUrl` for the REST calls. The configured backend URL is
- * only used to sign in and out. The API key stays on the agent server. The UI keeps the reply in
- * sessionStorage, so it is gone when the tab closes, and sends the agentToken on every WebSocket
- * frame and REST call. One entry per agent URL (backend + agent id).
- * An entry is also tied to the Solid user who created it, so another user in the same tab never
- * reuses it.
+ * The returned token is scoped to a backend and agent and stored in sessionStorage for this tab.
+ * Each entry records its Solid user ID so another account cannot reuse it. External SDK embeds
+ * use their host token provider and keep credentials in memory instead.
  */
 
 export type AgentUser = { id?: number | string; username?: string; email?: string; mobile?: string; [key: string]: unknown };
@@ -26,7 +24,12 @@ export type AgentAuth = {
     httpUrl: string;
 };
 
-export type AgentSignInResult = { ok: true } | { ok: false; error: string; status: number };
+export type AgentSignInResult = { ok: true } | { ok: false; error: string; status: number; reason?: string };
+export type AgentSignInFailure = Extract<AgentSignInResult, { ok: false }>;
+
+// Invalidates token exchanges when the Admin account signs out.
+let authEpoch = 0;
+function authVersion(agentUrl: string) { return `${authEpoch}:${hostSignInGeneration(agentUrl)}`; }
 
 const STORAGE_PREFIX = "solidx.agent-session:";
 
@@ -126,8 +129,10 @@ export function readStored(agentUrl: string): AgentAuth | null {
 export async function loadAgentAuth(agentUrl: string): Promise<AgentAuth | null> {
     const embed = external.get(loginScope(agentUrl));
     if (embed) return embed.auth;
+    if (isHostAgentSignInSuspended(agentUrl)) return null;
     const stored = readStored(agentUrl);
     const userId = await currentSolidUserId();
+    if (isHostAgentSignInSuspended(agentUrl)) return null;
     if (stored) {
         if (stored.solidUserId !== userId) {
             clearAgentAuth(agentUrl);
@@ -156,6 +161,10 @@ export function clearAgentAuth(agentUrl: string) {
     }
     try {
         sessionStorage.removeItem(storageKey(agentUrl));
+        const agentId = agentIdOf(agentUrl);
+        if (agentNameOf(agentUrl) && agentId !== undefined) {
+            sessionStorage.removeItem(`${STORAGE_PREFIX}${toHttpBase(agentUrl)}?agentId=${agentId}`);
+        }
     } catch {
         // Storage blocked: nothing was stored.
     }
@@ -166,10 +175,11 @@ export function clearAgentAuth(agentUrl: string) {
  * Signs out of the agent: forgets the login in this tab and asks the sign-in backend to forget the
  * token too (`DELETE /api/agent/api-keys/me`). A backend without that call just lets the token expire.
  */
-export async function signOutOfAgent(agentUrl: string) {
+export async function signOutOfAgent(agentUrl: string, options?: { suspendHostSignIn?: boolean }) {
     const stored = readStored(agentUrl);
-    clearAgentAuth(agentUrl);
+    if (options?.suspendHostSignIn && !isExternalAgentAuth(agentUrl)) suspendHostAgentSignIn(agentUrl);
     setStoredActiveApiKey(null);
+    clearAgentAuth(agentUrl);
     if (!stored) return;
     try {
         await fetch(`${stored.httpUrl.replace(/\/$/, "")}/api/agent/api-keys/me`, { method: "DELETE", headers: { Authorization: `Bearer ${stored.agentToken}` } });
@@ -180,6 +190,7 @@ export async function signOutOfAgent(agentUrl: string) {
 
 /** Forget every agent login in this tab (e.g. on logout). */
 export function clearAllAgentAuth() {
+    authEpoch++;
     setStoredActiveApiKey(null);
     try {
         Object.keys(sessionStorage)
@@ -215,12 +226,89 @@ export async function isAgentProcessAvailable(auth: AgentAuth): Promise<boolean>
     }
 }
 
+// Intentional Admin logout is scoped to this agent; external embeds use their own lifecycle.
+const hostSignInState = new Map<string, { generation: number; suspended: boolean }>();
+
+function hostSignInGeneration(agentUrl: string): number {
+    return hostSignInState.get(loginScope(agentUrl))?.generation ?? 0;
+}
+
+export function isHostAgentSignInSuspended(agentUrl: string): boolean {
+    return hostSignInState.get(loginScope(agentUrl))?.suspended ?? false;
+}
+
+/** Called when a host-authenticated chat mounts again after the user opens it. */
+export function resumeHostAgentSignIn(agentUrl: string) {
+    const state = hostSignInState.get(loginScope(agentUrl));
+    if (state) state.suspended = false;
+}
+
+function suspendHostAgentSignIn(agentUrl: string) {
+    hostSignInState.set(loginScope(agentUrl), { generation: hostSignInGeneration(agentUrl) + 1, suspended: true });
+}
+
+const pendingHostSignIns = new Map<string, Promise<AgentSignInResult>>();
+
+/** Bootstrap using the host login. The browser never receives the default API key. */
+export async function signInWithHostSession(agentUrl: string): Promise<AgentSignInResult> {
+    const generation = authVersion(agentUrl);
+    const isCurrent = () => !isHostAgentSignInSuspended(agentUrl) && authVersion(agentUrl) === generation;
+    const cancelled: AgentSignInResult = { ok: false, error: "Agent sign-in was cancelled.", status: 0 };
+    if (!isCurrent()) return cancelled;
+    const userId = await currentSolidUserId();
+    if (!isCurrent()) return cancelled;
+    if (!userId) return { ok: false, error: "Sign in to the admin portal first.", status: 401 };
+    const scope = `${userId}:agentHub:${loginScope(agentUrl)}:${generation}`;
+    const pending = pendingHostSignIns.get(scope);
+    if (pending) return pending;
+    const promise = (async (): Promise<AgentSignInResult> => {
+        try {
+            const payload = { agentId: agentIdOf(agentUrl), agentName: agentNameOf(agentUrl) };
+            const deadline = Date.now() + 30_000;
+            let body: AgentBootstrap;
+            for (;;) {
+                if (!isCurrent()) return cancelled;
+                try {
+                    const response = await solidAxios.post<{ data: AgentBootstrap }>("/agent-chat/token", payload, { timeout: 25000 });
+                    body = response.data.data;
+                    break;
+                } catch (error: any) {
+                    const message = error?.response?.data?.data?.message ?? error?.response?.data?.message;
+                    if (error?.response?.status !== 503 || message !== "Worker is starting" || Date.now() >= deadline) throw error;
+                    await new Promise<void>((resolve) => setTimeout(resolve, 3000));
+                }
+            }
+            if (!body?.agentToken || !body.wsUrl || !body.httpUrl) throw new Error("Invalid agent token response");
+            // Logout or an account switch while the exchange ran must not save another user's token.
+            if (await currentSolidUserId() !== userId) throw new Error("Admin session changed");
+            if (!isCurrent()) return cancelled;
+            const auth: AgentAuth = { ...body, solidUserId: userId };
+            sessionStorage.setItem(storageKey(agentUrl), JSON.stringify(auth));
+            notify(agentUrl);
+            return { ok: true };
+        } catch (error: any) {
+            const status = error?.response?.status ?? 0;
+            const reason = error?.response?.data?.data?.reason ?? error?.response?.data?.reason;
+            return { ok: false, reason: reason === "DEFAULT_API_KEY_REQUIRED" ? reason : undefined,
+                error: status === 403 && reason !== "DEFAULT_API_KEY_REQUIRED"
+                    ? "Your account does not have access to this agent."
+                    : "Automatic agent sign-in failed. Retry the connection or use your API key to continue.", status };
+        } finally {
+            pendingHostSignIns.delete(scope);
+        }
+    })();
+    pendingHostSignIns.set(scope, promise);
+    return promise;
+}
+
 const pendingSignIns = new Map<string, Promise<AgentSignInResult>>();
 
 /** Exchanges a Solid API key for an agentToken and stores it for this tab. */
 export async function signInWithApiKey(agentUrl: string, apiKey: string): Promise<AgentSignInResult> {
     const key = apiKey.trim();
     if (!key) return { ok: false, error: "Enter your API key.", status: 0 };
+    resumeHostAgentSignIn(agentUrl); // An explicit manual sign-in is also an intentional reopen.
+    const version = authVersion(agentUrl);
     const scope = loginScope(agentUrl);
     const inFlight = pendingSignIns.get(scope);
     if (inFlight) return inFlight;
@@ -256,10 +344,12 @@ export async function signInWithApiKey(agentUrl: string, apiKey: string): Promis
             if (typeof body.wsUrl !== "string" || !body.wsUrl || typeof body.httpUrl !== "string" || !body.httpUrl) {
                 return { ok: false, error: "The agent did not say where to connect.", status: res.status };
             }
+            const solidUserId = await currentSolidUserId();
+            if (version !== authVersion(agentUrl) || isHostAgentSignInSuspended(agentUrl)) throw new Error("Agent sign-in was cancelled");
             const auth: AgentAuth = {
                 agentToken: body.agentToken,
                 user: body.user ?? {},
-                solidUserId: await currentSolidUserId(),
+                solidUserId,
                 wsUrl: body.wsUrl,
                 httpUrl: body.httpUrl,
             };

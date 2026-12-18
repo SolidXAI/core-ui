@@ -616,6 +616,9 @@ export type {
     AgentContext,
     AgentMode,
     AgentRuntimeType,
+    AgentSessionRuntime,
+    AgentEventSource,
+    AgentMessageContext,
     AgentType,
     SolidAgentOpenOptions,
 } from './components/core/solid-agent/types';

@@ -7,6 +7,7 @@ export type InboxFilters = { review: boolean; agent: string; hostRefId: string; 
 export const emptyFilters: InboxFilters = { review: false, agent: "", hostRefId: "", sessionId: "", status: "", jobStatus: "", trigger: "", runtime: "", startedFrom: "", startedTo: "" };
 export const sessionStatuses = ["queued", "running", "active", "awaiting_input", "awaiting_approval", "completed", "failed", "cancelled", "expired"];
 export const triggers = ["api", "webhook"];
+// Historical provenance remains filterable; it does not select a live backend.
 export const runtimes = ["solidx", "agentHub"];
 const jobStatusOptions = [
   { value: "queued", label: "Queued", Icon: Clock3, color: "#64748b" },
@@ -20,7 +21,7 @@ export function readJobStatuses(value: string) {
   const values = new Set(value.split(","));
   return jobStatusOptions.filter((option) => values.has(option.value)).map((option) => option.value);
 }
-const optionLabel = (value: string) => value === "api" ? "API" : value === "agentHub" ? "Agent Hub" : value.replaceAll("_", " ");
+const optionLabel = (value: string) => value === "solidx" ? "SolidX (historical)" : value === "api" ? "API" : value === "agentHub" ? "Agent Hub" : value.replaceAll("_", " ");
 
 export function AgentJobsInboxFilters({ open, onOpenChange, filters, onApply }: {
   open: boolean; onOpenChange: (open: boolean) => void; filters: InboxFilters; onApply: (filters: InboxFilters) => void;
