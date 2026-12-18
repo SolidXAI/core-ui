@@ -173,6 +173,18 @@ const transformRulesToFilters = (input: any, viewData: any) => {
 
     // Helper function to process individual rules
     const processRule = (rule: any) => {
+        const fieldMeta = viewData?.data?.solidFieldsMetadata?.[rule.fieldName];
+        
+        if (["$thisWeek", "$thisMonth"].includes(rule.matchMode)) {
+            if (!fieldMeta || !["date", "datetime"].includes(fieldMeta.type)) return null;
+            return {
+                [rule.fieldName]: {
+                    [rule.matchMode]: fieldMeta.type,
+                },
+            };
+        }
+
+        if (rule.value !== undefined && rule.value !== null) {
         // "Is null" / "Is not null" take no input, so their value stays null; without this they were
         // dropped here and the list came back unfiltered. The API ignores the operand of these two.
         const isNullCheck = rule.matchMode === '$null' || rule.matchMode === '$notNull';
@@ -194,7 +206,6 @@ const transformRulesToFilters = (input: any, viewData: any) => {
             }
 
 
-            const fieldMeta = viewData?.data?.solidFieldsMetadata?.[rule.fieldName];
             const isToManyRelation = fieldMeta?.type === 'relation'
                 && ['one-to-many', 'many-to-many'].includes(fieldMeta?.relationType);
 
