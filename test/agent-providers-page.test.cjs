@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
 
-function setup({ providersList, onProviderModels, onListProviders, onSaveSettings, onCheckProvider }) {
+function setup({ providersList, onProviderModels, onListProviders, onSaveSettings, onCheckProvider, onProviderCredentials, onSaveCredentials }) {
     const timers = [];
     let nextTimerId = 1;
     let mounted = true;
@@ -78,6 +78,9 @@ function setup({ providersList, onProviderModels, onListProviders, onSaveSetting
     const SolidSpinner = function SolidSpinner() { return null; };
     const SolidTag = function SolidTag(props) { return jsx('span', props); };
     const SolidDialog = function SolidDialog() { return null; };
+    const SolidSegmentedControl = function SolidSegmentedControl(props) { return jsx('div', props); };
+    const SolidPasswordInput = function SolidPasswordInput(props) { return jsx('input', props); };
+    const SolidAutocomplete = function SolidAutocomplete(props) { return jsx('input', props); };
     const passthrough = () => null;
 
     const api = {
@@ -86,6 +89,10 @@ function setup({ providersList, onProviderModels, onListProviders, onSaveSetting
         providerModels: (id) => onProviderModels ? onProviderModels(id) : Promise.resolve({ status: 'ok', models: [] }),
         providerSettings: () => Promise.resolve({ provider: 'codex', enabled: true, program_path: '', config_dir: '', program_name: 'codex', default_program: '', folder_choice: false, default_config_dir: '', canEdit: false }),
         saveProviderSettings: (id, ch) => onSaveSettings ? onSaveSettings(id, ch) : Promise.resolve({}),
+        providerCredentials: (id) => onProviderCredentials ? onProviderCredentials(id)
+            : Promise.resolve({ method: 'account', api_key_supported: true, several_keys: false, keys: [{ variable: 'OPENAI_API_KEY', label: 'OpenAI API key', saved: false, hint: '' }], problem: '', canEdit: true }),
+        saveProviderCredentials: (id, ch) => onSaveCredentials ? onSaveCredentials(id, ch)
+            : Promise.resolve({ method: ch.method || 'account', api_key_supported: true, several_keys: false, keys: [{ variable: 'OPENAI_API_KEY', label: 'OpenAI API key', saved: true, hint: '••••1234' }], problem: '', canEdit: true }),
         providerInstall: () => Promise.resolve({ phase: 'idle', message: '', button: false, canInstall: false }),
         startProviderInstall: () => Promise.resolve({}),
         cancelProviderInstall: () => Promise.resolve({}),
@@ -127,9 +134,10 @@ function setup({ providersList, onProviderModels, onListProviders, onSaveSetting
         if (spec.endsWith('/AgentProviderDropdown')) return { checkedAgo: () => 'just now' };
         if (spec.endsWith('/shad-cn-ui')) {
             return {
-                SolidButton, SolidDialog, SolidDialogBody: passthrough, SolidDialogClose: passthrough,
+                SolidAutocomplete, SolidButton, SolidDialog, SolidDialogBody: passthrough, SolidDialogClose: passthrough,
                 SolidDialogFooter: passthrough, SolidDialogHeader: passthrough, SolidDialogTitle: passthrough,
-                SolidInput: passthrough, SolidMessage, SolidPanel, SolidSpinner, SolidSwitch, SolidTabGroup, SolidTag,
+                SolidInput: passthrough, SolidMessage, SolidPanel, SolidPasswordInput, SolidSegmentedControl,
+                SolidSpinner, SolidSwitch, SolidTabGroup, SolidTag,
             };
         }
         if (spec === './providersApi') return api;
@@ -184,6 +192,7 @@ function setup({ providersList, onProviderModels, onListProviders, onSaveSetting
         tree: () => renderedTree,
         switches: () => collect(renderedTree, n => n.type === SolidSwitch),
         tabGroups: () => collect(renderedTree, n => n.type === SolidTabGroup),
+        findAll: (pred) => collect(renderedTree, pred),
         textContent: () => JSON.stringify(renderedTree),
         pendingTimers: () => timers.filter(t => !t.cleared),
         runNextTimer() {
@@ -279,4 +288,51 @@ test('on/off switch stays off when a stale background poll resolves while toggli
     pendingCheck.resolve({ id: 'codex', name: 'Codex', installed: true, enabled: false, checking: false });
     await env.settle();
     assert.equal(env.switches()[0].props.checked, false);
+});
+
+test('Sign-in tab switches to API key mode, saves a trimmed key, and re-checks the provider', async () => {
+    const savedCalls = [];
+    const checkedIds = [];
+    const env = setup({
+        providersList: [{ id: 'codex', name: 'Codex', installed: true, enabled: true, checking: false }],
+        onCheckProvider: (id) => {
+            checkedIds.push(id);
+            return Promise.resolve({ id, name: 'Codex', installed: true, enabled: true, checking: false });
+        },
+        onSaveCredentials: (id, ch) => {
+            savedCalls.push({ id, ch });
+            return Promise.resolve({
+                method: 'api_key',
+                api_key_supported: true,
+                several_keys: false,
+                keys: [{ variable: 'OPENAI_API_KEY', label: 'OpenAI API key', saved: true, hint: '••••5678' }],
+                problem: '',
+                canEdit: true,
+            });
+        },
+    });
+    await env.settle();
+
+    env.tabGroups()[0].props.onValueChange('sign-in');
+    await env.settle();
+
+    const seg = env.findAll(n => typeof n.props?.onChange === 'function' && Array.isArray(n.props?.options))[0];
+    assert.ok(seg);
+    seg.props.onChange('api_key');
+    await env.settle();
+
+    const input = env.findAll(n => n.props?.placeholder === 'Paste the key')[0];
+    assert.ok(input);
+    input.props.onChange({ target: { value: '  sk-proj-12345678  ' } });
+    await env.settle();
+
+    const form = env.findAll(n => n.type === 'form' && typeof n.props?.onSubmit === 'function')[0];
+    assert.ok(form);
+    form.props.onSubmit({ preventDefault() {} });
+    await env.settle();
+
+    assert.deepEqual(JSON.parse(JSON.stringify(savedCalls)),
+        [{ id: 'codex', ch: { method: 'api_key', keys: { OPENAI_API_KEY: 'sk-proj-12345678' } } }]);
+    assert.deepEqual(checkedIds, ['codex']);
+    assert.match(env.textContent(), /••••5678/);
 });

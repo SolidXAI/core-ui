@@ -94,3 +94,30 @@ export async function cancelProviderInstall(id: string) {
   const { data } = await solidAxios.post<{ data: ProviderInstallInfo }>(`${base}/${encodeURIComponent(id)}/install/cancel`);
   return data.data;
 }
+
+/** How a provider signs in: with its account (a login made on the AgentHub server) or with API keys saved here.
+ *  AgentHub keeps the keys encrypted in SolidX and only ever sends back a hint of each (its last characters). */
+export type ProviderCredentialsInfo = {
+  method: "account" | "api_key";
+  /** The provider can take an API key (Copilot cannot). */
+  api_key_supported: boolean;
+  /** OpenCode and Pi: one key per model vendor (OpenRouter, Anthropic, ...). */
+  several_keys: boolean;
+  keys: Array<{ variable: string; label: string; saved: boolean; hint: string }>;
+  /** Why keys cannot be saved or read now (no APP_ENCRYPTION_KEY on the AgentHub server), else "". */
+  problem: string;
+  canEdit: boolean;
+};
+
+/** Only what changes: a key's new value, or null to remove it; keys left out are kept. */
+export type CredentialsChange = { method?: "account" | "api_key"; keys?: Record<string, string | null> };
+
+export async function providerCredentials(id: string) {
+  const { data } = await solidAxios.get<{ data: ProviderCredentialsInfo }>(`${base}/${encodeURIComponent(id)}/credentials`);
+  return data.data;
+}
+
+export async function saveProviderCredentials(id: string, change: CredentialsChange) {
+  const { data } = await solidAxios.put<{ data: ProviderCredentialsInfo }>(`${base}/${encodeURIComponent(id)}/credentials`, change);
+  return data.data;
+}
