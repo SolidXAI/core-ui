@@ -325,7 +325,13 @@
   min-width: 0;
   overflow: visible;
 }
-.headerTitle strong { font-size: 14px; }
+.headerTitle strong {
+  font-size: 14px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .headerAgentSelectorWrap {
   position: relative;
   display: inline-flex;
