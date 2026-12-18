@@ -793,6 +793,7 @@ export function SolidAgentChat({
     const handleSelectProvider = async (providerId: string) => {
         if (providerId === selectedProvider && !isSwitchingProvider) {
             setShowProviderMenu(false);
+            await handleStartNewChat();
             return;
         }
         setIsSwitchingProvider(true);
@@ -835,7 +836,9 @@ export function SolidAgentChat({
     };
 
     const handleStartNewChat = async () => {
-        if (!runtime || startingNewChatRef.current || isStartingNewChat || !!resumingSessionId) return;
+        // The picked provider is turned off or not installed: no new chat on it (the server would refuse it). Pick
+        // another provider from the menu next to New chat.
+        if (!runtime || startingNewChatRef.current || isStartingNewChat || !!resumingSessionId || selectedProviderUnavailable) return;
         setIsStartingNewChat(true);
         startingNewChatRef.current = true;
         try {
@@ -1167,6 +1170,9 @@ export function SolidAgentChat({
         ? undefined
         : unavailableProviders[selectedProvider]
             ?? `${formatProviderName(selectedProvider) || selectedProvider} is unavailable`;
+    const newChatTitle = selectedProviderUnavailable
+        ? `${selectedProviderUnavailable}: pick another provider to start a new chat`
+        : `New chat (${formatProviderName(activeProviderObj?.name) || "Native"})`;
     const isSelectedProviderCheckingAuth =
         selectedProvider !== "solidx" &&
         !!activeProviderObj &&
@@ -1318,7 +1324,7 @@ export function SolidAgentChat({
             onReply={(widgetId, widget, value) => runtime?.replyToWidget(widgetId, widget, value, beforeSend, inputContext)}
             onPrompt={send}
             onWidgetEvent={(event, payload) => runtime?.emitWidgetEvent(event, payload)}
-            onStartNewSession={!agent.working && !review && !agent.reviewResuming && agent.connection === "open" ? handleStartNewChat : undefined}
+            onStartNewSession={!agent.working && !review && !agent.reviewResuming && agent.connection === "open" && !selectedProviderUnavailable ? handleStartNewChat : undefined}
         />
     );
 
@@ -1560,13 +1566,13 @@ export function SolidAgentChat({
                 {signedIn && (
                     <>
                         {(!isFullScreen || !sidebarOpen) && (
-                            providers.length <= 1 ? (
+                            providers.length <= 1 && !selectedProviderUnavailable ? (
                                 <button
                                     type="button"
                                     className={styles.iconBtn}
                                     title="New chat"
                                     aria-label="New chat"
-                                    disabled={isStartingNewChat || !!resumingSessionId}
+                                    disabled={isStartingNewChat || !!resumingSessionId || !!selectedProviderUnavailable}
                                     onClick={handleStartNewChat}
                                 >
                                     {isStartingNewChat ? <SolidSpinner size={15} className={styles.inlineSolidSpinner} /> : <Plus size={16} />}
@@ -1576,9 +1582,9 @@ export function SolidAgentChat({
                                     <button
                                         type="button"
                                         className={styles.splitActionBtn}
-                                        title={`New chat (${formatProviderName(providers.find((p) => p.id === selectedProvider)?.name) || "Native"})`}
+                                        title={newChatTitle}
                                         aria-label="New chat"
-                                        disabled={isStartingNewChat || !!resumingSessionId}
+                                        disabled={isStartingNewChat || !!resumingSessionId || !!selectedProviderUnavailable}
                                         onClick={handleStartNewChat}
                                     >
                                         {isStartingNewChat ? <SolidSpinner size={14} className={styles.inlineSolidSpinner} /> : <Plus size={15} />}
@@ -1721,13 +1727,13 @@ export function SolidAgentChat({
                                             aria-label="Conversation sidebar"
                                         >
                                         <div className={styles.sidebarHeader}>
-                                            {providers.length <= 1 ? (
+                                            {providers.length <= 1 && !selectedProviderUnavailable ? (
                                                 <button
                                                     type="button"
                                                     className={styles.sidebarNewChatBtn}
                                                     title="New chat"
                                                     aria-label="New chat"
-                                                    disabled={isStartingNewChat || !!resumingSessionId}
+                                                    disabled={isStartingNewChat || !!resumingSessionId || !!selectedProviderUnavailable}
                                                     onClick={handleStartNewChat}
                                                 >
                                                     <span className={styles.sidebarNewChatLabel}>
@@ -1740,9 +1746,9 @@ export function SolidAgentChat({
                                                     <button
                                                         type="button"
                                                         className={styles.sidebarSplitActionBtn}
-                                                        title={`New chat (${formatProviderName(providers.find((p) => p.id === selectedProvider)?.name) || "Native"})`}
+                                                        title={newChatTitle}
                                                         aria-label="New chat"
-                                                        disabled={isStartingNewChat || !!resumingSessionId}
+                                                        disabled={isStartingNewChat || !!resumingSessionId || !!selectedProviderUnavailable}
                                                         onClick={handleStartNewChat}
                                                     >
                                                         {isStartingNewChat ? <SolidSpinner size={14} className={styles.inlineSolidSpinner} /> : <Plus size={15} />}
