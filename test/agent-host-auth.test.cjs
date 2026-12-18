@@ -200,3 +200,13 @@ test('the fallback form renders actionable setup guidance and Retry only with th
     assert.match(setup, /Paste your Solid API key/);
     assert.doesNotMatch(render(undefined), /Set up your default API key/);
 });
+
+test('agent role denials explain agent Roles setup separately from user API-key setup', async () => {
+    const { auth, setPost } = setup();
+    setPost(async () => { throw { response: { status: 403, data: { data: { reason: 'AGENT_ROLE_REQUIRED', message: 'untrusted detail' } } } }; });
+    const failure = await auth.signInWithHostSession(agentUrl);
+    assert.equal(failure.reason, 'AGENT_ROLE_REQUIRED');
+    assert.match(failure.error, /Roles tab/);
+    assert.match(failure.error, /save and activate/);
+    assert.doesNotMatch(failure.error, /untrusted detail/);
+});

@@ -6,6 +6,8 @@ import {
     agentHistoryLoaded,
     agentHistoryLoadingChanged,
     agentHistoryLoadingStarted,
+    agentHistoryRefreshStarted,
+    agentHistoryLoadFailed,
     agentOlderHistoryFailed,
     agentThreadReset,
     agentToolFilesResolved,
@@ -161,7 +163,8 @@ export class AgentRuntime {
     private responseStarted = false;
     private hadPriorSession = false;
     private refreshAfterReconnect = false;
-    private reloadingAfterReconnect = false;
+    private historyRefreshItemIds: string[] | null = null;
+    private disposed = false;
     private preparationControllers = new Set<AbortController>();
     private historySessionId: string | null = null;
     private historyGeneration = 0;
@@ -221,7 +224,7 @@ export class AgentRuntime {
                     this.preparationControllers.forEach((controller) => controller.abort());
                     this.flushTokens();
                 }
-                queueMicrotask(() => this.dispatch(agentConnectionChanged(status)));
+                queueMicrotask(() => { if (!this.disposed) this.dispatch(agentConnectionChanged(status)); });
             }),
             this.socket.onStatus((status) => this.publish("onConnectionStateChanged", { state: status })),
             this.socket.onSent((action) => {
@@ -421,6 +424,11 @@ export class AgentRuntime {
         void this.loadHistory(sessionId, 1);
     }
 
+    async retryHistory() {
+        const sessionId = this.getState()?.historySessionId;
+        if (sessionId) await this.loadHistory(sessionId, 1);
+    }
+
     async loadOlder() {
         const state = this.getState();
         if (!state?.historySessionId || !state.hasMoreHistory) return;
@@ -430,11 +438,13 @@ export class AgentRuntime {
     private resetHistoryLoads() {
         this.historyGeneration += 1;
         this.historySessionId = null;
+        this.historyRefreshItemIds = null;
         this.loadingHistoryPages.clear();
         this.loadedHistoryPages.clear();
     }
 
     dispose() {
+        this.disposed = true;
         this.preparationControllers.forEach((controller) => controller.abort());
         this.preparationControllers.clear();
         this.resetHistoryLoads();
@@ -453,6 +463,7 @@ export class AgentRuntime {
         if (this.loadingHistoryPages.has(key) || this.loadedHistoryPages.has(key)) return;
         const generation = this.historyGeneration;
         const isOlder = page > 1;
+        const replaceItemIds = !isOlder ? this.historyRefreshItemIds ?? undefined : undefined;
         this.loadingHistoryPages.set(key, generation);
         this.dispatch(agentHistoryLoadingStarted({ isOlder }));
         try {
@@ -463,13 +474,14 @@ export class AgentRuntime {
             const items = this.persistSession ? await resolveAttachmentMedia(rawItems, this.attachmentSession(historySessionId)) : rawItems;
             if (!this.isCurrentHistoryLoad(generation, historySessionId)) return;
             this.loadedHistoryPages.add(key);
-            if (!isOlder) this.reloadingAfterReconnect = false;
+            if (!isOlder) this.historyRefreshItemIds = null;
             const sessionUsage = result.session_usage;
             const isRunning = result.is_running !== undefined ? result.is_running : (result.status ? result.status === "running" : undefined);
             this.dispatch(agentHistoryLoaded({
                 items,
                 hasMore: !!result.has_more,
                 page,
+                ...(replaceItemIds ? { replaceItemIds } : {}),
                 ...(isRunning !== undefined ? { isRunning } : {}),
                 ...(sessionUsage ? {
                     usage: {
@@ -483,13 +495,11 @@ export class AgentRuntime {
                 } : {}),
             }));
         } catch {
-            // Recovery requires history so missed events cannot leave a stale or empty thread.
-            // Ordinary initial/older history loads retain their existing fallback behavior.
-            if (!isOlder && this.reloadingAfterReconnect && this.isCurrentHistoryLoad(generation, historySessionId)) {
-                this.reloadingAfterReconnect = false;
-                this.socket.block();
-            } else if (!isOlder) this.loadedHistoryPages.add(key);
-            else if (this.isCurrentHistoryLoad(generation, historySessionId)) this.dispatch(agentOlderHistoryFailed());
+            if (!this.isCurrentHistoryLoad(generation, historySessionId)) return;
+            // History uses HTTP; its failure must not tear down a healthy live WebSocket.
+            // Leave the previous thread visible and retry history independently of Resume.
+            if (!isOlder) this.dispatch(agentHistoryLoadFailed());
+            else this.dispatch(agentOlderHistoryFailed());
         } finally {
             if (this.loadingHistoryPages.get(key) === generation) this.loadingHistoryPages.delete(key);
             if (this.isCurrentHistoryLoad(generation, historySessionId)) this.dispatch(agentHistoryLoadingChanged(false));
@@ -501,17 +511,20 @@ export class AgentRuntime {
         // Browser frames stay out of Redux and the SDK events.
         if (event.eventType.startsWith("browser_") && this.browser.handle(event.eventType, event.eventData)) return;
         if (event.eventType === AgentEventTypes.sessionStarted) {
-            if (this.refreshAfterReconnect) {
+            const refreshing = this.refreshAfterReconnect;
+            if (refreshing) {
                 this.refreshAfterReconnect = false;
-                this.reloadingAfterReconnect = true;
                 this.resetHistoryLoads();
+                const sessionId = frame.session_id ?? event.eventData.session_id;
+                this.historySessionId = frame.history_session_id ?? event.eventData.history_session_id ?? sessionId;
+                this.historyRefreshItemIds = this.getState()?.items.map(item => item.id) ?? [];
                 this.pendingDelta = "";
                 this.responseStarted = false;
                 this.browser.reset();
-                this.dispatch(agentThreadReset({ loadingHistory: true }));
+                this.dispatch(agentHistoryRefreshStarted());
             }
             const state = this.getState();
-            if (state?.pendingReview || state?.reviewResuming) {
+            if (!refreshing && (state?.pendingReview || state?.reviewResuming)) {
                 this.resetHistoryLoads();
                 this.dispatch(agentThreadReset());
             }
@@ -629,7 +642,7 @@ export class AgentRuntime {
                 this.historySessionId = historyId;
             }
             if (event.eventType === AgentEventTypes.sessionStarted && state &&
-                state.items.every((item) => item.id === humanReviewId(state.pendingReview?.requestId ?? 0)) && historyId) {
+                (this.historyRefreshItemIds !== null || state.items.every((item) => item.id === humanReviewId(state.pendingReview?.requestId ?? 0))) && historyId) {
                 void this.loadHistory(historyId, 1);
             } else if (event.eventType === AgentEventTypes.sessionStarted && this.loadingHistoryPages.size === 0) {
                 this.dispatch(agentHistoryLoadingChanged(false));
