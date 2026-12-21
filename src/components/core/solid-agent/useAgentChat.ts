@@ -54,7 +54,7 @@ export function useAgentChat(
             return;
         }
         const persistSession = !externalEmbed || !!sessionOwnerKey;
-        const runtime = new AgentRuntime(agentUrl, localDispatch, () => localState.current, agentRuntime, persistSession, sessionOwnerKey, agentName);
+        const runtime = new AgentRuntime(agentUrl, localDispatch, () => localState.current, agentRuntime, persistSession, agentName);
         setLocalRuntime(runtime);
         return () => {
             runtime.dispose();

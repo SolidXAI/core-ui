@@ -1,6 +1,6 @@
 import type { AgentAction, AgentConnection, AgentRuntimeType, AgentSessionOptions, AgentWireFrame } from "../types";
 import type { AgentChatWidgetMetadata } from "../../../../types/extension-registry";
-import { agentWsUrl, clearAgentAuth, isAgentProcessAvailable, loadAgentAuth, onAgentAuthChange } from "./agentAuth";
+import { clearAgentAuth, isAgentProcessAvailable, loadAgentAuth, onAgentAuthChange, readStored, type AgentAuth } from "./agentAuth";
 
 /**
  * WebSocket client for the agent, connecting to the full `wsUrl` named at sign-in (agentAuth.ts).
@@ -18,6 +18,13 @@ type EventListener = (frame: AgentWireFrame) => void;
 type StatusListener = (status: AgentConnection) => void;
 type SentListener = (action: AgentAction) => void;
 
+function sessionOwner(auth: AgentAuth) {
+    const agentUserId = auth.user?.id;
+    return auth.solidUserId || agentUserId != null
+        ? JSON.stringify([auth.solidUserId, agentUserId == null ? null : String(agentUserId)])
+        : auth.agentToken;
+}
+
 export class AgentSocket {
     private ws: WebSocket | null = null;
     private attempt = 0;
@@ -28,6 +35,7 @@ export class AgentSocket {
     private statusListeners = new Set<StatusListener>();
     private sentListeners = new Set<SentListener>();
     private sessionId: string | null = null;
+    private owner: string | null = null;
     private provider: string | null = null;
     private model: string | null = null;
     private sessionOptions: AgentSessionOptions = {};
@@ -43,24 +51,22 @@ export class AgentSocket {
 
     constructor(
         private agentUrl: string,
-        private initialSessionId: string | null = null,
+        private restoreSession: (auth: AgentAuth, ownerChanged: boolean) => string | null,
         private checkProcessAvailability = false,
         initialProvider: string | null = null,
         initialModel: string | null = null,
         initialOptions?: AgentSessionOptions,
         private widgetCatalog: AgentChatWidgetMetadata[] = [],
     ) {
-        this.sessionId = initialSessionId;
         this.provider = initialProvider;
         this.model = initialModel;
         if (initialOptions) this.sessionOptions = { ...initialOptions };
         this.debugEmbed = !checkProcessAvailability;
-        if (this.debugEmbed) console.info("[agent-embed][runtime] socket created", { endpoint: this.safeEndpoint(), hasInitialSession: !!initialSessionId, provider: initialProvider, model: initialModel, options: initialOptions });
+        if (this.debugEmbed) console.info("[agent-embed][runtime] socket created", { endpoint: this.safeEndpoint(), provider: initialProvider, model: initialModel, options: initialOptions });
         // Signing in opens the socket on the wsUrl it named; signing out (or the token expiring) closes it.
         this.offAuthChange = onAgentAuthChange(agentUrl, () => {
             if (this.closedByUser) return;
-            if (agentWsUrl(agentUrl)) this.connect();
-            else this.disconnect();
+            this.connect();
         });
     }
 
@@ -121,16 +127,27 @@ export class AgentSocket {
 
     connect() {
         if (this.closedByUser) return;
-        const state = this.ws?.readyState;
-        if (state === WebSocket.OPEN || state === WebSocket.CONNECTING) return;
-        this.closedByUser = false;
-        const url = agentWsUrl(this.agentUrl);
-        if (!url) {
+        const auth = readStored(this.agentUrl);
+        if (!auth) {
             if (this.debugEmbed) console.warn("[agent-embed][runtime] no WebSocket URL is available from auth yet");
-            // Not signed in: the auth listener connects once sign-in names the wsUrl.
-            this.setStatus("idle");
+            this.disconnect();
             return;
         }
+        const owner = sessionOwner(auth);
+        if (this.owner !== owner) {
+            const ownerChanged = this.owner !== null;
+            if (ownerChanged) {
+                this.disconnect();
+                this.queue = [];
+                this.unacknowledgedMessage = null;
+                this.pendingSessionUpdate = false;
+            }
+            this.owner = owner;
+            this.sessionId = this.restoreSession(auth, ownerChanged);
+        }
+        const state = this.ws?.readyState;
+        if (state === WebSocket.OPEN || state === WebSocket.CONNECTING) return;
+        const url = auth.wsUrl;
         this.setStatus(this.attempt === 0 ? "connecting" : "reconnecting");
         if (this.debugEmbed) console.info("[agent-embed][runtime] opening WebSocket", { endpoint: this.safeEndpoint(url), attempt: this.attempt + 1 });
 
@@ -391,14 +408,17 @@ export class AgentSocket {
     }
 
     private async sendRaw(action: AgentAction, queueOnFailure = true) {
-        const agentToken = (await loadAgentAuth(this.agentUrl))?.agentToken;
-        if (!agentToken || this.ws?.readyState !== WebSocket.OPEN) {
-            if (this.debugEmbed) console.warn("[agent-embed][runtime] skipped outbound frame", { action: action.action, hasAgentToken: !!agentToken, socketOpen: this.ws?.readyState === WebSocket.OPEN });
+        const ws = this.ws;
+        const owner = this.owner;
+        const auth = await loadAgentAuth(this.agentUrl);
+        if (this.closedByUser || owner !== this.owner || (auth && sessionOwner(auth) !== owner)) return;
+        if (!auth || ws !== this.ws || ws?.readyState !== WebSocket.OPEN) {
+            if (this.debugEmbed) console.warn("[agent-embed][runtime] skipped outbound frame", { action: action.action, hasAgentToken: !!auth, socketOpen: ws?.readyState === WebSocket.OPEN });
             if (queueOnFailure && action.action !== "start_session" && action.action !== "resume_session") this.queue.push(action);
             return;
         }
         if (this.debugEmbed) console.info("[agent-embed][runtime] sending WebSocket action", { action: action.action });
-        this.ws.send(JSON.stringify({ ...action, agentToken }));
+        ws.send(JSON.stringify({ ...action, agentToken: auth.agentToken }));
         if (action.action === "message") {
             this.unacknowledgedMessage = action;
             this.sentListeners.forEach((listener) => listener(action));

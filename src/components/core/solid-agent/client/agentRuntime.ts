@@ -23,6 +23,7 @@ import { fetchToolFileMedia, resolveAttachmentMedia } from "./agentAttachmentMed
 import { AgentBrowserChannel } from "./agentBrowser";
 import { clearAllAgentAuth, isExternalAgentAuth } from "./agentAuth";
 import { fetchSessionHistory, uploadAgentAttachments } from "./agentRest";
+import { readSavedSession, writeSavedSession } from "./agentSessionStorage";
 import { AgentSocket } from "./agentSocket";
 import { agentIdOf, agentNameOf } from "./agentUrls";
 
@@ -37,30 +38,14 @@ import { agentIdOf, agentNameOf } from "./agentUrls";
 type Dispatch = (action: any) => any;
 type GetAgentState = () => AgentState | undefined;
 
-/** Keep the original SolidX key; AgentHub embeds also scope saved sessions to their authenticated user. */
-function sessionKey(agentRuntime: AgentRuntimeType, agentUrl: string, ownerKey?: string) {
-    if (agentRuntime === "solidx") return "solid-agent.session_id";
+function sessionStorageScope(agentRuntime: AgentRuntimeType, agentUrl: string) {
+    if (agentRuntime === "solidx") return "solid-agent.solidx.last-session";
     const agentId = agentIdOf(agentUrl);
     const agentName = agentNameOf(agentUrl);
     const agentQualifier = agentName ?? agentId;
-    const ownerSuffix = ownerKey ? `.${encodeURIComponent(ownerKey)}` : "";
-    return agentQualifier === undefined ? `solid-agent.${agentRuntime}${ownerSuffix}.session_id` : `solid-agent.${agentRuntime}.${agentQualifier}${ownerSuffix}.session_id`;
-}
-
-function readSessionId(key: string): string | null {
-    try {
-        return localStorage.getItem(key);
-    } catch {
-        return null;
-    }
-}
-
-function writeSessionId(key: string, id: string | null) {
-    try {
-        id ? localStorage.setItem(key, id) : localStorage.removeItem(key);
-    } catch {
-        // Storage blocked (private mode); the session just won't survive a reload.
-    }
+    return agentQualifier === undefined
+        ? `solid-agent.${agentRuntime}.last-session`
+        : `solid-agent.${agentRuntime}.${agentQualifier}.last-session`;
 }
 
 export function getStoredProvider(): string {
@@ -159,7 +144,8 @@ export class AgentRuntime {
     private loadingHistoryPages = new Map<string, number>();
     private loadedHistoryPages = new Set<string>();
 
-    private readonly sessionKey: string;
+    private sessionStorageScope = "";
+    private sessionUserId: string | null = null;
 
     constructor(
         readonly agentUrl: string,
@@ -167,10 +153,9 @@ export class AgentRuntime {
         private getState: GetAgentState,
         readonly agentRuntime: AgentRuntimeType = "solidx",
         private persistSession = true,
-        sessionOwnerKey?: string,
         readonly agentName?: string,
     ) {
-        this.sessionKey = sessionKey(agentRuntime, agentUrl, sessionOwnerKey);
+        const scope = sessionStorageScope(agentRuntime, agentUrl);
         const initialProvider = getStoredProvider();
         const initialModel = getStoredModel(initialProvider);
         const initialOptions: AgentSessionOptions = {
@@ -181,7 +166,20 @@ export class AgentRuntime {
         };
         this.socket = new AgentSocket(
             agentUrl,
-            persistSession ? readSessionId(this.sessionKey) : null,
+            (auth, ownerChanged) => {
+                const agentUserId = auth.user?.id == null ? null : String(auth.user.id);
+                this.sessionUserId = auth.solidUserId || agentUserId;
+                this.sessionStorageScope = auth.solidUserId ? `${scope}.host.${encodeURIComponent(agentUserId ?? "")}` : `${scope}.agent`;
+                const sessionId = persistSession ? readSavedSession(this.sessionStorageScope, this.sessionUserId)?.sessionId ?? null : null;
+                this.hadPriorSession = !!sessionId;
+                if (ownerChanged) {
+                    this.resetSessionState();
+                    this.dispatch(agentThreadReset({ loadingHistory: !!sessionId }));
+                } else if (sessionId && this.getState()?.items.length === 0) {
+                    this.dispatch(agentHistoryLoadingChanged(true));
+                }
+                return sessionId;
+            },
             agentRuntime === "agentHub",
             initialProvider,
             initialModel,
@@ -190,19 +188,11 @@ export class AgentRuntime {
         );
         this.browser = new AgentBrowserChannel(this.socket);
         this.socket.setOnSessionExpired(() => {
-            this.browser.reset();
-            if (this.persistSession) writeSessionId(this.sessionKey, null);
-            if (this.frame != null) {
-                cancelAnimationFrame(this.frame);
-                this.frame = null;
-            }
-            this.pendingDelta = "";
-            this.responseStarted = false;
+            this.saveSession(null);
+            this.hadPriorSession = false;
+            this.resetSessionState();
             this.dispatch(agentThreadReset());
         });
-        this.hadPriorSession = !!this.socket.currentSessionId;
-        if (this.hadPriorSession && this.getState()?.items.length === 0)
-            this.dispatch(agentHistoryLoadingChanged(true));
         this.unsubscribers.push(
             this.socket.onEvent((frame) => this.handleFrame(frame)),
             this.socket.onStatus((status) => {
@@ -219,6 +209,23 @@ export class AgentRuntime {
     updateStore(dispatch: Dispatch, getState: GetAgentState) {
         this.dispatch = dispatch;
         this.getState = getState;
+    }
+
+    private saveSession(sessionId: string | null) {
+        if (this.persistSession) writeSavedSession(this.sessionStorageScope, this.sessionUserId, sessionId);
+    }
+
+    private resetSessionState() {
+        this.browser.reset();
+        this.resetHistoryLoads();
+        this.preparationControllers.forEach((controller) => controller.abort());
+        if (this.frame != null) {
+            cancelAnimationFrame(this.frame);
+            this.frame = null;
+        }
+        this.pendingDelta = "";
+        this.responseStarted = false;
+        this.lastContext = undefined;
     }
 
     /**
@@ -345,7 +352,7 @@ export class AgentRuntime {
             this.frame = null;
         }
         this.pendingDelta = "";
-        const sessionId = this.socket.currentSessionId || readSessionId(this.sessionKey);
+        const sessionId = this.socket.currentSessionId;
         if (sessionId) {
             this.publish("onCancelRequested", { sessionId });
             this.socket.send({ action: "cancel", session_id: sessionId });
@@ -362,7 +369,7 @@ export class AgentRuntime {
         this.publish("onNewChatRequested", { sessionId: this.socket.currentSessionId });
         this.hadPriorSession = false;
         this.resetHistoryLoads();
-        if (this.persistSession) writeSessionId(this.sessionKey, null);
+        this.saveSession(null);
         if (provider) setStoredProviderAndModel(provider, model);
         if (provider && opts) setStoredSessionOptions(provider, opts);
         this.lastContext = undefined;
@@ -394,7 +401,7 @@ export class AgentRuntime {
         this.hadPriorSession = true;
         this.resetHistoryLoads();
         this.historySessionId = sessionId;
-        if (this.persistSession) writeSessionId(this.sessionKey, sessionId);
+        this.saveSession(sessionId);
         if (provider) setStoredProviderAndModel(provider, model);
         if (provider && opts) setStoredSessionOptions(provider, opts);
         this.browser.reset();
@@ -586,7 +593,7 @@ export class AgentRuntime {
             const sessionId = event.frame.session_id ?? event.eventData.session_id ?? null;
             const provider = event.frame.provider ?? event.eventData.provider ?? this.socket.currentProvider;
             const model = event.frame.model ?? event.eventData.model ?? this.socket.currentModel;
-            if (this.persistSession && sessionId) writeSessionId(this.sessionKey, sessionId);
+            if (sessionId) this.saveSession(sessionId);
             if (provider) setStoredProviderAndModel(provider, model ?? undefined);
             eventBus.emit(SOLID_AGENT_EVENTS.sessionChanged, { sessionId, agentType: this.agentRuntime, provider, model });
             const state = this.getState();
@@ -658,7 +665,7 @@ export function ensureAgentRuntime(
     if (agentChanged) {
         dispatch(agentThreadReset());
     }
-    runtime = new AgentRuntime(agentUrl, dispatch, getState, agentRuntime, true, undefined, agentName);
+    runtime = new AgentRuntime(agentUrl, dispatch, getState, agentRuntime, true, agentName);
     return runtime;
 }
 
