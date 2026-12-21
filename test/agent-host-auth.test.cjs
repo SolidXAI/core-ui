@@ -39,10 +39,10 @@ const agentUrl = 'https://hub.example?agentId=7&agentName=helper';
 
 test('host sign-in sends agent references to Solid, stores the bootstrap and never needs an API key', async () => {
     const { auth, calls, storage } = setup();
-    assert.equal((await auth.signInWithHostSession(agentUrl, 'agentHub')).ok, true);
+    assert.equal((await auth.signInWithHostSession(agentUrl)).ok, true);
     assert.equal(calls.length, 1);
     assert.equal(calls[0][0], '/agent-chat/token');
-    assert.deepEqual(JSON.parse(JSON.stringify(calls[0][1])), { runtime: 'agentHub', agentId: 7, agentName: 'helper' });
+    assert.deepEqual(JSON.parse(JSON.stringify(calls[0][1])), { agentId: 7, agentName: 'helper' });
     assert.equal(auth.readStored(agentUrl).solidUserId, '5');
     assert.equal(auth.readStored(agentUrl).agentToken, 'token');
     assert.equal(storage.size, 1);
@@ -55,8 +55,8 @@ test('concurrent bootstrap requests share one exchange and notify subscribers', 
     setPost(() => new Promise(resolve => { finish = resolve; }));
     let notified = 0;
     auth.onAgentAuthChange(agentUrl, () => { notified++; });
-    const first = auth.signInWithHostSession(agentUrl, 'agentHub');
-    const second = auth.signInWithHostSession(agentUrl, 'agentHub');
+    const first = auth.signInWithHostSession(agentUrl);
+    const second = auth.signInWithHostSession(agentUrl);
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(calls.length, 1);
     finish({ data: { data: bootstrap } });
@@ -68,26 +68,26 @@ test('concurrent bootstrap requests share one exchange and notify subscribers', 
 test('endpoint failures and invalid success responses leave the client signed out for the fallback screen', async () => {
     const { auth, setPost, storage } = setup();
     setPost(async () => { throw { response: { status: 403 } }; });
-    assert.equal((await auth.signInWithHostSession(agentUrl, 'agentHub')).ok, false);
+    assert.equal((await auth.signInWithHostSession(agentUrl)).ok, false);
     assert.equal(auth.readStored(agentUrl), null);
     setPost(async () => ({ data: { data: { agentToken: 'incomplete' } } }));
-    assert.equal((await auth.signInWithHostSession(agentUrl, 'agentHub')).ok, false);
+    assert.equal((await auth.signInWithHostSession(agentUrl)).ok, false);
     assert.equal(storage.size, 0);
 });
 
 test('account changes during bootstrap discard the token and an absent host login makes no request', async () => {
     const { auth, setPost, setUser, storage, bootstrap, calls } = setup();
     setPost(async () => { setUser('6'); return { data: { data: bootstrap } }; });
-    assert.equal((await auth.signInWithHostSession(agentUrl, 'agentHub')).ok, false);
+    assert.equal((await auth.signInWithHostSession(agentUrl)).ok, false);
     assert.equal(storage.size, 0);
     setUser(null);
-    assert.equal((await auth.signInWithHostSession(agentUrl, 'agentHub')).ok, false);
+    assert.equal((await auth.signInWithHostSession(agentUrl)).ok, false);
     assert.equal(calls.length, 1);
 });
 
 test('a stored login cannot be reused by another Solid user', async () => {
     const { auth, setUser } = setup();
-    await auth.signInWithHostSession(agentUrl, 'agentHub');
+    await auth.signInWithHostSession(agentUrl);
     setUser('6');
     assert.equal(await auth.loadAgentAuth(agentUrl), null);
     assert.equal(auth.readStored(agentUrl), null);
@@ -100,17 +100,17 @@ test('worker startup keeps the exchange pending and retries Solid’s wrapped er
         if (attempts++ === 0) throw { response: { status: 503, data: { message: 'Service unavailable', data: { message: 'Worker is starting' } } } };
         return { data: { data: bootstrap } };
     });
-    assert.equal((await auth.signInWithHostSession(agentUrl, 'agentHub')).ok, true);
+    assert.equal((await auth.signInWithHostSession(agentUrl)).ok, true);
     assert.equal(calls.length, 2);
     assert.deepEqual(delays, [3000]);
 });
 
 test('Admin logout suppresses renewal before notifying listeners and reopening allows a new exchange', async () => {
     const { auth, calls, bootstrap, revocations } = setup();
-    await auth.signInWithHostSession(agentUrl, 'agentHub');
+    await auth.signInWithHostSession(agentUrl);
     auth.setStoredActiveApiKey('manual-fallback-key');
     let renewal;
-    const off = auth.onAgentAuthChange(agentUrl, () => { renewal = auth.signInWithHostSession(agentUrl, 'agentHub'); });
+    const off = auth.onAgentAuthChange(agentUrl, () => { renewal = auth.signInWithHostSession(agentUrl); });
     await auth.signOutOfAgent(agentUrl, { suspendHostSignIn: true });
     assert.equal((await renewal).ok, false);
     assert.equal(calls.length, 1, 'logout notifications must not start another token request');
@@ -121,7 +121,7 @@ test('Admin logout suppresses renewal before notifying listeners and reopening a
     assert.equal(revocations[0][1].headers.Authorization, 'Bearer token');
     off();
     auth.resumeHostAgentSignIn(agentUrl);
-    assert.equal((await auth.signInWithHostSession(agentUrl, 'agentHub')).ok, true);
+    assert.equal((await auth.signInWithHostSession(agentUrl)).ok, true);
     assert.equal(calls.length, 2);
 });
 
@@ -129,12 +129,12 @@ test('logout invalidates a pending exchange even when chat is reopened before it
     const { auth, setPost, storage, bootstrap } = setup();
     let finishOld;
     setPost(() => new Promise(resolve => { finishOld = resolve; }));
-    const pending = auth.signInWithHostSession(agentUrl, 'agentHub');
+    const pending = auth.signInWithHostSession(agentUrl);
     await new Promise(resolve => setImmediate(resolve));
     await auth.signOutOfAgent(agentUrl, { suspendHostSignIn: true });
     auth.resumeHostAgentSignIn(agentUrl);
     setPost(async () => ({ data: { data: { ...bootstrap, agentToken: 'new-token' } } }));
-    assert.equal((await auth.signInWithHostSession(agentUrl, 'agentHub')).ok, true);
+    assert.equal((await auth.signInWithHostSession(agentUrl)).ok, true);
     finishOld({ data: { data: bootstrap } });
     assert.equal((await pending).ok, false);
     assert.equal(auth.readStored(agentUrl).agentToken, 'new-token');
@@ -144,22 +144,22 @@ test('logout invalidates a pending exchange even when chat is reopened before it
 test('default-key errors keep their reason and a retry can succeed after the key is configured', async () => {
     const { auth, setPost, bootstrap, calls } = setup();
     setPost(async () => { throw { response: { status: 403, data: { message: 'Forbidden', data: { reason: 'DEFAULT_API_KEY_REQUIRED' } } } }; });
-    const failure = await auth.signInWithHostSession(agentUrl, 'agentHub');
+    const failure = await auth.signInWithHostSession(agentUrl);
     assert.equal(failure.reason, 'DEFAULT_API_KEY_REQUIRED');
     assert.equal(failure.status, 403);
     setPost(async () => ({ data: { data: bootstrap } }));
-    assert.equal((await auth.signInWithHostSession(agentUrl, 'agentHub')).ok, true);
+    assert.equal((await auth.signInWithHostSession(agentUrl)).ok, true);
     assert.equal(calls.length, 2);
 });
 
 test('permission and connection errors do not masquerade as missing-default errors', async () => {
     const { auth, setPost } = setup();
     setPost(async () => { throw { response: { status: 403, data: { message: 'Sensitive upstream detail' } } }; });
-    const denied = await auth.signInWithHostSession(agentUrl, 'agentHub');
+    const denied = await auth.signInWithHostSession(agentUrl);
     assert.equal(denied.reason, undefined);
     assert.equal(denied.error, 'Your account does not have access to this agent.');
     setPost(async () => { throw { response: { status: 503, data: {} } }; });
-    assert.equal((await auth.signInWithHostSession(agentUrl, 'agentHub')).reason, undefined);
+    assert.equal((await auth.signInWithHostSession(agentUrl)).reason, undefined);
 });
 
 test('external embed credentials retain their independent lifecycle', async () => {
@@ -199,4 +199,14 @@ test('the fallback form renders actionable setup guidance and Retry only with th
     assert.match(setup, /type="button"[^>]*>Retry connection/);
     assert.match(setup, /Paste your Solid API key/);
     assert.doesNotMatch(render(undefined), /Set up your default API key/);
+});
+
+test('agent role denials explain agent Roles setup separately from user API-key setup', async () => {
+    const { auth, setPost } = setup();
+    setPost(async () => { throw { response: { status: 403, data: { data: { reason: 'AGENT_ROLE_REQUIRED', message: 'untrusted detail' } } } }; });
+    const failure = await auth.signInWithHostSession(agentUrl);
+    assert.equal(failure.reason, 'AGENT_ROLE_REQUIRED');
+    assert.match(failure.error, /Roles tab/);
+    assert.match(failure.error, /save and activate/);
+    assert.doesNotMatch(failure.error, /untrusted detail/);
 });

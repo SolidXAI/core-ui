@@ -1,4 +1,4 @@
-import type { AgentConnection, AgentRuntimeType } from "../types";
+import type { AgentConnection, AgentEventSource, AgentRuntimeType } from "../types";
 
 export type AgentPublicEventPayloads = {
     onWidgetEvent: { event: string; payload: Record<string, unknown> };
@@ -37,7 +37,7 @@ export type AgentPublicEventPayloads = {
 
 export type AgentPublicEventName = keyof AgentPublicEventPayloads;
 export type AgentPublicEvent = {
-    [E in AgentPublicEventName]: { event: E; payload: AgentPublicEventPayloads[E]; agentType: AgentRuntimeType }
+    [E in AgentPublicEventName]: { event: E; payload: AgentPublicEventPayloads[E]; agentType: AgentRuntimeType } & AgentEventSource
 }[AgentPublicEventName];
 export type AgentPublicEventListener = (event: AgentPublicEvent) => void;
 
@@ -54,8 +54,9 @@ export function emitAgentPublicEvent<E extends AgentPublicEventName>(
     event: E,
     payload: AgentPublicEventPayloads[E],
     agentType: AgentRuntimeType,
+    source: AgentEventSource,
 ) {
-    const notification = { event, payload, agentType } as AgentPublicEvent;
+    const notification = { event, payload, agentType, ...source } as AgentPublicEvent;
     for (const listener of Array.from(listeners)) {
         try {
             listener(notification);
@@ -67,7 +68,7 @@ export function emitAgentPublicEvent<E extends AgentPublicEventName>(
     // Preserve the existing same-window event contract while consumers migrate to the typed bus.
     if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("solid-agent-embed:public-event", {
-            detail: { event, payload, agentType },
+            detail: notification,
         }));
     }
 }

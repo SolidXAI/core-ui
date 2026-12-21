@@ -250,7 +250,7 @@ function suspendHostAgentSignIn(agentUrl: string) {
 const pendingHostSignIns = new Map<string, Promise<AgentSignInResult>>();
 
 /** Bootstrap using the host login. The browser never receives the default API key. */
-export async function signInWithHostSession(agentUrl: string, runtime: "solidx" | "agentHub"): Promise<AgentSignInResult> {
+export async function signInWithHostSession(agentUrl: string): Promise<AgentSignInResult> {
     const generation = authVersion(agentUrl);
     const isCurrent = () => !isHostAgentSignInSuspended(agentUrl) && authVersion(agentUrl) === generation;
     const cancelled: AgentSignInResult = { ok: false, error: "Agent sign-in was cancelled.", status: 0 };
@@ -258,12 +258,12 @@ export async function signInWithHostSession(agentUrl: string, runtime: "solidx" 
     const userId = await currentSolidUserId();
     if (!isCurrent()) return cancelled;
     if (!userId) return { ok: false, error: "Sign in to the admin portal first.", status: 401 };
-    const scope = `${userId}:${runtime}:${loginScope(agentUrl)}:${generation}`;
+    const scope = `${userId}:agentHub:${loginScope(agentUrl)}:${generation}`;
     const pending = pendingHostSignIns.get(scope);
     if (pending) return pending;
     const promise = (async (): Promise<AgentSignInResult> => {
         try {
-            const payload = { runtime, agentId: agentIdOf(agentUrl), agentName: agentNameOf(agentUrl) };
+            const payload = { agentId: agentIdOf(agentUrl), agentName: agentNameOf(agentUrl) };
             const deadline = Date.now() + 30_000;
             let body: AgentBootstrap;
             for (;;) {
@@ -289,6 +289,10 @@ export async function signInWithHostSession(agentUrl: string, runtime: "solidx" 
         } catch (error: any) {
             const status = error?.response?.status ?? 0;
             const reason = error?.response?.data?.data?.reason ?? error?.response?.data?.reason;
+            if (status === 403 && reason === "AGENT_ROLE_REQUIRED") {
+                return { ok: false, status, reason,
+                    error: "Your account does not have an assigned role for this agent. In the agent editor’s Roles tab, assign a role your account belongs to, save and activate the agent, then retry. Ask an administrator if you cannot manage agent roles." };
+            }
             return { ok: false, reason: reason === "DEFAULT_API_KEY_REQUIRED" ? reason : undefined,
                 error: status === 403 && reason !== "DEFAULT_API_KEY_REQUIRED"
                     ? "Your account does not have access to this agent."

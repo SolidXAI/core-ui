@@ -9,7 +9,7 @@ export type BeforeUserMessageSendListener = (
 
 const listeners = new Set<BeforeUserMessageSendListener>();
 
-/** Register an awaited in-app contributor that runs before each user message is sent. */
+/** Register an awaited contributor for the shared admin host only. Embedded chats use their own beforeSend callback. */
 export function onBeforeUserMessageSend(listener: BeforeUserMessageSendListener) {
     listeners.add(listener);
     return () => {

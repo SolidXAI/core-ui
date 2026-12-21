@@ -4,7 +4,7 @@ import { SolidTooltip, SolidTooltipContent, SolidTooltipTrigger } from "../../..
 import type { SolidAgentChatHeaderWidgetProps } from "../../../../types/solid-core";
 import styles from "../SolidAgent.module.css";
 
-export function DefaultAgentChatHeaderWidget({ title, agentName, agentRuntime, agentConfigVersion,
+export function DefaultAgentChatHeaderWidget({ title, agentName, agentConfigVersion,
     statusText, providerDisplayName, signedIn, activeSessionId, agents, onSelectAgent }: SolidAgentChatHeaderWidgetProps) {
     const [copiedSession, setCopiedSession] = useState(false);
     const [openSelector, setOpenSelector] = useState(false);
@@ -102,19 +102,14 @@ export function DefaultAgentChatHeaderWidget({ title, agentName, agentRuntime, a
                         </SolidTooltipContent>
                     </SolidTooltip>
                 )}
-                {agentRuntime === "agentHub" && agentConfigVersion != null && (
+                {agentConfigVersion != null && (
                     <span className={styles.headerVersionTag} title={`Agent Version: v${agentConfigVersion}`}>
                         v{agentConfigVersion}
                     </span>
                 )}
             </div>
-            {(statusText || (agentRuntime !== "agentHub" && signedIn && providerDisplayName)) && <span className={styles.headerSub}>
-                {agentRuntime !== "agentHub" && signedIn && providerDisplayName && (
-                    <span className={styles.headerProviderTag} title={`Active Provider: ${providerDisplayName}`}>
-                        {providerDisplayName}
-                    </span>
-                )}
-                {statusText && <span className={styles.headerStatusText}>{statusText}</span>}
+            {statusText && <span className={styles.headerSub}>
+                <span className={styles.headerStatusText}>{statusText}</span>
             </span>}
         </div>
     </>;

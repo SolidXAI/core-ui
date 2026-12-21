@@ -7,8 +7,8 @@ export type AgentAuthState =
     | { status: "signedIn"; auth: AgentAuth };
 
 /** Check the tab login, then try the host session before offering manual API-key sign-in. */
-export function useAgentAuth(agentUrl: string, checkProcessAvailability = false, hostRuntime?: "solidx" | "agentHub"): AgentAuthState & { retry: () => void } {
-    const scope = `${agentUrl}:${hostRuntime ?? "external"}`;
+export function useAgentAuth(agentUrl: string, hostSession = true): AgentAuthState & { retry: () => void } {
+    const scope = `${agentUrl}:${hostSession ? "admin" : "external"}`;
     const [result, setResult] = useState<{ scope: string; state: AgentAuthState }>(() => ({ scope, state: { status: "checking", auth: null } }));
 
     const [retryCount, setRetryCount] = useState(0);
@@ -18,7 +18,7 @@ export function useAgentAuth(agentUrl: string, checkProcessAvailability = false,
     }, [scope]);
 
     useEffect(() => {
-        if (hostRuntime) resumeHostAgentSignIn(agentUrl);
+        if (hostSession) resumeHostAgentSignIn(agentUrl);
         let alive = true;
         let failure: AgentSignInFailure | undefined;
         let refreshing = false;
@@ -32,7 +32,7 @@ export function useAgentAuth(agentUrl: string, checkProcessAvailability = false,
             try {
                 let auth = await loadAgentAuth(agentUrl);
                 if (!alive) return;
-                if (auth && checkProcessAvailability && checkedToken !== auth.agentToken) {
+                if (auth && checkedToken !== auth.agentToken) {
                     const available = await isAgentProcessAvailable(auth);
                     if (!alive) return;
                     if (!available) {
@@ -40,9 +40,9 @@ export function useAgentAuth(agentUrl: string, checkProcessAvailability = false,
                         auth = null;
                     } else checkedToken = auth.agentToken;
                 }
-                if (alive && !auth && hostRuntime && !hostSignInFailed && !isHostAgentSignInSuspended(agentUrl)) {
+                if (alive && !auth && hostSession && !hostSignInFailed && !isHostAgentSignInSuspended(agentUrl)) {
                     update({ status: "checking", auth: null });
-                    const result = await signInWithHostSession(agentUrl, hostRuntime);
+                    const result = await signInWithHostSession(agentUrl);
                     hostSignInFailed = !result.ok;
                     failure = result.ok ? undefined : result;
                     auth = await loadAgentAuth(agentUrl);
@@ -63,7 +63,7 @@ export function useAgentAuth(agentUrl: string, checkProcessAvailability = false,
         const off = onAgentAuthChange(agentUrl, () => { void refresh(); });
         void refresh();
         return () => { alive = false; off(); };
-    }, [agentUrl, checkProcessAvailability, hostRuntime, scope, retryCount]);
+    }, [agentUrl, hostSession, scope, retryCount]);
 
     const state: AgentAuthState = result.scope === scope ? result.state : { status: "checking", auth: null };
     return { ...state, retry };

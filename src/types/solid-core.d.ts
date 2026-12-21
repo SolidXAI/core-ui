@@ -367,6 +367,8 @@ export type SolidChatWidgetProps = {
     reply: (value: unknown) => void;
     /** Posts a new user message, e.g. from a "Fix with agent" button. */
     sendPrompt: (text: string) => void;
+    /** Publishes an onWidgetEvent notification scoped to this widget's conversation. */
+    emitEvent?: (event: string, payload: Record<string, unknown>) => void;
     /** Starts a session in this widget's chat. Unavailable while the chat cannot switch sessions. */
     startNewSession?: () => void | Promise<void>;
     /** Page context the conversation was started with (module, model, record). */
@@ -395,7 +397,7 @@ export type SolidAgentTurnWidgetProps = {
 export type SolidAgentChatHeaderWidgetProps = {
     title: string;
     agentName?: string;
-    agentRuntime: "solidx" | "agentHub";
+    agentRuntime: "agentHub";
     agentConfigVersion?: number | null;
     statusColor: string;
     statusText: string;
@@ -411,7 +413,7 @@ export type SolidAgentChatHeaderWidgetProps = {
 export type SolidAgentChatEmptyStateWidgetProps = {
     title: string;
     agentName?: string;
-    agentRuntime: "solidx" | "agentHub";
+    agentRuntime: "agentHub";
     providerDisplayName: string;
     suggestions: string[];
     /** Posts a new user message through the chat's context and before-send hooks. */

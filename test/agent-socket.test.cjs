@@ -1,0 +1,175 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const ts = require('typescript');
+
+function setup({ hub = false, available = true } = {}) {
+    const sockets = [], statuses = [], timers = new Set();
+    let authListener, authClears = 0, url = 'wss://runtime.example/ws/agent', userId = 'user-1';
+    const readAuth = () => url ? { wsUrl: url, agentToken: 'token', solidUserId: userId } : null;
+    class WebSocket {
+        static OPEN = 1;
+        static CONNECTING = 0;
+        readyState = 0;
+        sent = [];
+        constructor() { sockets.push(this); }
+        open() { this.readyState = 1; this.onopen?.(); }
+        frame(frame) { this.onmessage?.({ data: JSON.stringify(frame) }); }
+        drop(code = 1006) { this.readyState = 3; this.onclose?.({ code }); }
+        close() { this.readyState = 3; }
+        send(data) { this.sent.push(JSON.parse(data)); }
+    }
+    const exports = {};
+    const file = path.resolve(__dirname, '../src/components/core/solid-agent/client/agentSocket.ts');
+    const source = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2021 },
+    }).outputText;
+    vm.runInNewContext(source, {
+        exports, WebSocket, console: { info() {}, warn() {}, error() {} },
+        setTimeout(callback) { timers.add(callback); return callback; },
+        clearTimeout(callback) { timers.delete(callback); },
+        require(specifier) {
+            assert.equal(specifier, './agentAuth');
+            return {
+                readStored: readAuth,
+                loadAgentAuth: async () => readAuth(),
+                isAgentProcessAvailable: async () => available,
+                clearAgentAuth() { authClears++; url = null; authListener(); },
+                onAgentAuthChange(_url, listener) { authListener = listener; return () => {}; },
+            };
+        },
+    });
+    const client = new exports.AgentSocket('https://runtime.example', auth => auth.solidUserId === 'user-1' ? 'session-1' : null, hub);
+    client.onStatus(status => statuses.push(status));
+    const settle = () => new Promise(resolve => setImmediate(resolve));
+    const acknowledge = socket => socket.frame({ type: 'session_started', session_id: 'session-1' });
+    const ready = async () => { client.connect(); sockets.at(-1).open(); acknowledge(sockets.at(-1)); await settle(); };
+    return { client, sockets, statuses, timers, ready, acknowledge, settle,
+        authChanged: () => authListener(), authClears: () => authClears,
+        newAuth() { url = 'wss://new-worker.example/ws/agent'; authListener(); },
+        switchUser(id) { userId = id; authListener(); } };
+}
+
+test('a dropped connection blocks immediately, with no automatic or send-triggered takeover', async () => {
+    const env = setup();
+    await env.ready();
+    env.sockets[0].drop();
+    assert.equal(env.statuses.at(-1), 'blocked');
+    assert.equal(env.timers.size, 0);
+    env.client.connect();
+    env.authChanged();
+    env.client.send({ action: 'message', session_id: 'session-1', content: 'blocked' });
+    assert.equal(env.client.sendNow({ action: 'cancel', session_id: 'session-1' }), false);
+    assert.equal(env.sockets.length, 1);
+});
+
+test('Resume reattaches the existing session and waits for acknowledgement without replaying a sent turn', async () => {
+    const env = setup();
+    await env.ready();
+    env.client.send({ action: 'message', session_id: 'session-1', content: 'run once' });
+    await env.settle();
+    env.sockets[0].drop();
+    env.client.reconnect();
+    env.client.reconnect();
+    assert.equal(env.sockets.length, 2);
+    const ws = env.sockets[1];
+    ws.open();
+    await env.settle();
+    assert.equal(env.statuses.at(-1), 'reconnecting');
+    assert.deepEqual(ws.sent.map(action => action.action), ['resume_session']);
+    assert.equal(ws.sent[0].session_id, 'session-1');
+    env.acknowledge(ws);
+    await env.settle();
+    assert.equal(env.statuses.at(-1), 'open');
+    assert.equal(ws.sent.length, 1);
+    assert.equal(env.timers.size, 0);
+});
+
+test('explicit takeover blocks even when the old socket has not closed', async () => {
+    const env = setup();
+    await env.ready();
+    env.sockets[0].frame({ type: 'session_replaced', session_id: 'another-session' });
+    assert.equal(env.statuses.at(-1), 'open');
+    env.sockets[0].frame({ type: 'session_replaced', session_id: 'session-1' });
+    assert.equal(env.statuses.at(-1), 'blocked');
+    assert.equal(env.sockets[0].readyState, 3);
+});
+
+test('a rejected resume stays blocked and can be retried', async () => {
+    const env = setup();
+    await env.ready();
+    env.sockets[0].drop();
+    env.client.reconnect();
+    env.sockets[1].open();
+    env.sockets[1].frame({ type: 'error', data: { error: 'Access denied' } });
+    assert.equal(env.statuses.at(-1), 'blocked');
+    env.client.reconnect();
+    assert.equal(env.sockets.length, 3);
+});
+
+test('an unresponsive handshake times out into the blocker', () => {
+    const env = setup();
+    env.client.connect();
+    env.sockets[0].open();
+    for (const callback of [...env.timers]) callback();
+    assert.equal(env.statuses.at(-1), 'blocked');
+    assert.equal(env.timers.size, 0);
+});
+
+test('worker migration defers credential refresh until Resume and accepts a fresh bootstrap', async () => {
+    const env = setup();
+    await env.ready();
+    env.sockets[0].drop(1012);
+    assert.equal(env.authClears(), 0);
+    env.client.reconnect();
+    assert.equal(env.authClears(), 1);
+    env.newAuth();
+    assert.equal(env.sockets.length, 2);
+    env.sockets[1].open();
+    env.acknowledge(env.sockets[1]);
+    await env.settle();
+    assert.equal(env.statuses.at(-1), 'open');
+});
+
+test('a message awaiting auth when the socket drops cannot leak into a replacement socket', async () => {
+    const env = setup();
+    await env.ready();
+    env.client.send({ action: 'message', session_id: 'session-1', content: 'do not replay' });
+    env.sockets[0].drop();
+    env.client.reconnect();
+    env.sockets[1].open();
+    env.acknowledge(env.sockets[1]);
+    await env.settle();
+    assert.deepEqual(env.sockets[1].sent.map(action => action.action), ['resume_session']);
+});
+
+test('changing accounts closes the old socket and only restores the current account session', async () => {
+    const env = setup();
+    await env.ready();
+    env.switchUser('user-2');
+    assert.equal(env.sockets[0].readyState, 3);
+    env.sockets[1].open();
+    await env.settle();
+    assert.deepEqual(env.sockets[1].sent.map(action => action.action), ['start_session']);
+
+    env.switchUser('user-1');
+    env.sockets[2].open();
+    await env.settle();
+    assert.equal(env.sockets[2].sent[0].session_id, 'session-1');
+});
+
+test('Resume bootstraps again when a cached AgentHub worker is unavailable', async () => {
+    const env = setup({ hub: true, available: false });
+    await env.ready();
+    env.sockets[0].drop();
+    await env.client.reconnect();
+    assert.equal(env.authClears(), 1);
+    env.newAuth();
+    assert.equal(env.sockets.length, 2);
+    env.sockets[1].open();
+    env.acknowledge(env.sockets[1]);
+    await env.settle();
+    assert.equal(env.statuses.at(-1), 'open');
+});

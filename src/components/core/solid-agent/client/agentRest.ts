@@ -1,6 +1,6 @@
 import { clearAgentAuth, loadAgentAuth, isExternalAgentAuth, renewExternalAgentAuth } from "./agentAuth";
 import { toHttpBase, agentIdOf } from "./agentUrls";
-import type { AgentUploadedAttachment, AgentModelAssignments, AgentProviderInfo, ProviderModelInfo, AgentRuntimeType } from "../types";
+import type { AgentUploadedAttachment, AgentModelAssignments, AgentProviderInfo, ProviderModelInfo, AgentSessionRuntime } from "../types";
 
 export const HISTORY_PAGE_SIZE = 50;
 
@@ -14,7 +14,7 @@ export type AgentSessionSummary = {
     title?: string;
     provider?: string;
     model?: string;
-    runtime?: AgentRuntimeType;
+    runtime?: AgentSessionRuntime;
 };
 
 export type AgentHistoryPage = { messages: any[]; has_more: boolean; session_usage?: Record<string, any>; status?: string; is_running?: boolean };

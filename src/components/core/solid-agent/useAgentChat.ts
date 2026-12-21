@@ -16,11 +16,8 @@ export type AgentChatBinding = {
 /**
  * The state and connection a chat renders from.
  *
- * - "solidx": the store's `solidAgent` slice and the shared runtime, so the floating launcher
- *   and any embedded "solidx" chat show the same conversation.
- * - "agentHub": a private thread, reduced by the same agentSlice reducer,
- *   and its own runtime, opened on mount and closed on unmount. It never touches the
- *   launcher's conversation.
+ * The admin host uses the store's shared conversation. Embedded and external chats
+ * own private state and runtimes, disposed on unmount.
  */
 export function useAgentChat(
     agentRuntime: AgentRuntimeType,
