@@ -158,6 +158,75 @@ test('Resume bootstraps again when a cached AgentHub worker is unavailable', asy
     assert.equal(env.statuses.at(-1), 'open');
 });
 
+test('a new chat on a turned-off provider starts on SolidX with a notice instead of blocking', async () => {
+    const env = setup();
+    await env.ready();
+    const ws = env.sockets[0];
+    const events = [];
+    env.client.onEvent(frame => events.push(frame));
+    env.client.newSession({ provider: 'codex', model: 'gpt-6-sol', reasoning: 'high' });
+    await env.settle();
+    ws.sent.length = 0;
+
+    ws.frame({ type: 'error', data: { code: 'PROVIDER_UNAVAILABLE', error: 'Codex is turned off on the Providers page' } });
+    await env.settle();
+    assert.notEqual(env.statuses.at(-1), 'blocked');
+    assert.equal(env.sockets.length, 1);
+    assert.equal(ws.readyState, 1);
+    assert.equal(events.length, 1);
+    assert.equal(events[0].data.error, 'Codex is turned off on the Providers page. Started a SolidX chat instead.');
+    assert.deepEqual(ws.sent.map(action => [action.action, action.provider, action.model, action.reasoning]),
+        [['start_session', 'solidx', undefined, undefined]]);
+    assert.equal(env.client.currentProvider, 'solidx');
+
+    ws.frame({ type: 'session_started', session_id: 'native-1', provider: 'solidx' });
+    await env.settle();
+    assert.equal(env.statuses.at(-1), 'open');
+});
+
+test('an expired chat whose provider was turned off restarts on SolidX and does not send the message there', async () => {
+    const env = setup();
+    await env.ready();
+    const ws = env.sockets[0];
+    const events = [];
+    env.client.onEvent(frame => events.push(frame));
+    env.client.resume('old-codex-chat', { provider: 'codex', model: 'gpt-6-sol' });
+    env.client.send({ action: 'message', session_id: 'old-codex-chat', content: 'for codex only' });
+    ws.frame({ type: 'error', data: { code: 'SESSION_EXPIRED', error: 'Session expired' } });
+    await env.settle();
+    assert.equal(ws.sent.at(-1).provider, 'codex');
+
+    ws.frame({ type: 'error', data: { code: 'PROVIDER_UNAVAILABLE', error: 'Codex is turned off on the Providers page.' } });
+    await env.settle();
+    assert.notEqual(env.statuses.at(-1), 'blocked');
+    assert.match(events.at(-1).data.error, /Started a SolidX chat instead; your message was not sent\.$/);
+    assert.equal(ws.sent.at(-1).action, 'start_session');
+    assert.equal(ws.sent.at(-1).provider, 'solidx');
+
+    const sentBefore = ws.sent.length;
+    ws.frame({ type: 'session_started', session_id: 'native-2', provider: 'solidx' });
+    await env.settle();
+    assert.equal(ws.sent.length, sentBefore, 'the queued Codex message must not be sent to SolidX');
+});
+
+test('a refused start without the provider code still blocks, and SolidX itself never loops', async () => {
+    const env = setup();
+    await env.ready();
+    env.client.newSession({ provider: 'codex' });
+    await env.settle();
+    env.sockets[0].frame({ type: 'error', data: { error: 'Unknown model' } });
+    await env.settle();
+    assert.equal(env.statuses.at(-1), 'blocked');
+
+    const other = setup();
+    await other.ready();
+    other.client.newSession({ provider: 'solidx' });
+    await other.settle();
+    other.sockets[0].frame({ type: 'error', data: { code: 'PROVIDER_UNAVAILABLE', error: 'unexpected' } });
+    await other.settle();
+    assert.equal(other.statuses.at(-1), 'blocked');
+});
+
 test('reopening an expired session restarts with its saved reasoning and speed, and clears restart options afterwards', async () => {
     const env = setup();
     await env.ready();

@@ -13,6 +13,10 @@ import { agentWsUrl, clearAgentAuth, isAgentProcessAvailable, loadAgentAuth, onA
  */
 
 const CONNECT_TIMEOUT_MS = 20000;
+/** The built-in SolidX model: never turned off, so a chat can always start on it. */
+const NATIVE_PROVIDER = "solidx";
+/** The agent's error code when a CLI provider is turned off or not enabled on the server. */
+const PROVIDER_UNAVAILABLE = "PROVIDER_UNAVAILABLE";
 
 type EventListener = (frame: AgentWireFrame) => void;
 type StatusListener = (status: AgentConnection) => void;
@@ -231,6 +235,18 @@ export class AgentSocket {
                     ...this.sessionOptions,
                 });
                 return;
+            } else if (
+                eventType === "error" &&
+                !this.sessionReady &&
+                !this.sessionId &&
+                (payload?.code ?? frame?.code) === PROVIDER_UNAVAILABLE &&
+                this.provider !== NATIVE_PROVIDER
+            ) {
+                // start_session was refused because its CLI provider is turned off or not enabled. That is not a lost
+                // connection: blocking here would leave the chat (and its provider picker) unusable behind the Resume
+                // dialog, and Resume would send the same refused provider again.
+                this.fallBackToNativeProvider(frame, payload);
+                return;
             } else if (eventType === "error" && !this.sessionReady) {
                 // A rejected handshake must never enable the composer or flush queued turns.
                 this.eventListeners.forEach((listener) => listener(frame));
@@ -343,6 +359,30 @@ export class AgentSocket {
         } else {
             this.pendingChanges = { ...this.pendingChanges, ...opts };
         }
+    }
+
+    /**
+     * Starts a SolidX chat after the requested CLI provider was refused, and says so in the chat.
+     *
+     * Settings and queued turns of the refused provider are dropped rather than sent to SolidX: a message the user
+     * addressed to one provider must not silently run on another, so the notice tells them it was not sent.
+     */
+    private fallBackToNativeProvider(frame: AgentWireFrame, payload: Record<string, any> | undefined) {
+        const droppedMessage = this.queue.some((action) => action.action === "message");
+        const reason = String(payload?.error ?? frame?.error ?? "This provider is unavailable").trim().replace(/\.+$/, "");
+        const error = `${reason}. Started a SolidX chat instead${droppedMessage ? "; your message was not sent" : ""}.`;
+        const notice: AgentWireFrame = frame.event_data
+            ? { ...frame, event_data: { ...frame.event_data, error } }
+            : { ...frame, data: { ...(frame.data ?? {}), error } };
+        this.eventListeners.forEach((listener) => listener(notice));
+        this.provider = NATIVE_PROVIDER;
+        this.model = null;
+        this.sessionOptions = {};
+        this.restartOptions = {};
+        this.pendingChanges = {};
+        this.queue = [];
+        this.unacknowledgedMessage = null;
+        void this.sendRaw({ action: "start_session", provider: NATIVE_PROVIDER, runtime: this.runtime, widget_catalog: this.widgetCatalog });
     }
 
     /** Sends the changes made while the session was not ready, after the server's own snapshot has arrived. */
