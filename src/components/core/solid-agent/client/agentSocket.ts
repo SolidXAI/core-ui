@@ -370,10 +370,9 @@ export class AgentSocket {
     private fallBackToNativeProvider(frame: AgentWireFrame, payload: Record<string, any> | undefined) {
         const droppedMessage = this.queue.some((action) => action.action === "message");
         const reason = String(payload?.error ?? frame?.error ?? "This provider is unavailable").trim().replace(/\.+$/, "");
-        const error = `${reason}. Started a SolidX chat instead${droppedMessage ? "; your message was not sent" : ""}.`;
-        const notice: AgentWireFrame = frame.event_data
-            ? { ...frame, event_data: { ...frame.event_data, error } }
-            : { ...frame, data: { ...(frame.data ?? {}), error } };
+        const message = `${reason}. Started a SolidX chat instead${droppedMessage ? "; your message was not sent" : ""}.`;
+        // A neutral note, not an error: the chat did start. It is kept out of the collapsed "Worked for" group.
+        const notice: AgentWireFrame = { type: "Notice", data: { message, standalone: true } };
         this.eventListeners.forEach((listener) => listener(notice));
         this.provider = NATIVE_PROVIDER;
         this.model = null;

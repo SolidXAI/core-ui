@@ -46,10 +46,14 @@ const STOP_REASON_NOTICES: Record<string, string> = {
 };
 
 /** A short note in the thread (the same look as "Stopped."), shown once even if the live frame and the stored event both arrive. */
-function pushNotice(state: AgentThreadState, message: string, at: number) {
+function pushNotice(state: AgentThreadState, message: string, at: number, standalone = false) {
     const last = state.items[state.items.length - 1];
     if (last?.eventType === AgentEventTypes.executionCancelled && last.eventData?.message === message) return;
-    state.items.push({ id: nextItemId("notice"), at, eventType: AgentEventTypes.executionCancelled, eventData: { message } });
+    // `standalone` keeps the note out of the collapsed "Worked for" group (see AgentThread), for a note that is not part of any work.
+    state.items.push({
+        id: nextItemId("notice"), at, eventType: AgentEventTypes.executionCancelled,
+        eventData: standalone ? { message, standalone: true } : { message },
+    });
 }
 
 export function createThreadState(): AgentThreadState {
@@ -374,7 +378,7 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
         case "Notice": {
             // The runtime telling the user something about this chat (for example, that the CLI cannot use the agent's tools).
             const message = eventData.message ?? frame.message;
-            if (typeof message === "string" && message) pushNotice(state, message, at);
+            if (typeof message === "string" && message) pushNotice(state, message, at, (eventData.standalone ?? frame.standalone) === true);
             break;
         }
 

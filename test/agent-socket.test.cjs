@@ -174,7 +174,10 @@ test('a new chat on a turned-off provider starts on SolidX with a notice instead
     assert.equal(env.sockets.length, 1);
     assert.equal(ws.readyState, 1);
     assert.equal(events.length, 1);
-    assert.equal(events[0].data.error, 'Codex is turned off on the Providers page. Started a SolidX chat instead.');
+    // A neutral note, not an error frame: the chat did start. It stays out of the collapsed "Worked for" group.
+    assert.equal(events[0].type, 'Notice');
+    assert.equal(events[0].data.message, 'Codex is turned off on the Providers page. Started a SolidX chat instead.');
+    assert.equal(events[0].data.standalone, true);
     assert.deepEqual(ws.sent.map(action => [action.action, action.provider, action.model, action.reasoning]),
         [['start_session', 'solidx', undefined, undefined]]);
     assert.equal(env.client.currentProvider, 'solidx');
@@ -199,7 +202,8 @@ test('an expired chat whose provider was turned off restarts on SolidX and does 
     ws.frame({ type: 'error', data: { code: 'PROVIDER_UNAVAILABLE', error: 'Codex is turned off on the Providers page.' } });
     await env.settle();
     assert.notEqual(env.statuses.at(-1), 'blocked');
-    assert.match(events.at(-1).data.error, /Started a SolidX chat instead; your message was not sent\.$/);
+    assert.equal(events.at(-1).type, 'Notice');
+    assert.match(events.at(-1).data.message, /Started a SolidX chat instead; your message was not sent\.$/);
     assert.equal(ws.sent.at(-1).action, 'start_session');
     assert.equal(ws.sent.at(-1).provider, 'solidx');
 

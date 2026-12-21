@@ -266,6 +266,8 @@ export function AgentThread({ items, agentName, thinking, working = thinking, lo
                         isAssistantMessage(item) ||
                         (item.eventType === "HumanRequestCreated" && item.widget === "question") ||
                         (item.eventType === AgentEventTypes.contextCompacted && !item.widget) ||
+                        // A standalone notice (for example "started a SolidX chat instead") is not part of any work.
+                        (item.eventType === AgentEventTypes.executionCancelled && item.eventData?.standalone === true) ||
                         (item.eventType === AgentEventTypes.llmRetry && !item.widget)
                     ) {
                         flushActivity(false, item.at);
