@@ -1706,6 +1706,13 @@ export function SolidAgentChat({
                         This session is using an older agent configuration. Ask an administrator to restart the agent, then sign in again to load the latest version.
                     </div>
                 )}
+                {agent.historyLoadFailed && agent.connection === "open" && (
+                    <div className={styles.banner} role="status">
+                        <span>Connected, but recent chat history could not be refreshed.</span>
+                        <button type="button" className={styles.historyRetry} disabled={agent.loadingHistory}
+                            onClick={() => { void runtime?.retryHistory(); }}>Retry history</button>
+                    </div>
+                )}
                 {agent.authError && (
                     <div className={`${styles.banner} ${styles.bannerError}`} role="alert">
                         {agent.authError}

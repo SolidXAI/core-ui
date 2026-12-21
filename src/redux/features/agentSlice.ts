@@ -31,6 +31,7 @@ export type AgentState = AgentThreadState & {
     hasMoreHistory: boolean;
     historyPage: number;
     loadingHistory: boolean;
+    historyLoadFailed: boolean;
     /** Context of the last prompt sent from outside the chat (e.g. a Test Hub button). */
     context: AgentContext | null;
     requestedAgentName?: string | null;
@@ -48,6 +49,7 @@ const initialState: AgentState = {
     hasMoreHistory: false,
     historyPage: 1,
     loadingHistory: false,
+    historyLoadFailed: false,
     context: null,
     requestedAgentName: null,
     requestedAgentId: null,
@@ -78,6 +80,7 @@ const agentSlice = createSlice({
                         historyPage: 1,
                         historySessionId: null,
                         loadingHistory: false,
+                        historyLoadFailed: false,
                     });
                 }
             }
@@ -101,6 +104,7 @@ const agentSlice = createSlice({
                     historyPage: 1,
                     historySessionId: null,
                     loadingHistory: false,
+                    historyLoadFailed: false,
                 });
             }
         },
@@ -155,9 +159,21 @@ const agentSlice = createSlice({
                 historyPage: 1,
                 historySessionId: action?.payload?.historySessionId ?? null,
                 loadingHistory: action?.payload?.loadingHistory ?? false,
+                historyLoadFailed: false,
                 working: isWorking,
                 thinking: isWorking,
             });
+        },
+        agentHistoryRefreshStarted(state) {
+            // Keep the visible thread until REST has a replacement, while live events resume.
+            state.streamingId = null;
+            state.liveToolId = null;
+            state.loadingHistory = true;
+            state.historyLoadFailed = false;
+        },
+        agentHistoryLoadFailed(state) {
+            state.loadingHistory = false;
+            state.historyLoadFailed = true;
         },
         agentHistoryLoadingStarted(state, action: PayloadAction<{ isOlder?: boolean } | undefined>) {
             if (action?.payload?.isOlder) {
@@ -165,6 +181,7 @@ const agentSlice = createSlice({
                 state.olderHistoryFailed = false;
             } else {
                 state.loadingHistory = true;
+                state.historyLoadFailed = false;
             }
         },
         agentOlderHistoryFailed(state) {
@@ -175,8 +192,14 @@ const agentSlice = createSlice({
             state.loadingHistory = action.payload;
             if (!action.payload) state.loadingOlder = false;
         },
-        agentHistoryLoaded(state, action: PayloadAction<{ items: AgentChatItem[]; hasMore: boolean; page: number; usage?: AgentUsageStats | null; isRunning?: boolean }>) {
-            const { items, hasMore, page, usage, isRunning } = action.payload;
+        agentHistoryLoaded(state, action: PayloadAction<{ items: AgentChatItem[]; hasMore: boolean; page: number; usage?: AgentUsageStats | null; isRunning?: boolean; replaceItemIds?: string[] }>) {
+            const { items, hasMore, page, usage, isRunning, replaceItemIds } = action.payload;
+            if (replaceItemIds) {
+                const replaced = new Set(replaceItemIds);
+                // The handshake may have refreshed this same request while history was loading.
+                if (state.pendingReview) replaced.delete(humanReviewId(state.pendingReview.requestId));
+                state.items = state.items.filter(item => !replaced.has(item.id));
+            }
             // History is always older than anything already in the thread.
             const currentIds = new Set(state.items.map((item) => item.id));
             const openReviewIds = new Set(state.pendingReviews.map((entry) => humanReviewId(entry.request.requestId)));
@@ -185,6 +208,7 @@ const agentSlice = createSlice({
             state.hasMoreHistory = hasMore;
             state.historyPage = page;
             state.loadingHistory = false;
+            if (page === 1) state.historyLoadFailed = false;
             state.loadingOlder = false;
             state.olderHistoryFailed = false;
             if (isRunning !== undefined) {
@@ -235,6 +259,8 @@ export const {
     agentUserMessageAdded,
     agentThreadReset,
     agentHistoryLoadingStarted,
+    agentHistoryRefreshStarted,
+    agentHistoryLoadFailed,
     agentOlderHistoryFailed,
     agentHistoryLoadingChanged,
     agentHistoryLoaded,

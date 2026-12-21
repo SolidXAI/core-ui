@@ -144,11 +144,11 @@ export class AgentSocket {
             ws = new WebSocket(url);
         } catch (error) {
             if (this.debugEmbed) console.error("[agent-embed][runtime] WebSocket construction failed", { name: error instanceof Error ? error.name : "unknown", message: error instanceof Error ? error.message : String(error) });
-            this.block();
+            this.block("connection_failed");
             return;
         }
         this.ws = ws;
-        this.timer = setTimeout(() => { if (this.ws === ws) this.block(); }, CONNECT_TIMEOUT_MS);
+        this.timer = setTimeout(() => { if (this.ws === ws) this.block("handshake_timeout"); }, CONNECT_TIMEOUT_MS);
 
         ws.onopen = () => {
             if (this.ws !== ws) return;
@@ -170,7 +170,7 @@ export class AgentSocket {
             if (this.debugEmbed) console.info("[agent-embed][runtime] WebSocket frame", { eventType, hasSessionId: !!(frame.session_id ?? payload?.session_id), isError: eventType === "error" });
             if (eventType === "session_replaced") {
                 const sid = frame.session_id ?? payload?.session_id;
-                if (!sid || sid === this.sessionId) this.block();
+                if (!sid || sid === this.sessionId) this.block("session_replaced");
                 return;
             }
             if (eventType === "session_started" || eventType === "session_updated") {
@@ -234,7 +234,7 @@ export class AgentSocket {
             } else if (eventType === "error" && !this.sessionReady) {
                 // A rejected handshake must never enable the composer or flush queued turns.
                 this.eventListeners.forEach((listener) => listener(frame));
-                this.block();
+                this.block("session_rejected");
                 return;
             }
             if (eventType === "UserMessage" || eventType === "turn_complete" || eventType === "error") {
@@ -263,7 +263,7 @@ export class AgentSocket {
                 // Refresh credentials only on Resume; bootstrapping now would reclaim a background tab.
                 this.needsFreshAuth = true;
             }
-            this.block();
+            this.block(event.code === 4009 ? "session_replaced" : "connection_lost", event.code);
         };
 
         ws.onerror = () => {
@@ -452,9 +452,11 @@ export class AgentSocket {
         this.connect();
     }
 
-    /** Pause delivery until Resume, including when recovery could not reload history. */
-    block() {
-        if (this.closedByUser) return;
+    /** Pause delivery until Resume after a socket failure or a confirmed tab takeover. */
+    block(reason = "connection_lost", closeCode?: number) {
+        if (this.closedByUser || this.blocked) return;
+        // No message content or credentials: make recurring failures diagnosable in the console.
+        console.warn("[agent-chat] connection blocked", { reason, ...(closeCode !== undefined ? { closeCode } : {}) });
         this.blocked = true;
         this.resuming = false;
         this.sessionReady = false;

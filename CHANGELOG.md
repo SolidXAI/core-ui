@@ -4,6 +4,23 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.1.24-beta.12] - 2026-12-18
+
+### Added
+
+- enhance chat history handling with retry functionality and improved error messaging
+- implement connection recovery and blocking for SolidAgentChat component
+- add LlmRetry event handling and corresponding widget
+- enhance Solid Agent components with improved styling and functionality
+
+### Changed
+
+- remove unused handleSelectAgent function and update comments for clarity
+
+### Other
+
+- Refactor agent chat components and update types, removed usage of solidx as a runtime from everywhere.
+
 ## [0.1.24-beta.11] - 2026-12-16
 
 ### Other
