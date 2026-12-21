@@ -2,12 +2,11 @@ import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } fr
 import { Check, Copy, ExternalLink, RefreshCw } from "lucide-react";
 import { checkedAgo } from "../../../../../components/core/solid-agent/AgentProviderDropdown";
 import type { AgentProviderInfo, ProviderModelInfo } from "../../../../../components/core/solid-agent/types";
-import { SolidAutocomplete, SolidButton, SolidDialog, SolidDialogBody, SolidDialogClose, SolidDialogFooter, SolidDialogHeader, SolidDialogTitle,
-  SolidInput, SolidMessage, SolidPanel, SolidPasswordInput, SolidSegmentedControl, SolidSpinner, SolidSwitch, SolidTabGroup,
-  SolidTag } from "../../../../../components/shad-cn-ui";
-import { cancelProviderInstall, checkProvider, installRunning, listProviders, problem, providerCredentials, providerInstall, providerModels,
-  providerSettings, saveProviderCredentials, saveProviderSettings, startProviderInstall, type ProviderCredentialsInfo,
-  type ProviderInstallInfo, type ProviderSettingsInfo } from "./providersApi";
+import { SolidButton, SolidDialog, SolidDialogBody, SolidDialogClose, SolidDialogFooter, SolidDialogHeader, SolidDialogTitle,
+  SolidInput, SolidMessage, SolidPanel, SolidSpinner, SolidSwitch, SolidTabGroup, SolidTag } from "../../../../../components/shad-cn-ui";
+import { LlmEngineSetupPanel } from "./LlmEngineSetupPanel";
+import { cancelProviderInstall, checkProvider, installRunning, listProviders, problem, providerInstall, providerModels, providerSettings,
+  saveProviderSettings, startProviderInstall, type ProviderInstallInfo, type ProviderSettingsInfo } from "./providersApi";
 import "./providers.css";
 
 type Tone = "ok" | "warn" | "err" | "off" | "busy";
@@ -159,114 +158,6 @@ function Settings({ providerId, onSaved }: { providerId: string; onSaved: () => 
   </form>;
 }
 
-/** Sign in with the account, or with API keys kept encrypted in SolidX. A saved key is never shown again: only its
- *  last characters, with Replace and Remove. OpenCode and Pi take one key per model vendor. */
-function SignIn({ provider, onSaved }: { provider: AgentProviderInfo; onSaved: () => void }) {
-  const [saved, setSaved] = useState<ProviderCredentialsInfo | null | undefined>();
-  const [method, setMethod] = useState<"account" | "api_key">("account");
-  /** Typed keys (a string) and keys to remove (null), by variable; a key not here stays as saved. */
-  const [edits, setEdits] = useState<Record<string, string | null>>({});
-  /** OpenCode and Pi: vendors shown though nothing is saved for them yet. */
-  const [added, setAdded] = useState<string[]>([]);
-  const [vendorQuery, setVendorQuery] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const reset = (data: ProviderCredentialsInfo) => { setSaved(data); setMethod(data.method); setEdits({}); setAdded([]); setError(""); };
-  useEffect(() => {
-    let alive = true;
-    setSaved(undefined);
-    providerCredentials(provider.id).then(data => { if (alive) reset(data); }, () => { if (alive) setSaved(null); });
-    return () => { alive = false; };
-  }, [provider.id]);
-
-  if (saved === undefined) return <Loading label="Loading sign-in" />;
-  if (saved === null) return <Note tone="err">Could not load how this provider signs in.</Note>;
-  if (!saved.api_key_supported) return <p className="prov-hint">{provider.name} signs in with its account only.</p>;
-
-  const locked = busy || !saved.canEdit || !!saved.problem;
-  const typed = Object.entries(edits).filter(([, v]) => v === null || (v ?? "").trim());
-  const changed = method !== saved.method || typed.length > 0;
-  const shown = saved.keys.filter(k => !saved.several_keys || k.saved || added.includes(k.variable));
-  const addable = saved.several_keys ? saved.keys.filter(k => !k.saved && !added.includes(k.variable)) : [];
-  const savedNone = method === "api_key" && !saved.keys.some(k => (k.saved && edits[k.variable] !== null) || (edits[k.variable] ?? "").trim());
-
-  const save = async () => {
-    setBusy(true); setError("");
-    try {
-      const keys = Object.fromEntries(typed.map(([k, v]) => [k, v === null ? null : v.trim()]));
-      reset(await saveProviderCredentials(provider.id, {
-        ...(method !== saved.method ? { method } : {}), ...(typed.length ? { keys } : {}) }));
-      onSaved();
-    } catch (err) {
-      setError(problem(err, "The sign-in was not saved."));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const edit = (variable: string, value: string | null | undefined) => setEdits(current => {
-    const next = { ...current };
-    if (value === undefined) delete next[variable]; else next[variable] = value;
-    return next;
-  });
-
-  return <form className="prov-settings" autoComplete="off" onSubmit={e => { e.preventDefault(); void save(); }}>
-    {saved.problem && <Note tone="err">{saved.problem}</Note>}
-    {!saved.canEdit && !saved.problem && <Note tone="off">Only admins can change how providers sign in.</Note>}
-    <div className="prov-field"><span className="form-field-label">Sign in with</span>
-      <SolidSegmentedControl value={method} disabled={locked} onChange={value => value && setMethod(value)}
-        options={[{ label: "Account", value: "account" }, { label: saved.several_keys ? "API keys" : "API key", value: "api_key" }]} />
-      <small>{method === "account"
-        ? <>Uses the login made on the AgentHub server{provider.config_dir ? " in its login folder" : ""}.</>
-        : <>AgentHub gives the key to {provider.name} each time it starts. Keys are stored encrypted in SolidX and are not shown again.</>}</small>
-    </div>
-    {provider.id === "codex" && saved.method === "api_key" && method === "account" &&
-      <Note tone="warn">Codex keeps the key as its login. Going back to Account signs Codex out: sign in with ChatGPT again afterwards.</Note>}
-    {method === "api_key" && <>
-      {shown.map(key => {
-        const value = edits[key.variable];
-        return <div className="prov-field" key={key.variable}>
-          <span className="form-field-label">{saved.several_keys ? `${key.label} API key` : key.label} <small><code>{key.variable}</code></small></span>
-          {key.saved && value === undefined
-            ? <div className="prov-key"><code>{key.hint}</code>
-                {saved.canEdit && <>
-                  <SolidButton type="button" variant="outline" size="sm" disabled={locked} onClick={() => edit(key.variable, "")}>Replace</SolidButton>
-                  <SolidButton type="button" variant="outline" size="sm" disabled={locked} onClick={() => edit(key.variable, null)}>Remove</SolidButton>
-                </>}
-              </div>
-            : value === null
-              ? <div className="prov-key"><span className="prov-hint">Removed when you save.</span>
-                  <SolidButton type="button" variant="outline" size="sm" disabled={locked} onClick={() => edit(key.variable, undefined)}>Keep it</SolidButton>
-                </div>
-              : <div className="prov-key">
-                  <SolidPasswordInput className="prov-mono" value={value ?? ""} disabled={locked} spellCheck={false} autoComplete="new-password"
-                    placeholder={key.saved ? "Paste the new key" : "Paste the key"} aria-label={key.label}
-                    onChange={e => edit(key.variable, e.target.value)} />
-                  {(key.saved || added.includes(key.variable)) && <SolidButton type="button" variant="outline" size="sm" disabled={locked}
-                    onClick={() => { edit(key.variable, undefined); setAdded(a => a.filter(v => v !== key.variable)); }}>Cancel</SolidButton>}
-                </div>}
-        </div>;
-      })}
-      {addable.length > 0 && saved.canEdit && <div className="prov-field"><span className="form-field-label">
-          {shown.length ? "Add a key for another vendor" : "Add a key for"}</span>
-        {/* The same searchable SolidX dropdown as the agent editor's provider and model pickers. */}
-        <SolidAutocomplete className="solid-standard-autocomplete w-full" value={null} field="label" placeholder="Choose a vendor"
-          suggestions={addable.filter(k => `${k.label} ${k.variable}`.toLowerCase().includes(vendorQuery.trim().toLowerCase()))}
-          completeMethod={({ query }) => setVendorQuery(query)} disabled={locked} dropdown forceSelection portal
-          onChange={({ value }) => {
-            if (value?.variable) { setAdded(a => [...a, value.variable]); setVendorQuery(""); }
-          }} />
-      </div>}
-      {savedNone && <Note tone="warn">No key yet: {provider.name} will show as not signed in until one is saved.</Note>}
-      {provider.id === "claude" && <small className="prov-hint">Claude checks the key only when a chat starts, so a wrong key shows there.</small>}
-    </>}
-    {error && <Note tone="err" alert>{error}</Note>}
-    {saved.canEdit && <div className="prov-actions">
-      <SolidButton type="button" variant="outline" size="sm" disabled={busy || !changed} onClick={() => reset(saved)}>Undo</SolidButton>
-      <SolidButton type="submit" variant="primary" size="sm" disabled={locked || !changed} loading={busy}>{busy ? "Saving…" : "Save"}</SolidButton>
-    </div>}
-  </form>;
-}
-
 function CopyCommand({ command }: { command: string }) {
   const [copied, setCopied] = useState(false);
   return <div className="prov-command">
@@ -362,7 +253,10 @@ function Install({ provider, onDone }: { provider: AgentProviderInfo; onDone: ()
   </div>;
 }
 
-type DetailTab = "overview" | "sign-in" | "settings" | "models";
+type DetailTab = "overview" | "settings" | "models";
+
+/** The page's two parts: the coding agents AgentHub runs through ACP, and the LLM providers' API keys (LLM Engine Setup). */
+type PageTab = "acp" | "keys";
 
 function Detail({ provider, checking, onCheck, now, tab, onTab }: {
   provider: AgentProviderInfo; checking: boolean; onCheck: () => void; now: number; tab: DetailTab; onTab: (tab: DetailTab) => void;
@@ -395,7 +289,6 @@ function Detail({ provider, checking, onCheck, now, tab, onTab }: {
           <dl className="prov-facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
           <Install provider={provider} onDone={onCheck} />
         </div> },
-      { value: "sign-in", label: "Sign-in", content: <div className="prov-tab"><SignIn provider={provider} onSaved={onCheck} /></div> },
       { value: "settings", label: "Settings", content: <div className="prov-tab"><Settings providerId={provider.id} onSaved={onCheck} /></div> },
       ...(hasModels ? [{ value: "models", label: "Models", content: <div className="prov-tab"><Models provider={provider} /></div> }] : []),
     ]} />
@@ -412,6 +305,7 @@ export default function AgentProvidersPage() {
   const [switching, setSwitching] = useState<string | null>(null);
   const switchingRef = useRef(new Set<string>());
   const [tab, setTab] = useState<DetailTab>("overview");  // kept when another provider is chosen, to compare them
+  const [page, setPage] = useState<PageTab>("acp");
   const now = useNow();
 
   // Answered at once with what AgentHub knows (as T3 Code); "Refresh all" (force) waits for every check.
@@ -486,22 +380,7 @@ export default function AgentProvidersPage() {
   const newest = providers?.reduce((at, p) => (p.checked_at && p.checked_at > at ? p.checked_at : at), "") ?? "";
   const current = providers?.find(p => p.id === selected);
 
-  // A section, not <main>: the admin layout already has the page's one <main>.
-  return <section className="agent-providers" aria-label="Agent providers">
-    <header className="page-header solid-list-toolbar prov-toolbar">
-      <div>
-        <h1 className="m-0 view-title">Providers</h1>
-        <p className="prov-subtitle">
-          The coding agents AgentHub can chat through: whether each is installed and signed in on the AgentHub server.
-          Turning one on or off applies to every AgentHub worker; installs, sign-ins and paths are on the AgentHub server.
-        </p>
-      </div>
-      <div className="solid-list-toolbar-actions prov-toolbar-actions">
-        {newest && <span className="prov-checked">{checkedAgo(newest, now)}</span>}
-        <SolidButton type="button" variant="secondary" size="sm" leftIcon={<RefreshCw size={14} />} onClick={() => void load(true)}
-          disabled={refreshing} loading={refreshing}>{refreshing ? "Checking all…" : "Refresh all"}</SolidButton>
-      </div>
-    </header>
+  const acp = <>
     {failure && <Note tone="err">{failure}</Note>}
     {!providers ? (failure ? null : <Loading label="Loading providers" />)
       : !providers.length ? <Note tone="warn">CLI providers (Claude, Codex, Copilot…) are turned on only when AgentHub runs with <code>ENV=dev</code>.</Note>
@@ -528,5 +407,28 @@ export default function AgentProvidersPage() {
         {current && <Detail provider={current} checking={checking === current.id || refreshing} onCheck={() => void checkOne(current.id)} now={now}
           tab={tab} onTab={setTab} />}
       </div>}
+  </>;
+
+  // A section, not <main>: the admin layout already has the page's one <main>.
+  return <section className="agent-providers" aria-label="Agent providers">
+    <header className="page-header solid-list-toolbar prov-toolbar">
+      <div>
+        <h1 className="m-0 view-title">Providers</h1>
+        <p className="prov-subtitle">
+          {page === "acp"
+            ? "The coding agents AgentHub can chat through: whether each is installed and signed in on the AgentHub server. Turning one on or off applies to every AgentHub worker; installs, sign-ins and paths are on the AgentHub server."
+            : "The LLM providers and API keys SolidX uses for its own models (the native agent and the code builder), and which model each role uses."}
+        </p>
+      </div>
+      {page === "acp" && <div className="solid-list-toolbar-actions prov-toolbar-actions">
+        {newest && <span className="prov-checked">{checkedAgo(newest, now)}</span>}
+        <SolidButton type="button" variant="secondary" size="sm" leftIcon={<RefreshCw size={14} />} onClick={() => void load(true)}
+          disabled={refreshing} loading={refreshing}>{refreshing ? "Checking all…" : "Refresh all"}</SolidButton>
+      </div>}
+    </header>
+    <SolidTabGroup className="prov-pages" value={page} onValueChange={value => setPage(value as PageTab)} tabs={[
+      { value: "acp", label: "ACP providers", content: <div className="prov-page">{acp}</div> },
+      { value: "keys", label: "API keys", content: <div className="prov-page"><LlmEngineSetupPanel /></div> },
+    ]} />
   </section>;
 }

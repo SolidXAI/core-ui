@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
 
-function setup({ providersList, onProviderModels, onListProviders, onSaveSettings, onCheckProvider, onProviderCredentials, onSaveCredentials }) {
+function setup({ providersList, onProviderModels, onListProviders, onSaveSettings, onCheckProvider }) {
     const timers = [];
     let nextTimerId = 1;
     let mounted = true;
@@ -78,9 +78,6 @@ function setup({ providersList, onProviderModels, onListProviders, onSaveSetting
     const SolidSpinner = function SolidSpinner() { return null; };
     const SolidTag = function SolidTag(props) { return jsx('span', props); };
     const SolidDialog = function SolidDialog() { return null; };
-    const SolidSegmentedControl = function SolidSegmentedControl(props) { return jsx('div', props); };
-    const SolidPasswordInput = function SolidPasswordInput(props) { return jsx('input', props); };
-    const SolidAutocomplete = function SolidAutocomplete(props) { return jsx('input', props); };
     const passthrough = () => null;
 
     const api = {
@@ -89,10 +86,6 @@ function setup({ providersList, onProviderModels, onListProviders, onSaveSetting
         providerModels: (id) => onProviderModels ? onProviderModels(id) : Promise.resolve({ status: 'ok', models: [] }),
         providerSettings: () => Promise.resolve({ provider: 'codex', enabled: true, program_path: '', config_dir: '', program_name: 'codex', default_program: '', folder_choice: false, default_config_dir: '', canEdit: false }),
         saveProviderSettings: (id, ch) => onSaveSettings ? onSaveSettings(id, ch) : Promise.resolve({}),
-        providerCredentials: (id) => onProviderCredentials ? onProviderCredentials(id)
-            : Promise.resolve({ method: 'account', api_key_supported: true, several_keys: false, keys: [{ variable: 'OPENAI_API_KEY', label: 'OpenAI API key', saved: false, hint: '' }], problem: '', canEdit: true }),
-        saveProviderCredentials: (id, ch) => onSaveCredentials ? onSaveCredentials(id, ch)
-            : Promise.resolve({ method: ch.method || 'account', api_key_supported: true, several_keys: false, keys: [{ variable: 'OPENAI_API_KEY', label: 'OpenAI API key', saved: true, hint: '••••1234' }], problem: '', canEdit: true }),
         providerInstall: () => Promise.resolve({ phase: 'idle', message: '', button: false, canInstall: false }),
         startProviderInstall: () => Promise.resolve({}),
         cancelProviderInstall: () => Promise.resolve({}),
@@ -134,13 +127,13 @@ function setup({ providersList, onProviderModels, onListProviders, onSaveSetting
         if (spec.endsWith('/AgentProviderDropdown')) return { checkedAgo: () => 'just now' };
         if (spec.endsWith('/shad-cn-ui')) {
             return {
-                SolidAutocomplete, SolidButton, SolidDialog, SolidDialogBody: passthrough, SolidDialogClose: passthrough,
+                SolidButton, SolidDialog, SolidDialogBody: passthrough, SolidDialogClose: passthrough,
                 SolidDialogFooter: passthrough, SolidDialogHeader: passthrough, SolidDialogTitle: passthrough,
-                SolidInput: passthrough, SolidMessage, SolidPanel, SolidPasswordInput, SolidSegmentedControl,
-                SolidSpinner, SolidSwitch, SolidTabGroup, SolidTag,
+                SolidInput: passthrough, SolidMessage, SolidPanel, SolidSpinner, SolidSwitch, SolidTabGroup, SolidTag,
             };
         }
         if (spec === './providersApi') return api;
+        if (spec === './LlmEngineSetupPanel') return { LlmEngineSetupPanel: function LlmEngineSetupPanel() { return jsx('div', { 'data-panel': 'llm-engine-setup' }); } };
         throw new Error(`Unexpected import: ${spec}`);
     });
 
@@ -192,7 +185,9 @@ function setup({ providersList, onProviderModels, onListProviders, onSaveSetting
         tree: () => renderedTree,
         switches: () => collect(renderedTree, n => n.type === SolidSwitch),
         tabGroups: () => collect(renderedTree, n => n.type === SolidTabGroup),
-        findAll: (pred) => collect(renderedTree, pred),
+        pageTabs: () => collect(renderedTree, n => n.type === SolidTabGroup && n.props.className === 'prov-pages')[0],
+        detailTabs: () => collect(renderedTree, n => n.type === SolidTabGroup && n.props.className === 'prov-tabs')[0],
+        buttons: () => collect(renderedTree, n => n.type === SolidButton),
         textContent: () => JSON.stringify(renderedTree),
         pendingTimers: () => timers.filter(t => !t.cleared),
         runNextTimer() {
@@ -215,7 +210,7 @@ test('Models tab stops polling with backoff after ~2 minutes instead of polling 
     await env.settle();
 
     // Switch detail tabs to "models".
-    const tabs = env.tabGroups()[0];
+    const tabs = env.detailTabs();
     assert.ok(tabs);
     tabs.props.onValueChange('models');
     await env.settle();
@@ -290,49 +285,30 @@ test('on/off switch stays off when a stale background poll resolves while toggli
     assert.equal(env.switches()[0].props.checked, false);
 });
 
-test('Sign-in tab switches to API key mode, saves a trimmed key, and re-checks the provider', async () => {
-    const savedCalls = [];
-    const checkedIds = [];
-    const env = setup({
-        providersList: [{ id: 'codex', name: 'Codex', installed: true, enabled: true, checking: false }],
-        onCheckProvider: (id) => {
-            checkedIds.push(id);
-            return Promise.resolve({ id, name: 'Codex', installed: true, enabled: true, checking: false });
-        },
-        onSaveCredentials: (id, ch) => {
-            savedCalls.push({ id, ch });
-            return Promise.resolve({
-                method: 'api_key',
-                api_key_supported: true,
-                several_keys: false,
-                keys: [{ variable: 'OPENAI_API_KEY', label: 'OpenAI API key', saved: true, hint: '••••5678' }],
-                problem: '',
-                canEdit: true,
-            });
-        },
-    });
+test('the page has two tabs: ACP providers (the default) and API keys (LLM Engine Setup)', async () => {
+    const env = setup({ providersList: [{ id: 'codex', name: 'Codex', installed: true, enabled: true, checking: false }] });
     await env.settle();
 
-    env.tabGroups()[0].props.onValueChange('sign-in');
-    await env.settle();
+    const pages = env.pageTabs();
+    assert.deepEqual(JSON.parse(JSON.stringify(pages.props.tabs.map(t => [t.value, t.label]))), [['acp', 'ACP providers'], ['keys', 'API keys']]);
+    assert.equal(pages.props.value, 'acp');
+    assert.equal(env.switches().length, 1, 'the providers list is shown');
+    assert.ok(env.buttons().some(b => b.props.children === 'Refresh all' || /Refresh all|Checking all/.test(String(b.props.children))), 'Refresh all belongs to the ACP tab');
+    assert.doesNotMatch(env.textContent(), /llm-engine-setup/);
 
-    const seg = env.findAll(n => typeof n.props?.onChange === 'function' && Array.isArray(n.props?.options))[0];
-    assert.ok(seg);
-    seg.props.onChange('api_key');
+    pages.props.onValueChange('keys');
     await env.settle();
+    assert.match(env.textContent(), /llm-engine-setup/, 'the API keys tab shows LLM Engine Setup');
+    assert.equal(env.switches().length, 0, 'the providers list is hidden on that tab');
+    assert.ok(!env.buttons().some(b => /Refresh all|Checking all/.test(String(b.props.children))), 'no Refresh all on the API keys tab');
 
-    const input = env.findAll(n => n.props?.placeholder === 'Paste the key')[0];
-    assert.ok(input);
-    input.props.onChange({ target: { value: '  sk-proj-12345678  ' } });
+    env.pageTabs().props.onValueChange('acp');
     await env.settle();
+    assert.equal(env.switches().length, 1);
+});
 
-    const form = env.findAll(n => n.type === 'form' && typeof n.props?.onSubmit === 'function')[0];
-    assert.ok(form);
-    form.props.onSubmit({ preventDefault() {} });
+test('a CLI provider has no Sign-in tab: its keys are not kept on this page any more', async () => {
+    const env = setup({ providersList: [{ id: 'codex', name: 'Codex', installed: true, enabled: true, checking: false }] });
     await env.settle();
-
-    assert.deepEqual(JSON.parse(JSON.stringify(savedCalls)),
-        [{ id: 'codex', ch: { method: 'api_key', keys: { OPENAI_API_KEY: 'sk-proj-12345678' } } }]);
-    assert.deepEqual(checkedIds, ['codex']);
-    assert.match(env.textContent(), /••••5678/);
+    assert.deepEqual(JSON.parse(JSON.stringify(env.detailTabs().props.tabs.map(t => t.value))), ['overview', 'settings', 'models']);
 });
