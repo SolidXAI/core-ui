@@ -274,7 +274,8 @@ export async function fetchProviderModels(agentUrl: string, providerId: string):
     const key = `${agentUrl}::${providerId}`;
     try {
         const auth = await loadAgentAuth(agentUrl);
-        const baseUrl = (auth?.httpUrl || agentUrl).replace(/\/$/, "");
+        // Not signed in yet: the agent URL still carries ?agentId=, which must not end up before the path.
+        const baseUrl = (auth?.httpUrl || toHttpBase(agentUrl)).replace(/\/$/, "");
         const headers: Record<string, string> = {};
         if (auth?.agentToken) headers.Authorization = `Bearer ${auth.agentToken}`;
         const res = await fetch(`${baseUrl}/api/agent/providers/${encodeURIComponent(providerId)}/models`, { headers });
