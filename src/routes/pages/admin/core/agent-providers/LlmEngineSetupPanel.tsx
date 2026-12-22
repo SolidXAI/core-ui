@@ -1,57 +1,62 @@
-import { useMemo, useState, type ComponentType } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useDispatch } from "react-redux";
 import { ERROR_MESSAGES } from "../../../../../constants/error-messages";
-import { getExtensionComponent } from "../../../../../helpers/registry";
 import { extractSettingsList, getSettingsMap, type AdminSettingDefinition } from "../../../../../helpers/settingsPayload";
 import { useBulkUpdateSolidSettingsMutation, useGetSolidSettingsQuery } from "../../../../../redux/api/solidSettingsApi";
 import { showToast } from "../../../../../redux/features/toastSlice";
-import { SolidButton, SolidMessage, SolidPanel, SolidSpinner } from "../../../../../components/shad-cn-ui";
+import { SolidMessage, SolidSpinner } from "../../../../../components/shad-cn-ui";
+import type { SolidAiConfig } from "../../../../../components/common/SolidSettings/LlmSettings/AiModelConfigTab";
+import { LlmProvidersView } from "./llm/LlmProvidersView";
+import { parseLlmConfig } from "./llm/llmConfig";
 
-/** The setting that holds the LLM providers (OpenAI, Anthropic, ...), their API keys and the model choices. */
+/** The setting that holds the LLM providers (OpenAI, Anthropic, ...), their API keys and the default models. */
 export const LLM_ENGINE_SETTING = "solidXGenAiCodeBuilderConfig";
 
-const serialize = (value: unknown) => value === null || value === undefined ? "" : typeof value === "string" ? value : JSON.stringify(value);
-
 /**
- * "LLM Engine Setup" on the Providers page: the same setting and the same editor as SolidX's Settings screen (this is
- * the SolidX native agent's and the code builder's own model setup, not the ACP CLIs'), saved the same way.
+ * "LLM Engine Setup" on the Providers page: the same setting as on SolidX's Settings screen (this is the SolidX native
+ * agent's and the code builder's own model setup, not the ACP CLIs'), saved the same way, drawn as provider cards.
  *
  * Who may see or change it is decided by SolidX core, as on the Settings screen: the setting is encrypted, so core sends it
  * only to users allowed to view encrypted settings, and refuses a save from anyone else. Nothing is decided here.
+ *
+ * Each change is saved at once, one save at a time. While one runs, what was changed is shown as if saved; if it fails the
+ * stored config comes back and the reason is shown.
  */
 export function LlmEngineSetupPanel() {
   const dispatch = useDispatch();
   const { data: response, isLoading, isError, refetch } = useGetSolidSettingsQuery(undefined);
   const [bulkUpdate] = useBulkUpdateSolidSettingsMutation();
-  const [draft, setDraft] = useState<unknown>(undefined);  // what the editor holds until it is saved; undefined: untouched
+  const [pending, setPending] = useState<SolidAiConfig | null>(null);  // the config being saved
   const [saving, setSaving] = useState(false);
+  const running = useRef(false);  // state is not updated until the next render; two quick changes must not both start a save
 
   const setting = useMemo<AdminSettingDefinition | undefined>(
     () => extractSettingsList(response).find(item => item.key === LLM_ENGINE_SETTING), [response]);
   const settingsMap = useMemo(() => getSettingsMap(response), [response]);
-  const saved = settingsMap[LLM_ENGINE_SETTING] ?? setting?.value ?? null;
-  const value = draft !== undefined ? draft : saved;
-  const changed = draft !== undefined && serialize(draft) !== serialize(saved);
+  const stored = useMemo(() => parseLlmConfig(settingsMap[LLM_ENGINE_SETTING] ?? setting?.value ?? null), [settingsMap, setting]);
+  const config = pending ?? stored;
 
-  const save = async () => {
-    if (!setting || !changed) return;
+  const commit = async (next: SolidAiConfig, options: { quiet?: boolean; message?: string } = {}): Promise<boolean> => {
+    if (!setting?.editable || running.current) return false;
+    running.current = true;
     setSaving(true);
+    setPending(next);
     try {
       const form = new FormData();
-      form.append("settings", JSON.stringify([{ key: LLM_ENGINE_SETTING, value: serialize(draft), type: "system" }]));
+      form.append("settings", JSON.stringify([{ key: LLM_ENGINE_SETTING, value: JSON.stringify(next), type: "system" }]));
       const result = await bulkUpdate({ data: form }).unwrap();
-      if (result?.statusCode === 200) {
-        dispatch(showToast({ severity: "success", summary: "Updated", detail: "LLM Engine Setup updated" }));
-        if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("solid:settings-updated"));
-        setDraft(undefined);
-        await refetch();
-      } else {
-        dispatch(showToast({ severity: "error", summary: ERROR_MESSAGES.FAILED, detail: ERROR_MESSAGES.SOMETHING_WRONG }));
-      }
+      if (result?.statusCode !== 200) throw new Error("not saved");
+      if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("solid:settings-updated"));
+      await refetch();
+      if (!options.quiet) dispatch(showToast({ severity: "success", summary: "Updated", detail: options.message ?? "LLM Engine Setup updated" }));
+      return true;
     } catch (error: any) {
       dispatch(showToast({ severity: "error", summary: ERROR_MESSAGES.FAILED, detail: error?.data?.message || ERROR_MESSAGES.SOMETHING_WRONG }));
+      return false;
     } finally {
+      setPending(null);
       setSaving(false);
+      running.current = false;
     }
   };
 
@@ -62,22 +67,8 @@ export function LlmEngineSetupPanel() {
       LLM Engine Setup is shown only to administrators who may view encrypted settings. Ask an administrator to change it.
     </SolidMessage>;
   }
-
-  const Editor = getExtensionComponent(setting.settingsWidget || "") as ComponentType<any> | null;
-  return <SolidPanel className="prov-llm" header={<div className="prov-detail-head">
-      <div>
-        <h2>{setting.label || "LLM Engine Setup"}</h2>
-        <p>{setting.helpText || setting.description || "AI providers, their API keys and the model assignments."}</p>
-      </div>
-      <SolidButton type="button" size="sm" onClick={() => void save()} disabled={!changed || !setting.editable || saving} loading={saving}>
-        Save
-      </SolidButton>
-    </div>}>
-    {!Editor
-      ? <SolidMessage severity="error">{`The editor "${setting.settingsWidget ?? ""}" for this setting is not registered.`}</SolidMessage>
-      : !setting.editable
-        ? <SolidMessage severity="info">This setting is read only here.</SolidMessage>
-        : <Editor setting={setting} value={value} settingsMap={settingsMap} formValues={{ [LLM_ENGINE_SETTING]: value }}
-            editable updateValue={(_key: string, next: unknown) => setDraft(next)} updateFileValue={() => undefined} />}
-  </SolidPanel>;
+  return <>
+    {!setting.editable && <SolidMessage severity="info">This setting is read only here.</SolidMessage>}
+    <LlmProvidersView config={config} canEdit={!!setting.editable} saving={saving} onCommit={commit} />
+  </>;
 }

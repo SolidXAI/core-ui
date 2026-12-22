@@ -79,3 +79,59 @@
 .prov-dialog-text code { font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--solid-font-size-caption); padding: var(--solid-space-1) var(--solid-space-2); border-radius: var(--solid-space-1); background: var(--muted); overflow-wrap: anywhere; }
 .agent-providers .prov-pages { margin-top: var(--solid-space-3); }
 .agent-providers .prov-page { display: grid; gap: var(--solid-space-3); padding-top: var(--solid-space-3); }
+
+/* The API keys tab (LLM Engine Setup): provider cards, their models, and the default-models dialog. Cards look like the SolidX panel. */
+.agent-providers .llm-view { display: grid; gap: var(--solid-space-3); }
+.agent-providers .llm-toolbar { display: flex; align-items: center; gap: var(--solid-control-gap); flex-wrap: wrap; }
+.agent-providers .llm-search { position: relative; flex: 1; min-width: 200px; max-width: 360px; display: flex; align-items: center; }
+.agent-providers .llm-search svg { position: absolute; left: var(--solid-space-2-5); color: var(--muted-foreground); pointer-events: none; }
+.agent-providers .llm-search .solid-input { width: 100%; padding-left: var(--solid-space-8, 2rem); }
+.agent-providers .llm-toolbar > .solid-btn:first-of-type { margin-left: auto; }
+.agent-providers .llm-heading { margin: var(--solid-space-2) 0 0; font-size: var(--solid-font-size-body-small); font-weight: 600; color: var(--muted-foreground); }
+.agent-providers .llm-cards { display: grid; gap: var(--solid-space-2); }
+.agent-providers .llm-card { border: 1px solid var(--border); border-radius: 10px; background: var(--card, var(--background)); overflow: hidden; }
+.agent-providers .llm-card.is-todo { background: transparent; border-style: dashed; }
+.agent-providers .llm-card-main { display: flex; align-items: center; gap: var(--solid-space-3); padding: var(--solid-space-3) var(--solid-space-3) var(--solid-space-2); flex-wrap: wrap; }
+.agent-providers .llm-card-title { flex: 1; min-width: 160px; display: grid; gap: 2px; }
+.agent-providers .llm-card-title h3 { margin: 0; font-size: var(--solid-font-size-body); font-weight: 650; line-height: var(--solid-line-height-heading); }
+.agent-providers .llm-card-sub { color: var(--muted-foreground); font-size: var(--solid-font-size-caption); overflow-wrap: anywhere; }
+.agent-providers .llm-card-status { display: flex; align-items: center; gap: var(--solid-space-3); flex-wrap: wrap; justify-content: flex-end; }
+.agent-providers .llm-status { display: inline-flex; align-items: center; gap: var(--solid-space-2); font-size: var(--solid-font-size-body-small); }
+.agent-providers .llm-status.is-todo { color: var(--muted-foreground); }
+.agent-providers .llm-status.is-warn { color: #f59e0b; }
+.agent-providers .llm-card-foot { display: flex; align-items: center; gap: var(--solid-space-2); flex-wrap: wrap; padding: var(--solid-space-1-5, 6px) var(--solid-space-3) var(--solid-space-2); border-top: 1px solid var(--border); min-height: 36px; }
+.agent-providers .llm-card-foot .prov-hint { flex: 1; font-size: var(--solid-font-size-caption); }
+.agent-providers .llm-link { margin-right: auto; padding: 0; border: 0; background: none; color: var(--primary); font: inherit; font-size: var(--solid-font-size-body-small); cursor: pointer; }
+.agent-providers .llm-link:hover { text-decoration: underline; }
+.agent-providers .llm-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 2px; }
+.agent-providers .llm-logo { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 36px; height: 36px; border: 1px solid var(--border); border-radius: 8px; font-weight: 650; color: var(--muted-foreground); text-transform: uppercase; }
+.agent-providers .llm-logo-mask { width: 22px; height: 22px; background: currentColor; color: var(--foreground); -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center; -webkit-mask-size: contain; mask-size: contain; }
+.agent-providers .llm-models { display: grid; gap: var(--solid-space-2); padding: var(--solid-space-2) var(--solid-space-3) var(--solid-space-3); border-top: 1px solid var(--border); }
+.agent-providers .llm-models-bar { display: flex; align-items: center; gap: var(--solid-space-2); flex-wrap: wrap; }
+.agent-providers .llm-models-filter { max-width: 220px; }
+.agent-providers .llm-models-count { margin-right: auto; color: var(--muted-foreground); font-size: var(--solid-font-size-caption); font-variant-numeric: tabular-nums; }
+.agent-providers .llm-model-list { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow-y: auto; font-size: var(--solid-font-size-body-small); }
+.agent-providers .llm-model-list li { display: flex; align-items: center; gap: var(--solid-space-2); padding: var(--solid-space-1-5, 6px) 0; border-bottom: 1px solid var(--border); }
+.agent-providers .llm-model-list li:last-child { border-bottom: 0; }
+.agent-providers .llm-model-list li.is-off .llm-model-name { color: var(--muted-foreground); }
+.agent-providers .llm-model-name { flex: 1; min-width: 0; display: grid; }
+.agent-providers .llm-model-name > span { overflow-wrap: anywhere; }
+.agent-providers .llm-model-name small { color: var(--muted-foreground); font-size: var(--solid-font-size-caption); overflow-wrap: anywhere; }
+
+/* The add/edit and default-models dialogs (portalled outside the page, so not scoped to it). */
+.llm-dialog-form { display: grid; gap: var(--solid-space-3); }
+.llm-dialog-form p { margin: 0; }
+.llm-field { display: grid; gap: var(--solid-space-1); }
+.llm-field small, .llm-slot small { color: var(--muted-foreground); font-size: var(--solid-font-size-caption); }
+.llm-dialog-form .llm-error, .llm-field .llm-error { color: var(--solid-danger-color, #ef4444); }
+.llm-other { display: flex; align-items: center; gap: var(--solid-space-1); margin-top: var(--solid-space-1); color: var(--muted-foreground); }
+.llm-other .solid-input { flex: 1; }
+.llm-dialog-footer { display: flex; justify-content: space-between; align-items: center; gap: var(--solid-space-3); width: 100%; }
+.llm-dialog-buttons { display: flex; gap: var(--solid-control-gap); }
+.llm-slot { display: grid; gap: var(--solid-space-3); padding: var(--solid-space-3); border: 1px solid var(--border); border-radius: 10px; }
+.llm-slot-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--solid-space-3); }
+.llm-slot-head h3 { margin: 0; font-size: var(--solid-font-size-body); font-weight: 650; }
+.llm-slot-head p { margin: 2px 0 0; color: var(--muted-foreground); font-size: var(--solid-font-size-caption); }
+.llm-behavior { display: grid; gap: var(--solid-space-2); }
+.llm-behavior-row { display: flex; align-items: center; gap: var(--solid-space-2); }
+.llm-behavior-row .form-field-label { margin: 0; }

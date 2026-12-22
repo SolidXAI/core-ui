@@ -21,8 +21,9 @@ import { AgentSessionsPanel } from "../../../../components/core/extension/solid-
 import { AgentProcessesPanel } from "../../../../components/core/extension/solid-core/agentToolRegistry/AgentProcessesPanel";
 import type { SolidKanbanCardWidgetProps } from "../../../../types/solid-core";
 import { SolidWorkflowStatusPill } from "../../../../components/core/form/SolidDraftPublishWorkflow";
-import { getModelsDevModels, useModelsDevCatalog } from "../../../../hooks/useModelsDevModels";
+import { useModelsDevCatalog } from "../../../../hooks/useModelsDevModels";
 import { isOtherProvider } from "../../../../components/common/SolidSettings/LlmSettings/AiModelConfigTab";
+import { PROVIDER_LABELS, buildModelOptions, type AiModelConfig, type AiProviderConfig, type ProviderModelOption } from "./agentModelOptions";
 import { SolidAutocomplete, SolidButton, SolidCodeEditor, SolidDialog, SolidDialogBody, SolidDropdownMenu, SolidDropdownMenuContent, SolidDropdownMenuItem, SolidDropdownMenuTrigger, SolidIconPicker, SolidInput, SolidTabGroup } from "../../../../components/shad-cn-ui";
 import { SolidAgentEmbedded } from "../../../../components/core/solid-agent/SolidAgentEmbedded";
 import { SolidAgentMarkdown } from "../../../../components/core/solid-agent/SolidAgentMarkdown";
@@ -54,50 +55,6 @@ function generationSettingsFrom(record: Partial<Agent>): GenerationSettings {
   ])) as GenerationSettings;
 }
 
-type ProviderModelOption = { provider: string; providerLabel: string; model: string; value: string; note?: string };
-
-const PROVIDER_LABELS: Record<string, string> = {
-  anthropic: "Anthropic",
-  openai: "OpenAI",
-  openrouter: "OpenRouter",
-};
-const BUILT_IN_PROVIDER_TYPES = ["openai", "anthropic"];
-
-type AiProviderConfig = { type?: string; apiKey?: unknown; region?: string };
-type AiModelConfig = { providerId?: string; model?: string };
-
-/**
- * Build picker options from the AI settings: every provider with an API key, its models from
- * models.dev, plus the models chosen in settings and any already-saved values for this agent.
- */
-function buildModelOptions(
-  providers: Record<string, AiProviderConfig>,
-  settingsModels: Record<string, AiModelConfig | undefined>,
-  catalog: Parameters<typeof getModelsDevModels>[0],
-  savedValues: string[],
-): ProviderModelOption[] {
-  const enabled = Object.entries(providers)
-    .filter(([, entry]) => typeof entry?.apiKey === "string" && entry.apiKey.trim().length > 0);
-  const options: ProviderModelOption[] = [];
-  const seen = new Set<string>();
-  const add = (provider: string, model: string, note?: string) => {
-    const value = `${provider}:${model}`;
-    if (!model || seen.has(value)) return;
-    seen.add(value);
-    options.push({ provider, providerLabel: PROVIDER_LABELS[provider] ?? provider, model, value, note });
-  };
-  for (const [provider, entry] of enabled) {
-    for (const [role, config] of Object.entries(settingsModels)) {
-      if (config?.providerId === provider && config.model) add(provider, config.model, `${role} model in AI settings`);
-    }
-    for (const value of savedValues) {
-      if (value.startsWith(`${provider}:`)) add(provider, value.slice(provider.length + 1), "currently saved");
-    }
-    const type = entry.type && BUILT_IN_PROVIDER_TYPES.includes(entry.type) ? entry.type : undefined;
-    for (const model of getModelsDevModels(catalog, [provider, type])) add(provider, model.id);
-  }
-  return options;
-}
 
 const OTHER_MODEL = "__other_model__";
 const ACTIVATION_WAIT_MS = 10_000;
