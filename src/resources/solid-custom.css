@@ -4082,6 +4082,108 @@ textarea {
   height: var(--solid-input-height) !important;
 }
 
+/* Tablet/mobile: search box takes the first full-width row; chips wrap onto the rows below it */
+@media (max-width: 991px) {
+  .solid-list-toolbar .solid-custom-filter-wrapper {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+
+  .solid-list-toolbar .solid-global-search-element {
+    width: 100% !important;
+    /* grow with wrapped chip rows instead of clipping them to one row.
+       !important is needed to override the fixed-height rule above (.solid-list-toolbar .solid-global-search-element) */
+    height: auto !important;
+    min-height: var(--solid-control-height);
+    /* !important: the responsive stylesheet zeroes this padding on small screens */
+    padding: 4px 6px !important;
+  }
+
+  .solid-list-toolbar .solid-global-search-element .solid-global-search-chip-list {
+    flex-wrap: wrap !important;
+    overflow: visible;
+    row-gap: 4px;
+  }
+
+  .solid-list-toolbar .solid-custom-filter-wrapper,
+  .solid-list-toolbar .solid-global-search-element {
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  .solid-list-toolbar .solid-global-search-element .solid-global-search-chip-list {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .solid-list-toolbar .solid-global-search-element .solid-global-search-chip-list {
+    padding-top: 1px;
+    padding-bottom: 1px;
+  }
+
+  .solid-list-toolbar .solid-global-search-element .solid-global-search-chip-list > li:not(.solid-global-search-input-item) {
+    flex: 0 0 auto;
+  }
+
+  /* With 0-1 chip the search input shares the row, placed after the chip so the chip stays on the left. */
+  .solid-list-toolbar .solid-global-search-element .solid-global-search-input-item {
+    order: 1;
+    flex: 1 1 0;
+    min-width: 100px;
+    max-width: 100%;
+  }
+
+  /* With 2+ chips the search input takes the full first row and the chips wrap below it. */
+  .solid-list-toolbar .solid-global-search-element .solid-global-search-chip-list:has(> li:nth-child(2):not(.solid-global-search-input-item)) > .solid-global-search-input-item {
+    order: -1;
+    flex: 1 0 100%;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .solid-list-toolbar .solid-global-search-element .solid-global-search-element-wrapper {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  /* padding-right (room for the search button) must sit inside the input width */
+  .solid-list-toolbar .solid-global-search-element input {
+    box-sizing: border-box;
+    max-width: 100%;
+    /* small left padding so the text sits close to a chip placed on its left */
+    padding-left: 2px;
+  }
+
+  /* Search button sits at the right edge of the search box, on the input row,
+     whether the input shares the row with one chip or takes the full row. */
+  .solid-list-toolbar .solid-global-search-element {
+    position: relative;
+  }
+
+  .solid-list-toolbar .solid-global-search-element .solid-global-search-element-wrapper {
+    position: static;
+  }
+
+  .solid-list-toolbar .solid-global-search-element .custom-filter-button {
+    position: absolute;
+    right: 6px;
+    top: 26px;
+    transform: translateY(-50%);
+  }
+
+  /* leave room on the right so chips and the input stop before the search button */
+  .solid-list-toolbar .solid-global-search-element .solid-global-search-chip-list {
+    padding-right: 36px;
+  }
+
+  /* shorter chip label so one chip still fits beside the input on the smallest phones */
+  .solid-list-toolbar .solid-global-search-element .solid-chip-pill-label {
+    max-width: 136px;
+  }
+}
+
 .solid-list-toolbar .solid-global-search-element input {
   height: var(--solid-input-height) !important;
 }
@@ -4124,8 +4226,8 @@ textarea {
   }
 
   .solid-list-toolbar .solid-global-search-input-item {
-    flex: 1 0 100%;
-    min-width: 0;
+    flex: 1 1 0;
+    min-width: 120px;
   }
 }
 
