@@ -101,17 +101,22 @@ export function upsertProvider(config: SolidAiConfig, key: string, entry: Provid
   return { ...config, providers: { ...config.providers, [key]: entry } };
 }
 
-/** The OpenAI and Anthropic entries stay (with no key); any other provider is taken out. */
+/** The default-model slots that use this provider. */
+export function slotsUsing(config: SolidAiConfig, key: string): SlotName[] {
+  return (["default", "fast"] as SlotName[]).filter(slot => config.models[slot].providerId === key);
+}
+
+/**
+ * The OpenAI and Anthropic entries stay (with no key); any other provider is taken out. A default-model slot that used
+ * it is cleared in the same step: it could not run without the provider's key, and the built-in agent follows the slots.
+ */
 export function removeProvider(config: SolidAiConfig, key: string): SolidAiConfig {
   const providers = { ...config.providers };
   if (isBuiltIn(key)) providers[key] = { ...providers[key], apiKey: "" };
   else delete providers[key];
-  return { ...config, providers };
-}
-
-/** The default-model slots that use this provider. */
-export function slotsUsing(config: SolidAiConfig, key: string): SlotName[] {
-  return (["default", "fast"] as SlotName[]).filter(slot => config.models[slot].providerId === key);
+  const models = { ...config.models };
+  for (const slot of slotsUsing(config, key)) models[slot] = { ...EMPTY_SLOT, behavior: { ...EMPTY_SLOT.behavior } };
+  return { ...config, providers, models };
 }
 
 /** An edit of a provider's fields: a new key replaces the saved one, a blank one keeps it. */

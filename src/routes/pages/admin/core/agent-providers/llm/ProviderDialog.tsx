@@ -165,7 +165,7 @@ export function ProviderDialog({ open, config, editKey, locked, onSave, onRemove
         <p>{isBuiltIn(editKey ?? "")
           ? `${shownName} stays in the list, without its saved API key.`
           : `${shownName} and its saved API key are deleted.`}</p>
-        {using.length > 0 && <p>It is the {using.map(slot => SLOT_LABELS[slot].toLowerCase()).join(" and the ")} in Default models: choose another afterwards.</p>}
+        {using.length > 0 && <p>It is the {using.map(slot => SLOT_LABELS[slot].toLowerCase()).join(" and the ")} in Default models: it will be cleared, so choose another afterwards.</p>}
         <p>Agents that use its models stop working until you choose another model for them.</p>
       </div>} />
   </>;

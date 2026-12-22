@@ -150,7 +150,7 @@ test('removing asks first, names what it affects, and only then removes', () => 
     t.button('Remove').props.onClick();
     assert.ok(t.confirm());
     assert.match(t.text(), /groq and its saved API key are deleted/);
-    assert.match(t.text(), /It is the intelligent model in Default models: choose another afterwards\./);
+    assert.match(t.text(), /It is the intelligent model in Default models: it will be cleared, so choose another afterwards\./);
     assert.match(t.text(), /Agents that use its models stop working/);
     t.confirm().props.onCancel();
     assert.equal(t.confirm(), undefined);

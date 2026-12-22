@@ -85,6 +85,25 @@ test('removing: OpenAI and Anthropic only lose their key, any other provider goe
     assert.equal(c.providers.openai.apiKey, 'sk', 'the config given is not changed');
 });
 
+test('removing a provider also clears the default-model slots that used it, and no others', () => {
+    const c = L.parseLlmConfig({
+        providers: { groq: { type: 'openai-compatible', apiKey: 'k', baseUrl: 'https://x' }, openai: { type: 'openai', apiKey: 'sk' } },
+        models: { default: { providerId: 'groq', model: 'llama', behavior: { streaming: true, custom: '{"a":1}' } }, fast: { providerId: 'openai', model: 'gpt-5' } },
+    });
+    const r = L.removeProvider(c, 'groq');
+    assert.deepEqual(plain(r.models.default), { providerId: '', model: '', behavior: { streaming: false, custom: '' } });
+    assert.equal(r.models.fast.providerId, 'openai');                       // another provider's slot stays
+    assert.equal(c.models.default.providerId, 'groq', 'the config given is not changed');
+    assert.deepEqual(plain(L.slotProblems(r)), {}, 'nothing is left pointing at the removed provider');
+    // A built-in provider that only loses its key clears its slots too.
+    const rk = L.removeProvider(c, 'openai');
+    assert.equal(rk.models.fast.providerId, '');
+    assert.equal(rk.providers.openai.apiKey, '');
+    // A provider no slot uses changes no slot.
+    assert.deepEqual(plain(L.removeProvider(L.parseLlmConfig({ providers: { groq: { type: 'openai-compatible', apiKey: 'k', baseUrl: 'https://x' } } }), 'groq').models),
+        plain(L.parseLlmConfig({}).models));
+});
+
 test('an edit with a blank key keeps the saved key; a new key replaces it; other fields are kept', () => {
     const existing = { type: 'openai-compatible', apiKey: 'old-key', baseUrl: 'https://old', disabledModels: ['m'] };
     const kept = L.entryFromForm(existing, { type: 'openai-compatible', apiKey: '', baseUrl: ' https://new ' });
