@@ -1182,7 +1182,7 @@ export function SolidAgentChat({
         : unavailableProviders[selectedProvider]
             ?? `${formatProviderName(selectedProvider) || selectedProvider} is unavailable`)
         ?? (selectedProvider === "solidx" && getProviderAuthStatus(activeProviderObj) === "unauthenticated"
-            ? activeProviderObj?.message || "No native model is set up"
+            ? activeProviderObj?.message || "No SolidX model is set up"
             : undefined);
     const newChatTitle = selectedProviderUnavailable
         ? `${selectedProviderUnavailable}: pick another provider to start a new chat`
@@ -1482,7 +1482,7 @@ export function SolidAgentChat({
     );
 
     return (
-        <AgentChatSurface blocked={showConnectionBlocker} resuming={resumeBusy || !runtime} onResume={resumeConnection}
+        <AgentChatSurface blocked={showConnectionBlocker} refusal={runtime?.socket.refusalMessage} resuming={resumeBusy || !runtime} onResume={resumeConnection}
             signIn={recoveringConnection && !connectionBlocked && agentAuth.status === "signedOut" && !externalEmbed
                 ? <AgentSignIn agentUrl={agentUrl} expired={!!agent.authError} bootstrapError={agentAuth.error} onRetry={agentAuth.retry} />
                 : undefined}>

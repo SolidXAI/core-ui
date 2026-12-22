@@ -13,10 +13,16 @@ import { clearAgentAuth, isAgentProcessAvailable, loadAgentAuth, onAgentAuthChan
  */
 
 const CONNECT_TIMEOUT_MS = 20000;
-/** The built-in SolidX model: never turned off, so a chat can always start on it. */
+/** The built-in SolidX model: never turned off, but it needs a model set up on the Providers page. */
 const NATIVE_PROVIDER = "solidx";
 /** The agent's error code when a CLI provider is turned off or not enabled on the server. */
 const PROVIDER_UNAVAILABLE = "PROVIDER_UNAVAILABLE";
+
+/** Trims an agent error and ends it with one full stop, so it can stand next to other sentences. */
+function sentence(text: string) {
+    const trimmed = text.trim().replace(/\.+$/, "");
+    return trimmed && `${trimmed}.`;
+}
 
 type EventListener = (frame: AgentWireFrame) => void;
 type StatusListener = (status: AgentConnection) => void;
@@ -60,6 +66,10 @@ export class AgentSocket {
     private sessionReady = false;
     private unacknowledgedMessage: AgentAction | null = null;
     private onSessionExpiredHook: (() => void) | null = null;
+    /** A SolidX chat was asked for in place of a refused provider, and the agent has not answered yet. ``provider``,
+     * ``model`` and ``providerChosen`` are what the chat had before, so a retry starts from there. */
+    private fallback: { reason: string; droppedMessage: boolean; provider: string | null; model: string | null; providerChosen: boolean } | null = null;
+    private refusal: string | null = null;
     /** Setting changes made before the session was ready; sent once it is (see ``updateSession``). */
     private pendingChanges: { provider?: string; model?: string } & AgentSessionOptions = {};
 
@@ -102,6 +112,11 @@ export class AgentSocket {
 
     get currentSessionId() {
         return this.sessionId;
+    }
+
+    /** Why the agent refused to open this chat; null when the chat is blocked for another reason, such as a lost connection. */
+    get refusalMessage() {
+        return this.refusal;
     }
 
     get currentProvider() {
@@ -172,6 +187,7 @@ export class AgentSocket {
                 this.pendingChanges = {};
                 this.restartOptions = {};
                 this.providerChosen = false;
+                this.fallback = null;
             }
             this.owner = owner;
             this.sessionId = this.restoreSession(auth, ownerChanged);
@@ -237,6 +253,7 @@ export class AgentSocket {
                 this.sessionOptions = nextOptions;
                 if (eventType === "session_started") {
                     this.restartOptions = {};
+                    this.refusal = null;
                     this.sessionReady = true;
                     if (this.timer) clearTimeout(this.timer);
                     this.timer = null;
@@ -296,7 +313,7 @@ export class AgentSocket {
             } else if (eventType === "error" && !this.sessionReady) {
                 // A rejected handshake must never enable the composer or flush queued turns.
                 this.eventListeners.forEach((listener) => listener(frame));
-                this.block("session_rejected");
+                this.block("session_rejected", undefined, this.describeRefusal(String(payload?.error ?? frame?.error ?? "")));
                 return;
             }
             if (eventType === "UserMessage" || eventType === "turn_complete" || eventType === "error") {
@@ -310,6 +327,7 @@ export class AgentSocket {
                 if (!this.sessionId && eventType !== "error") return;
             }
             this.eventListeners.forEach((listener) => listener(frame));
+            if (eventType === "session_started") this.announceFallback();
         };
 
         ws.onclose = (event) => {
@@ -392,6 +410,7 @@ export class AgentSocket {
         this.pendingChanges = {};
         this.discardQueue();
         this.providerChosen = true;
+        this.fallback = null;
         const payload: AgentAction = {
             action: "start_session",
             provider: this.provider ?? undefined,
@@ -425,18 +444,20 @@ export class AgentSocket {
     }
 
     /**
-     * Starts a SolidX chat after the requested CLI provider was refused, and says so in the chat.
+     * Starts a SolidX chat after the requested CLI provider was refused. The chat says so once SolidX has started
+     * (``announceFallback``): the agent can refuse that too, for example when no SolidX model is set up.
      *
      * Settings and queued turns of the refused provider are dropped rather than sent to SolidX: a message the user
      * addressed to one provider must not silently run on another, so the notice tells them it was not sent.
      */
     private fallBackToNativeProvider(frame: AgentWireFrame, payload: Record<string, any> | undefined) {
-        const droppedMessage = this.queue.some((action) => action.action === "message");
-        const reason = String(payload?.error ?? frame?.error ?? "This provider is unavailable").trim().replace(/\.+$/, "");
-        const message = `${reason}. Started a SolidX chat instead${droppedMessage ? "; your message was not sent" : ""}.`;
-        // A neutral note, not an error: the chat did start. It is kept out of the collapsed "Worked for" group.
-        const notice: AgentWireFrame = { type: "Notice", data: { message, standalone: true } };
-        this.eventListeners.forEach((listener) => listener(notice));
+        this.fallback = {
+            reason: sentence(String(payload?.error ?? frame?.error ?? "")) || "This provider is unavailable.",
+            droppedMessage: this.queue.some((action) => action.action === "message"),
+            provider: this.provider,
+            model: this.model,
+            providerChosen: this.providerChosen,
+        };
         this.provider = NATIVE_PROVIDER;
         this.model = null;
         this.sessionOptions = {};
@@ -447,6 +468,30 @@ export class AgentSocket {
         // Without provider_chosen, an agent set to a CLI provider would be put back on that refused CLI.
         this.providerChosen = true;
         void this.sendRaw({ action: "start_session", provider: NATIVE_PROVIDER, runtime: this.runtime, widget_catalog: this.widgetCatalog, provider_chosen: true });
+    }
+
+    private announceFallback() {
+        if (!this.fallback) return;
+        const { reason, droppedMessage } = this.fallback;
+        this.fallback = null;
+        const message = `${reason} Started a SolidX chat instead${droppedMessage ? "; your message was not sent" : ""}.`;
+        // A neutral note, not an error: the chat did start. It is kept out of the collapsed "Worked for" group.
+        const notice: AgentWireFrame = { type: "Notice", data: { message, standalone: true } };
+        this.eventListeners.forEach((listener) => listener(notice));
+    }
+
+    /** The text for the blocked chat. After a refused fallback it gives both reasons and undoes the fallback, so a
+     * retry asks for the original provider again, which may have been turned back on. */
+    private describeRefusal(error: string): string | undefined {
+        const message = sentence(error);
+        if (!this.fallback) return message || undefined;
+        const { reason, droppedMessage, provider, model, providerChosen } = this.fallback;
+        this.fallback = null;
+        this.provider = provider;
+        this.model = model;
+        this.providerChosen = providerChosen;
+        return [reason, "A SolidX chat could not start instead.", message, droppedMessage ? "Your message was not sent." : ""]
+            .filter(Boolean).join(" ");
     }
 
     /** Sends the changes made while the session was not ready, after the server's own snapshot has arrived. */
@@ -462,6 +507,7 @@ export class AgentSocket {
      * carries only the id; `opts` are kept to start a replacement with the same settings if the session expired.
      */
     resume(sessionId: string, opts?: { provider?: string; model?: string } & AgentSessionOptions) {
+        this.fallback = null;
         this.provider = opts?.provider ?? null;
         this.model = opts?.model ?? null;
         this.sessionOptions = {};
@@ -560,11 +606,12 @@ export class AgentSocket {
     }
 
     /** Pause delivery until Resume after a socket failure or a confirmed tab takeover. */
-    block(reason = "connection_lost", closeCode?: number) {
+    block(reason = "connection_lost", closeCode?: number, refusal?: string) {
         if (this.closedByUser || this.blocked) return;
         // No message content or credentials: make recurring failures diagnosable in the console.
         console.warn("[agent-chat] connection blocked", { reason, ...(closeCode !== undefined ? { closeCode } : {}) });
         this.blocked = true;
+        this.refusal = refusal ?? null;
         this.resuming = false;
         this.sessionReady = false;
         this.unacknowledgedMessage = null;

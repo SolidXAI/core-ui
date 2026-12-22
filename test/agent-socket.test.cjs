@@ -189,11 +189,7 @@ test('a new chat on a turned-off provider starts on SolidX with a notice instead
     assert.notEqual(env.statuses.at(-1), 'blocked');
     assert.equal(env.sockets.length, 1);
     assert.equal(ws.readyState, 1);
-    assert.equal(events.length, 1);
-    // A neutral note, not an error frame: the chat did start. It stays out of the collapsed "Worked for" group.
-    assert.equal(events[0].type, 'Notice');
-    assert.equal(events[0].data.message, 'Codex is turned off on the Providers page. Started a SolidX chat instead.');
-    assert.equal(events[0].data.standalone, true);
+    assert.equal(events.length, 0, 'nothing is announced before SolidX has started');
     assert.deepEqual(ws.sent.map(action => [action.action, action.provider, action.model, action.reasoning]),
         [['start_session', 'solidx', undefined, undefined]]);
     assert.equal(env.client.currentProvider, 'solidx');
@@ -201,6 +197,50 @@ test('a new chat on a turned-off provider starts on SolidX with a notice instead
     ws.frame({ type: 'session_started', session_id: 'native-1', provider: 'solidx' });
     await env.settle();
     assert.equal(env.statuses.at(-1), 'open');
+    // A neutral note, not an error frame: the chat did start. It stays out of the collapsed "Worked for" group.
+    assert.deepEqual(events.map(event => event.type), ['session_started', 'Notice']);
+    assert.equal(events[1].data.message, 'Codex is turned off on the Providers page. Started a SolidX chat instead.');
+    assert.equal(events[1].data.standalone, true);
+});
+
+test('when SolidX cannot start either, the chat says why and a retry asks for the original provider again', async () => {
+    const env = setup();
+    env.client.setProvider('solidx');
+    env.switchUser('user-2'); // no saved session: the chat opens on its own, and the agent puts it on its CLI
+    const ws = env.sockets[0];
+    const events = [];
+    env.client.onEvent(frame => events.push(frame));
+    ws.open();
+    await env.settle();
+    ws.frame({ type: 'error', data: { code: 'PROVIDER_UNAVAILABLE', error: 'Claude is turned off on the Providers page' } });
+    await env.settle();
+    ws.frame({ type: 'error', data: { error: 'No SolidX model is set up' } });
+    await env.settle();
+    assert.equal(env.statuses.at(-1), 'blocked');
+    assert.equal(events.some(event => event.type === 'Notice'), false, 'it must not claim that a SolidX chat started');
+    assert.equal(env.client.refusalMessage,
+        'Claude is turned off on the Providers page. A SolidX chat could not start instead. No SolidX model is set up.');
+
+    await env.client.reconnect();
+    await env.settle();
+    const retry = env.sockets.at(-1);
+    assert.notEqual(retry, ws);
+    retry.open();
+    await env.settle();
+    assert.equal(retry.sent[0].action, 'start_session');
+    assert.equal(retry.sent[0].provider_chosen, undefined, 'the agent may pick its CLI again');
+    retry.frame({ type: 'session_started', session_id: 'claude-1', provider: 'claude' });
+    await env.settle();
+    assert.equal(env.statuses.at(-1), 'open');
+    assert.equal(env.client.refusalMessage, null);
+    assert.equal(events.some(event => event.type === 'Notice'), false);
+});
+
+test('a lost connection is not reported as a refusal', async () => {
+    const env = setup();
+    await env.ready();
+    env.client.block('connection_lost');
+    assert.equal(env.client.refusalMessage, null);
 });
 
 test('an expired chat whose provider was turned off restarts on SolidX and does not send the message there', async () => {
@@ -218,8 +258,6 @@ test('an expired chat whose provider was turned off restarts on SolidX and does 
     ws.frame({ type: 'error', data: { code: 'PROVIDER_UNAVAILABLE', error: 'Codex is turned off on the Providers page.' } });
     await env.settle();
     assert.notEqual(env.statuses.at(-1), 'blocked');
-    assert.equal(events.at(-1).type, 'Notice');
-    assert.match(events.at(-1).data.message, /Started a SolidX chat instead; your message was not sent\.$/);
     assert.equal(ws.sent.at(-1).action, 'start_session');
     assert.equal(ws.sent.at(-1).provider, 'solidx');
 
@@ -227,6 +265,8 @@ test('an expired chat whose provider was turned off restarts on SolidX and does 
     ws.frame({ type: 'session_started', session_id: 'native-2', provider: 'solidx' });
     await env.settle();
     assert.equal(ws.sent.length, sentBefore, 'the queued Codex message must not be sent to SolidX');
+    assert.equal(events.at(-1).type, 'Notice');
+    assert.match(events.at(-1).data.message, /Started a SolidX chat instead; your message was not sent\.$/);
 });
 
 test('a chat that opens on its own on a turned-off CLI agent insists on SolidX, so the agent does not put it back on the CLI', async () => {

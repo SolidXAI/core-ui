@@ -2,8 +2,10 @@ import React, { useEffect, useId, useRef } from "react";
 import styles from "./SolidAgent.module.css";
 
 /** A connection blocker belongs to this chat, without a portal or a page-wide focus trap. */
-export function AgentChatSurface({ blocked, resuming, onResume, signIn, children }: {
+export function AgentChatSurface({ blocked, refusal, resuming, onResume, signIn, children }: {
     blocked: boolean;
+    /** Why the agent refused to open this chat. Shown instead of the lost-connection text: the connection is fine. */
+    refusal?: string | null;
     resuming: boolean;
     onResume: () => void;
     signIn?: React.ReactNode;
@@ -36,15 +38,15 @@ export function AgentChatSurface({ blocked, resuming, onResume, signIn, children
             {blocked && <div ref={overlayRef} className={styles.connectionBlockerOverlay}
                 onKeyDown={(event) => { if (event.key === "Escape") event.stopPropagation(); }}>
                 <section className={styles.connectionBlocker} role="dialog" aria-labelledby={titleId} aria-describedby={descriptionId}>
-                    <h2 id={titleId} className={styles.connectionBlockerTitle}>Chat connection lost</h2>
+                    <h2 id={titleId} className={styles.connectionBlockerTitle}>{refusal ? "This chat couldn’t be opened" : "Chat connection lost"}</h2>
                     <p id={descriptionId} className={styles.connectionBlockerDescription}>
-                        This chat interface is unable to reach the agent runtime. This may be because you opened another browser tab with an agent chat instance.
+                        {refusal || "This chat interface is unable to reach the agent runtime. This may be because you opened another browser tab with an agent chat instance."}
                     </p>
-                    <p className={styles.connectionBlockerHint}>If so, and you’d like to continue chatting here, click Resume.</p>
+                    {!refusal && <p className={styles.connectionBlockerHint}>If so, and you’d like to continue chatting here, click Resume.</p>}
                     {signIn}
                     <div className={styles.connectionBlockerActions}>
                         <button ref={resumeRef} type="button" className={styles.connectionResume} onClick={onResume} disabled={resuming}>
-                            {resuming ? "Resuming…" : "Resume"}
+                            {refusal ? (resuming ? "Trying again…" : "Try again") : (resuming ? "Resuming…" : "Resume")}
                         </button>
                     </div>
                 </section>

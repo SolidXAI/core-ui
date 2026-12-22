@@ -67,14 +67,16 @@ test('the blocker stays inside its chat and leaves the host usable by pointer an
             function Fixture() {
                 const [blocked, setBlocked] = React.useState(false);
                 const [resuming, setResuming] = React.useState(false);
+                const [refusal, setRefusal] = React.useState(null);
                 const [clicks, setClicks] = React.useState(0);
                 return h('div', { id: 'shell' },
                     h('main', { id: 'host' },
                         h('button', { onClick: () => setClicks(n => n + 1) }, `Host action ${clicks}`),
                         h('button', { onClick: () => setBlocked(true) }, 'Disconnect'),
+                        h('button', { onClick: () => { setResuming(false); setRefusal('No SolidX model is set up.'); } }, 'Refuse'),
                         h('button', { onClick: () => { setBlocked(false); setResuming(false); } }, 'Complete resume')),
                     h('aside', { id: 'chat', className: 'root' }, h(AgentChatSurface, {
-                        blocked, resuming, onResume: () => setResuming(true),
+                        blocked, refusal, resuming, onResume: () => setResuming(true),
                     }, h('input', { placeholder: 'Chat composer' }), h('button', {}, 'Send message'))));
             }
             createRoot(document.getElementById('fixture')).render(h(Fixture));
@@ -118,5 +120,12 @@ test('the blocker stays inside its chat and leaves the host usable by pointer an
         assert.equal(await page.locator('.connectionBlockerOverlay').evaluate(node => node.scrollWidth <= node.clientWidth), true);
         await page.getByRole('button', { name: 'Resume', exact: true }).click();
         await expect(page.getByRole('button', { name: 'Resuming…', exact: true })).toBeDisabled();
+        // A refused chat shows the agent's reason, not the lost-connection text.
+        await page.getByRole('button', { name: 'Refuse', exact: true }).click();
+        const refused = page.getByRole('dialog', { name: 'This chat couldn’t be opened' });
+        await expect(refused).toContainText('No SolidX model is set up.');
+        await expect(refused).not.toContainText('another browser tab');
+        await refused.getByRole('button', { name: 'Try again', exact: true }).click();
+        await expect(refused.getByRole('button', { name: 'Trying again…', exact: true })).toBeDisabled();
     } finally { await browser.close(); }
 });
