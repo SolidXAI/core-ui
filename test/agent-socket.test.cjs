@@ -7,7 +7,8 @@ const ts = require('typescript');
 
 function setup({ hub = false, available = true } = {}) {
     const sockets = [], statuses = [], timers = new Set();
-    let authListener, authClears = 0, url = 'wss://runtime.example/ws/agent';
+    let authListener, authClears = 0, url = 'wss://runtime.example/ws/agent', userId = 'user-1';
+    const readAuth = () => url ? { wsUrl: url, agentToken: 'token', solidUserId: userId } : null;
     class WebSocket {
         static OPEN = 1;
         static CONNECTING = 0;
@@ -26,28 +27,29 @@ function setup({ hub = false, available = true } = {}) {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2021 },
     }).outputText;
     vm.runInNewContext(source, {
-        exports, WebSocket, console: { info() {}, warn() {}, error() {} },
+        exports, WebSocket, console: { info() {}, warn() {}, error() {}, debug() {} },
         setTimeout(callback) { timers.add(callback); return callback; },
         clearTimeout(callback) { timers.delete(callback); },
         require(specifier) {
             assert.equal(specifier, './agentAuth');
             return {
-                agentWsUrl: () => url,
-                loadAgentAuth: async () => ({ agentToken: 'token' }),
+                readStored: readAuth,
+                loadAgentAuth: async () => readAuth(),
                 isAgentProcessAvailable: async () => available,
                 clearAgentAuth() { authClears++; url = null; authListener(); },
                 onAgentAuthChange(_url, listener) { authListener = listener; return () => {}; },
             };
         },
     });
-    const client = new exports.AgentSocket('https://runtime.example', 'session-1', hub);
+    const client = new exports.AgentSocket('https://runtime.example', auth => auth.solidUserId === 'user-1' ? 'session-1' : null, hub);
     client.onStatus(status => statuses.push(status));
     const settle = () => new Promise(resolve => setImmediate(resolve));
     const acknowledge = socket => socket.frame({ type: 'session_started', session_id: 'session-1' });
     const ready = async () => { client.connect(); sockets.at(-1).open(); acknowledge(sockets.at(-1)); await settle(); };
     return { client, sockets, statuses, timers, ready, acknowledge, settle,
         authChanged: () => authListener(), authClears: () => authClears,
-        newAuth() { url = 'wss://new-worker.example/ws/agent'; authListener(); } };
+        newAuth() { url = 'wss://new-worker.example/ws/agent'; authListener(); },
+        switchUser(id) { userId = id; authListener(); } };
 }
 
 test('a dropped connection blocks immediately, with no automatic or send-triggered takeover', async () => {
@@ -143,6 +145,20 @@ test('a message awaiting auth when the socket drops cannot leak into a replaceme
     assert.deepEqual(env.sockets[1].sent.map(action => action.action), ['resume_session']);
 });
 
+test('changing accounts closes the old socket and only restores the current account session', async () => {
+    const env = setup();
+    await env.ready();
+    env.switchUser('user-2');
+    assert.equal(env.sockets[0].readyState, 3);
+    env.sockets[1].open();
+    await env.settle();
+    assert.deepEqual(env.sockets[1].sent.map(action => action.action), ['start_session']);
+
+    env.switchUser('user-1');
+    env.sockets[2].open();
+    await env.settle();
+    assert.equal(env.sockets[2].sent[0].session_id, 'session-1');
+});
 
 test('Resume bootstraps again when a cached AgentHub worker is unavailable', async () => {
     const env = setup({ hub: true, available: false });
@@ -265,4 +281,37 @@ test('reopening an expired session restarts with its saved reasoning and speed, 
     assert.equal(startFrame.action, 'start_session');
     assert.equal(startFrame.reasoning, undefined);
     assert.equal(startFrame.speed, undefined);
+});
+
+test('a late handshake reply for a discarded session cannot ready the new session or take its queued message', async () => {
+    const env = setup();
+    env.client.connect();
+    const ws = env.sockets[0];
+    ws.open(); // restores session-1 and sends resume_session; its session_started has not arrived yet
+    await env.settle();
+    env.client.newSession(); // e.g. a prefilled prompt that asks for a new chat
+    env.client.send({ action: 'message', session_id: '', content: 'plan this', source: 'prefill' });
+    await env.settle();
+    env.acknowledge(ws); // the late reply to the resume of session-1
+    await env.settle();
+    assert.equal(ws.sent.some(frame => frame.action === 'message'), false, 'the message must not go to the discarded session');
+    ws.frame({ type: 'session_started', session_id: 'session-2' });
+    await env.settle();
+    const messages = ws.sent.filter(frame => frame.action === 'message');
+    assert.equal(messages.length, 1);
+    assert.equal(messages[0].session_id, 'session-2');
+    assert.equal(env.client.currentSessionId, 'session-2');
+});
+
+test('newSession reports the messages it discards, and send reports whether it accepted a message', async () => {
+    const env = setup();
+    await env.ready();
+    const discarded = [];
+    env.client.onDiscarded(actions => discarded.push(...actions));
+    env.sockets[0].readyState = 0; // not writable: the message is queued
+    env.client.send({ action: 'message', session_id: 'session-1', content: 'queued' });
+    env.client.newSession();
+    assert.deepEqual(discarded.map(action => action.content), ['queued']);
+    env.client.close();
+    assert.equal(env.client.send({ action: 'message', session_id: 'x', content: 'late' }), false);
 });

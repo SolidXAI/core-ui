@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.1.24-beta.13] - 2026-12-22
+
+### Added
+
+- implement session storage management for agent runtime and chat components
+
+### Other
+
+- Agent chat: report messages that fail to send or are discarded
+- Agent SDK: solidAgent.stop() cancels the chat's current turn
+
 ## [0.1.24-beta.12] - 2026-12-18
 
 ### Added

@@ -2,7 +2,9 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { loadSession } from "../../../adapters/auth/storage";
+import { AppEvents, eventBus } from "../../../helpers/eventBus";
 import { SolidIcon, type SolidIconMeta, type SolidIconName } from "../../shad-cn-ui";
+import { readSavedSession, writeSavedSession } from "../solid-agent/client/agentSessionStorage";
 import styles from "./SolidAiChat.module.css";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -51,19 +53,11 @@ const RECONNECT_DELAY = 3000;
 const PAGE_SIZE = 50;
 
 // ── Session persistence ───────────────────────────────────────────────────────
-// Module-level vars survive sidebar collapse; localStorage survives hard reload.
-const LS_SESSION_ID = "solidx.ai.session_id";
-const LS_HISTORY_ID = "solidx.ai.history_session_id";
+const SESSION_STORAGE_SCOPE = "solidx.ai.last-session";
 
-function readLS(key: string): string | null {
-    try { return localStorage.getItem(key); } catch { return null; }
+function currentUserId(): string | number | null {
+    return loadSession()?.user?.id ?? null;
 }
-function writeLS(key: string, val: string | null) {
-    try { val ? localStorage.setItem(key, val) : localStorage.removeItem(key); } catch { /* ignore */ }
-}
-
-let _persistedSessionId: string | null = readLS(LS_SESSION_ID);
-let _historySessionId: string | null = readLS(LS_HISTORY_ID);
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -460,6 +454,8 @@ export const SolidAiChat: React.FC = () => {
     const sessionMenuRef = useRef<HTMLDivElement>(null);
     const scrollRef = useRef<HTMLDivElement>(null);
     const wsRef = useRef<WebSocket | null>(null);
+    const socketUserIdRef = useRef<string | number | null>(null);
+    const resumeSessionRef = useRef<{ sessionId: string; historySessionId?: string } | null | undefined>(undefined);
     const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const hasStreamedRef = useRef(false);
@@ -469,7 +465,7 @@ export const SolidAiChat: React.FC = () => {
     // Tracks the id of the current "live" event message so we can update it in-place.
     const liveEventIdRef = useRef<string | null>(null);
     const currentStepRef = useRef<number | null>(null);
-    const activeSessionIdRef = useRef<string | null>(_persistedSessionId);
+    const activeSessionIdRef = useRef<string | null>(null);
 
     // ── Close session menu on outside click ──────────────────────────────────
     useEffect(() => {
@@ -499,11 +495,13 @@ export const SolidAiChat: React.FC = () => {
 
     // ── History fetch ─────────────────────────────────────────────────────────
     const fetchHistory = useCallback(async (sid: string, page: number, prepend: boolean) => {
+        const userId = socketUserIdRef.current;
         setIsLoadingHistory(true);
         try {
             const res = await fetch(`${API_BASE}/api/agent/sessions/${sid}/messages?page=${page}&page_size=${PAGE_SIZE}`);
             if (!res.ok) return;
             const data = await res.json();
+            if (userId !== socketUserIdRef.current || userId !== currentUserId()) return;
             const fetched = processHistoryEvents(data.messages ?? []);
             if (prepend) {
                 prevScrollHeightRef.current = scrollRef.current?.scrollHeight ?? 0;
@@ -517,7 +515,7 @@ export const SolidAiChat: React.FC = () => {
         } catch {
             // silently skip
         } finally {
-            setIsLoadingHistory(false);
+            if (userId === socketUserIdRef.current) setIsLoadingHistory(false);
         }
     }, []);
 
@@ -525,13 +523,14 @@ export const SolidAiChat: React.FC = () => {
     const fetchSessions = useCallback(async () => {
         setIsLoadingSessions(true);
         try {
-            const userId = loadSession()?.user?.id ?? null;
+            const userId = currentUserId();
             const url = userId
                 ? `${API_BASE}/api/agent/sessions/history?user_id=${userId}`
                 : `${API_BASE}/api/agent/sessions/history`;
             const res = await fetch(url);
             if (!res.ok) return;
-            setSessions(await res.json());
+            const nextSessions = await res.json();
+            if (userId === currentUserId()) setSessions(nextSessions);
         } catch {
             // silently ignore
         } finally {
@@ -541,6 +540,26 @@ export const SolidAiChat: React.FC = () => {
 
     // ── WebSocket ─────────────────────────────────────────────────────────────
     const connectWebSocket = useCallback(() => {
+        const userId = currentUserId();
+        if (socketUserIdRef.current !== userId) {
+            const previous = wsRef.current;
+            wsRef.current = null;
+            previous?.close();
+            socketUserIdRef.current = userId;
+            resumeSessionRef.current = undefined;
+            activeSessionIdRef.current = null;
+            liveEventIdRef.current = null;
+            setIsConnected(false);
+            setSessionId(null);
+            setActiveHistoryId(null);
+            setMessages([]);
+            setSessions([]);
+            setInput("");
+            setIsProcessing(false);
+            setIsLoadingHistory(false);
+            setHasMoreHistory(false);
+            setHistoryPage(1);
+        }
         const state = wsRef.current?.readyState;
         if (state === WebSocket.OPEN || state === WebSocket.CONNECTING) return;
         intentionalCloseRef.current = false;
@@ -548,17 +567,23 @@ export const SolidAiChat: React.FC = () => {
         const ws = new WebSocket(WS_URL);
 
         ws.onopen = () => {
+            if (wsRef.current !== ws || userId !== currentUserId()) return;
             setIsConnected(true);
             if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
-            const userId = loadSession()?.user?.id ?? null;
-            if (_persistedSessionId) {
-                ws.send(JSON.stringify({ action: "resume_session", session_id: _persistedSessionId, user_id: userId }));
+            if (resumeSessionRef.current === undefined) {
+                resumeSessionRef.current = readSavedSession(SESSION_STORAGE_SCOPE, userId);
+            }
+            const savedSessionId = resumeSessionRef.current?.sessionId ?? null;
+            activeSessionIdRef.current = savedSessionId;
+            if (savedSessionId) {
+                ws.send(JSON.stringify({ action: "resume_session", session_id: savedSessionId, user_id: userId }));
             } else {
                 ws.send(JSON.stringify({ action: "start_session", user_id: userId }));
             }
         };
 
         ws.onmessage = (event) => {
+            if (wsRef.current !== ws || userId !== currentUserId()) return;
             try {
                 const data = JSON.parse(event.data);
 
@@ -601,12 +626,11 @@ export const SolidAiChat: React.FC = () => {
                         // Prefer the backend's history_session_id if provided.
                         // This fixes the "ID chaining" issue where resuming a restored session
                         // would create a new ID. We want to stick to the "original" ID for history.
-                        const historySid: string = data.history_session_id || sid;
+                        const saved = resumeSessionRef.current;
+                        const historySid: string = data.history_session_id || (saved?.sessionId === sid ? saved.historySessionId : undefined) || sid;
 
-                        _persistedSessionId = sid;
-                        _historySessionId = historySid;
-                        writeLS(LS_SESSION_ID, sid);
-                        writeLS(LS_HISTORY_ID, historySid);
+                        if (userId != null && userId !== "") resumeSessionRef.current = { sessionId: sid, historySessionId: historySid };
+                        writeSavedSession(SESSION_STORAGE_SCOPE, userId, sid, historySid);
                         setSessionId(sid);
                         activeSessionIdRef.current = sid;
                         setActiveHistoryId(historySid);
@@ -804,6 +828,7 @@ export const SolidAiChat: React.FC = () => {
         };
 
         ws.onclose = () => {
+            if (wsRef.current !== ws) return;
             setIsConnected(false);
             setSessionId(null);
             setIsProcessing(false);
@@ -815,7 +840,7 @@ export const SolidAiChat: React.FC = () => {
         };
 
         ws.onerror = () => {
-            setIsConnected(false);
+            if (wsRef.current === ws) setIsConnected(false);
         };
 
         wsRef.current = ws;
@@ -823,17 +848,27 @@ export const SolidAiChat: React.FC = () => {
 
     useEffect(() => {
         connectWebSocket();
+        const offUpdated = eventBus.on(AppEvents.SessionUpdated, connectWebSocket);
+        const offCleared = eventBus.on(AppEvents.SessionCleared, connectWebSocket);
+        const onStorage = () => {
+            if (socketUserIdRef.current !== currentUserId()) connectWebSocket();
+        };
+        window.addEventListener("storage", onStorage);
         return () => {
+            offUpdated();
+            offCleared();
+            window.removeEventListener("storage", onStorage);
             reconnectTimerRef.current && clearTimeout(reconnectTimerRef.current);
             intentionalCloseRef.current = true;
             wsRef.current?.close();
+            wsRef.current = null;
         };
     }, [connectWebSocket]);
 
     // ── Send message ──────────────────────────────────────────────────────────
     const handleSend = useCallback(() => {
         const trimmed = input.trim();
-        if (!trimmed || !isConnected || !sessionId || isProcessing) return;
+        if (!trimmed || !isConnected || !sessionId || isProcessing || socketUserIdRef.current !== currentUserId()) return;
 
         setIsProcessing(true);
         hasStreamedRef.current = false;
@@ -861,10 +896,10 @@ export const SolidAiChat: React.FC = () => {
 
     // ── Session actions ───────────────────────────────────────────────────────
     const handleNewChat = useCallback(() => {
-        _persistedSessionId = null;
-        _historySessionId = null;
-        writeLS(LS_SESSION_ID, null);
-        writeLS(LS_HISTORY_ID, null);
+        const userId = currentUserId();
+        if (socketUserIdRef.current !== userId) return;
+        resumeSessionRef.current = null;
+        writeSavedSession(SESSION_STORAGE_SCOPE, userId, null);
         liveEventIdRef.current = null;
         activeSessionIdRef.current = "__switching__";
         setMessages([]);
@@ -875,19 +910,18 @@ export const SolidAiChat: React.FC = () => {
         setHasMoreHistory(false);
         setHistoryPage(1);
         setShowSessionMenu(false);
-        const userId = loadSession()?.user?.id ?? null;
         wsRef.current?.send(JSON.stringify({ action: "start_session", user_id: userId }));
     }, []);
 
     const handleSelectSession = useCallback((targetSessionId: string) => {
+        const userId = currentUserId();
+        if (socketUserIdRef.current !== userId || wsRef.current?.readyState !== WebSocket.OPEN) return;
         if (targetSessionId === activeHistoryId) {
             setShowSessionMenu(false);
             return;
         }
-        _persistedSessionId = targetSessionId;
-        _historySessionId = targetSessionId;
-        writeLS(LS_SESSION_ID, targetSessionId);
-        writeLS(LS_HISTORY_ID, targetSessionId);
+        if (userId != null && userId !== "") resumeSessionRef.current = { sessionId: targetSessionId, historySessionId: targetSessionId };
+        writeSavedSession(SESSION_STORAGE_SCOPE, userId, targetSessionId, targetSessionId);
         liveEventIdRef.current = null;
         activeSessionIdRef.current = targetSessionId;
         setMessages([]);
@@ -897,7 +931,6 @@ export const SolidAiChat: React.FC = () => {
         setHasMoreHistory(false);
         setHistoryPage(1);
         setShowSessionMenu(false);
-        const userId = loadSession()?.user?.id ?? null;
         wsRef.current?.send(JSON.stringify({ action: "resume_session", session_id: targetSessionId, user_id: userId }));
     }, [activeHistoryId]);
 
@@ -926,10 +959,10 @@ export const SolidAiChat: React.FC = () => {
     }, [fetchSessions]);
 
     const handleLoadOlder = useCallback(() => {
-        const sid = _historySessionId ?? sessionId;
+        const sid = activeHistoryId ?? sessionId;
         if (!sid || isLoadingHistory) return;
         fetchHistory(sid, historyPage + 1, true);
-    }, [sessionId, isLoadingHistory, historyPage, fetchHistory]);
+    }, [activeHistoryId, sessionId, isLoadingHistory, historyPage, fetchHistory]);
 
     // ── Derived ───────────────────────────────────────────────────────────────
     const canSend = isConnected && !!sessionId && !!input.trim() && !isProcessing;

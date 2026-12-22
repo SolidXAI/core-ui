@@ -56,7 +56,7 @@ function setup(initialPath = '/admin/core/sales/order/list') {
         'components/core/solid-agent/client/agentSocket.ts': { AgentSocket: class {
             currentSessionId = 'host-session';
             constructor(_url, initialSessionId) { this.initialSessionId = initialSessionId; }
-            onEvent() { return noOp; } onStatus() { return noOp; } onSent() { return noOp; }
+            onEvent() { return noOp; } onStatus() { return noOp; } onSent() { return noOp; } onDiscarded() { return noOp; } accepting = true;
             setOnSessionExpired() {} connect() {} send(frame) { this.sent = frame; }
         } },
         'components/core/solid-agent/client/agentAuth.ts': { isExternalAgentAuth: () => false },

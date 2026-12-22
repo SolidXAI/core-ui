@@ -987,11 +987,23 @@ export function SolidAgentChat({
         if (autoSend && !signedIn) return;
         dispatch(agentPrefillConsumed());
         setShowHistory(false);
+        // TEMPORARY "[agent-prefill]" debug logs: see agentRuntime.ts / agentSocket.ts.
+        console.debug("[agent-prefill]", "chat:prefill", { autoSend, newSession, nonce, signedIn });
         if (newSession) {
             runtime.newChat();
             onInputsLocked?.(false);
         }
-        if (autoSend) void runtime.sendMessage(prompt, { ...inputContext, ...(context ?? {}) }, [], messageInputs, beforeSend, "prefill");
+        if (autoSend) {
+            // Never swallow a failed auto-sent prompt: the runtime has already told the host (messageFailed); here the
+            // tester sees the failure in the thread and gets the prompt back in the composer to send it again.
+            runtime.sendMessage(prompt, { ...inputContext, ...(context ?? {}) }, [], messageInputs, beforeSend, "prefill")
+                .catch((error) => {
+                    console.debug("[agent-prefill]", "chat:sendMessage failed", { message: error instanceof Error ? error.message : String(error) });
+                    onInputsLocked?.(false);
+                    runtime.showSendFailure(`The prompt could not be sent: ${error instanceof Error && error.message ? error.message : "unknown error"}. It is back in the message box so you can send it again.`);
+                    setSeed({ text: prompt, key: Date.now() });
+                });
+        }
         else setSeed({ text: prompt, key: nonce });
     }, [agent.prefill, signedIn, handlesPrefill, dispatch, runtime, inputContext, onInputsLocked, messageInputs, beforeSend]);
 

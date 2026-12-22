@@ -1,6 +1,7 @@
 import { eventBus } from "../../../../helpers/eventBus";
 import { getSolidStoreDispatch } from "../../../../redux/store/solidEntityApiPool";
 import { agentClosed, agentModeChanged, agentOpenRequested, agentSelected } from "../../../../redux/features/agentSlice";
+import { getAgentRuntime } from "../client/agentRuntime";
 import type { AgentContext, AgentEventSource, AgentRuntimeType, SolidAgentOpenOptions } from "../types";
 
 /**
@@ -14,6 +15,8 @@ export const SOLID_AGENT_EVENTS = {
     turnComplete: "solidAgent:turnComplete",
     widgetAction: "solidAgent:widgetAction",
     sessionChanged: "solidAgent:sessionChanged",
+    messageSent: "solidAgent:messageSent",
+    messageFailed: "solidAgent:messageFailed",
 } as const;
 
 export type SolidAgentEventName = keyof typeof SOLID_AGENT_EVENTS;
@@ -29,7 +32,24 @@ export type SolidAgentEventPayloads = {
         reasoning?: string | null;
         speed?: string | null;
     };
+    /** A user message was handed to the socket for `sessionId`, the session it is addressed to. */
+    messageSent: AgentEventSource & { sessionId: string | null; source: AgentMessageSource };
+    /** A message (auto-sent prompt or composer) could not be sent, or was thrown away before it went out. */
+    messageFailed: AgentEventSource & { source: AgentMessageSource; code: AgentMessageFailureCode; message: string };
 };
+
+export type AgentMessageSource = "composer" | "sdk" | "prefill" | "widget";
+
+export type AgentMessageFailureCode =
+    | "connection_blocked"
+    | "review_pending"
+    | "review_resuming"
+    | "context_preparation_failed"
+    | "preparation_cancelled"
+    | "attachment_upload_failed"
+    | "runtime_closed"
+    | "discarded_by_new_session"
+    | "send_failed";
 
 /** A mounted chat observes only the runtime it owns, even before it has a session ID. */
 export function onAgentConversationEvent<E extends SolidAgentEventName>(
@@ -70,6 +90,10 @@ export const solidAgent = {
     },
     close() {
         dispatch(agentClosed());
+    },
+    /** Stops the turn the chat is working on, as its Stop button does. Does nothing when no session is open. */
+    stop() {
+        getAgentRuntime()?.cancel();
     },
     /** Subscribes to chat events; returns an unsubscribe function. */
     on<E extends SolidAgentEventName>(event: E, handler: (payload: SolidAgentEventPayloads[E]) => void) {

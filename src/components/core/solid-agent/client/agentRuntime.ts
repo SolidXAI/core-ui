@@ -17,7 +17,7 @@ import {
 import { historyToItems, isSameAssistantContent, normalizeAgentFrame } from "../agentEvents";
 import { parseWidgetListContent } from "../thread/inlineWidget";
 import { humanReviewAllowsChoice, humanReviewId, isAcpApproval } from "../humanReview";
-import { SOLID_AGENT_EVENTS } from "../sdk/solidAgent";
+import { SOLID_AGENT_EVENTS, type AgentMessageFailureCode, type AgentMessageSource } from "../sdk/solidAgent";
 import { createMessageContext, mergeMessageContexts } from "./agentMessageContext";
 import { emitBeforeUserMessageSend, type BeforeUserMessageSendContribution } from "./beforeUserMessageSend";
 import { emitAgentPublicEvent, type AgentPublicEventName, type AgentPublicEventPayloads } from "./agentPublicEvents";
@@ -26,6 +26,7 @@ import { fetchToolFileMedia, resolveAttachmentMedia } from "./agentAttachmentMed
 import { AgentBrowserChannel } from "./agentBrowser";
 import { clearAllAgentAuth, isExternalAgentAuth } from "./agentAuth";
 import { fetchSessionHistory, uploadAgentAttachments } from "./agentRest";
+import { readSavedSession, writeSavedSession } from "./agentSessionStorage";
 import { AgentSocket } from "./agentSocket";
 import { agentIdOf, agentNameOf } from "./agentUrls";
 
@@ -41,31 +42,11 @@ let conversationSequence = 0;
 type Dispatch = (action: any) => any;
 type GetAgentState = () => AgentState | undefined;
 
-/** Preserve existing AgentHub host keys; private chats must never resume the host session.
- * Retired SolidX storage is left untouched and is never used for AgentHub. */
-function sessionKey(agentRuntime: AgentRuntimeType, agentUrl: string, ownerKey?: string, host = false) {
-    const agentId = agentIdOf(agentUrl);
-    const agentName = agentNameOf(agentUrl);
-    const agentQualifier = agentName ?? agentId;
-    const surface = host ? "" : ".embedded";
-    const ownerSuffix = ownerKey ? `.${encodeURIComponent(ownerKey)}` : "";
-    return agentQualifier === undefined ? `solid-agent.${agentRuntime}${surface}${ownerSuffix}.session_id` : `solid-agent.${agentRuntime}.${agentQualifier}${surface}${ownerSuffix}.session_id`;
-}
-
-function readSessionId(key: string): string | null {
-    try {
-        return localStorage.getItem(key);
-    } catch {
-        return null;
-    }
-}
-
-function writeSessionId(key: string, id: string | null) {
-    try {
-        id ? localStorage.setItem(key, id) : localStorage.removeItem(key);
-    } catch {
-        // Storage blocked (private mode); the session just won't survive a reload.
-    }
+function sessionStorageScope(agentRuntime: AgentRuntimeType, agentUrl: string, isHostConversation: boolean) {
+    const agentQualifier = agentNameOf(agentUrl) ?? agentIdOf(agentUrl);
+    const agentSuffix = agentQualifier === undefined ? "" : `.${agentQualifier}`;
+    const surface = isHostConversation ? "" : ".embedded";
+    return `solid-agent.${agentRuntime}${agentSuffix}${surface}.last-session`;
 }
 
 export function getStoredProvider(): string {
@@ -142,6 +123,17 @@ export function setStoredSessionOptions(
 /** Linking tool files to their event can lag the live ToolResult frame by a moment. */
 const TOOL_FILE_RETRY_MS = [0, 1500, 4000];
 
+/** A message that could not be sent, with a code the host can act on (see the `messageFailed` SDK event). */
+export class AgentSendError extends Error {
+    constructor(readonly code: AgentMessageFailureCode, message: string) {
+        super(message);
+        this.name = "AgentSendError";
+    }
+}
+
+// TEMPORARY (debugging the stuck prefilled prompt): remove with the "[agent-prefill]" logs in SolidAgentChat and agentSocket.
+const prefillDebug = (step: string, detail?: Record<string, unknown>) => console.debug?.("[agent-prefill]", step, detail ?? {});
+
 export class AgentRuntime {
     readonly socket: AgentSocket;
     /** Live view and control of the session's browser (AgentHub browser tools). */
@@ -165,7 +157,8 @@ export class AgentRuntime {
     private loadingHistoryPages = new Map<string, number>();
     private loadedHistoryPages = new Set<string>();
 
-    private readonly sessionKey: string;
+    private sessionStorageScope = "";
+    private sessionUserId: string | null = null;
 
     constructor(
         readonly agentUrl: string,
@@ -173,11 +166,10 @@ export class AgentRuntime {
         private getState: GetAgentState,
         readonly agentRuntime: AgentRuntimeType = "agentHub",
         private persistSession = true,
-        sessionOwnerKey?: string,
         readonly agentName?: string,
         readonly isHostConversation = false,
     ) {
-        this.sessionKey = sessionKey(agentRuntime, agentUrl, sessionOwnerKey, isHostConversation);
+        const scope = sessionStorageScope(agentRuntime, agentUrl, isHostConversation);
         const initialProvider = getStoredProvider();
         const initialModel = getStoredModel(initialProvider);
         const initialOptions: AgentSessionOptions = {
@@ -187,7 +179,20 @@ export class AgentRuntime {
         };
         this.socket = new AgentSocket(
             agentUrl,
-            persistSession ? readSessionId(this.sessionKey) : null,
+            (auth, ownerChanged) => {
+                const agentUserId = auth.user?.id == null ? null : String(auth.user.id);
+                this.sessionUserId = auth.solidUserId || agentUserId;
+                this.sessionStorageScope = auth.solidUserId ? `${scope}.host.${encodeURIComponent(agentUserId ?? "")}` : `${scope}.agent`;
+                const sessionId = persistSession ? readSavedSession(this.sessionStorageScope, this.sessionUserId)?.sessionId ?? null : null;
+                this.hadPriorSession = !!sessionId;
+                if (ownerChanged) {
+                    this.resetSessionState();
+                    this.dispatch(agentThreadReset({ loadingHistory: !!sessionId }));
+                } else if (sessionId && this.getState()?.items.length === 0) {
+                    this.dispatch(agentHistoryLoadingChanged(true));
+                }
+                return sessionId;
+            },
             true,
             initialProvider,
             initialModel,
@@ -196,19 +201,11 @@ export class AgentRuntime {
         );
         this.browser = new AgentBrowserChannel(this.socket);
         this.socket.setOnSessionExpired(() => {
-            this.browser.reset();
-            if (this.persistSession) writeSessionId(this.sessionKey, null);
-            if (this.frame != null) {
-                cancelAnimationFrame(this.frame);
-                this.frame = null;
-            }
-            this.pendingDelta = "";
-            this.responseStarted = false;
+            this.saveSession(null);
+            this.hadPriorSession = false;
+            this.resetSessionState();
             this.dispatch(agentThreadReset());
         });
-        this.hadPriorSession = !!this.socket.currentSessionId;
-        if (this.hadPriorSession && this.getState()?.items.length === 0)
-            this.dispatch(agentHistoryLoadingChanged(true));
         this.unsubscribers.push(
             this.socket.onEvent((frame) => this.handleFrame(frame)),
             this.socket.onStatus((status) => {
@@ -221,7 +218,20 @@ export class AgentRuntime {
             }),
             this.socket.onStatus((status) => this.publish("onConnectionStateChanged", { state: status })),
             this.socket.onSent((action) => {
-                if (action.action === "message") this.publish("onAfterUserMessageSend", { sessionId: action.session_id, source: action.source ?? "composer", deliveryStage: "sent" });
+                if (action.action !== "message") return;
+                const source = (action.source ?? "composer") as AgentMessageSource;
+                this.publish("onAfterUserMessageSend", { sessionId: action.session_id, source, deliveryStage: "sent" });
+                prefillDebug("messageSent", { source, sessionId: action.session_id });
+                eventBus.emit(SOLID_AGENT_EVENTS.messageSent, { sessionId: action.session_id ?? null, source, agentType: this.agentRuntime, ...this.eventSource });
+            }),
+            this.socket.onDiscarded((actions) => {
+                for (const action of actions) {
+                    if (action.action !== "message") continue;
+                    const source = (action.source ?? "composer") as AgentMessageSource;
+                    const message = "Your message was discarded because a new chat started before it could be sent.";
+                    this.reportMessageFailed(source, "discarded_by_new_session", message);
+                    this.showSendFailure(message);
+                }
             }),
         );
         this.socket.connect();
@@ -232,6 +242,23 @@ export class AgentRuntime {
         this.getState = getState;
     }
 
+    private saveSession(sessionId: string | null) {
+        if (this.persistSession) writeSavedSession(this.sessionStorageScope, this.sessionUserId, sessionId);
+    }
+
+    private resetSessionState() {
+        this.refreshAfterReconnect = false;
+        this.browser.reset();
+        this.resetHistoryLoads();
+        this.preparationControllers.forEach((controller) => controller.abort());
+        if (this.frame != null) {
+            cancelAnimationFrame(this.frame);
+            this.frame = null;
+        }
+        this.pendingDelta = "";
+        this.responseStarted = false;
+    }
+
     /**
      * Uploads files into SolidX media storage first, then sends their IDs with the socket message.
      */
@@ -240,16 +267,48 @@ export class AgentRuntime {
         context?: AgentContext,
         attachments: AgentAttachment[] = [],
         inputs?: Record<string, unknown>,
-        beforeSend?: (request: { text: string; source: "composer" | "sdk" | "prefill" | "widget"; attachments: Array<{ name: string; mimeType: string; size: number }> }, signal: AbortSignal) => Promise<AgentMessageContext | AgentContext | undefined>,
-        source: "composer" | "sdk" | "prefill" | "widget" = "composer",
+        beforeSend?: (request: { text: string; source: AgentMessageSource; attachments: Array<{ name: string; mimeType: string; size: number }> }, signal: AbortSignal) => Promise<AgentMessageContext | AgentContext | undefined>,
+        source: AgentMessageSource = "composer",
+        widgetReply?: { widgetId: string; value: unknown },
+        onAttachmentUploadChange?: (uploading: boolean) => void,
+    ) {
+        try {
+            await this.deliverMessage(text, context, attachments, inputs, beforeSend, source, widgetReply, onAttachmentUploadChange);
+        } catch (error) {
+            // Whatever the cause, the host hears about it; the caller still gets the throw to show next to its own input.
+            this.reportMessageFailed(source, error instanceof AgentSendError ? error.code : "send_failed",
+                typeof (error as Error)?.message === "string" && (error as Error).message ? (error as Error).message : "The message could not be sent.");
+            throw error;
+        }
+    }
+
+    private reportMessageFailed(source: AgentMessageSource, code: AgentMessageFailureCode, message: string) {
+        prefillDebug("messageFailed", { source, code, message });
+        eventBus.emit(SOLID_AGENT_EVENTS.messageFailed, { source, code, message, agentType: this.agentRuntime, ...this.eventSource });
+    }
+
+    /** Shows a send failure in the chat thread, so a prompt the tester never saw leave is not lost without a trace. */
+    showSendFailure(message: string) {
+        this.dispatch(agentEventReceived(normalizeAgentFrame({ type: AgentEventTypes.error, data: { error: message } })));
+    }
+
+    private async deliverMessage(
+        text: string,
+        context: AgentContext | undefined,
+        attachments: AgentAttachment[],
+        inputs: Record<string, unknown> | undefined,
+        beforeSend: Parameters<AgentRuntime["sendMessage"]>[4] | undefined,
+        source: AgentMessageSource,
         widgetReply?: { widgetId: string; value: unknown },
         onAttachmentUploadChange?: (uploading: boolean) => void,
     ) {
         const content = text;
         if (!content.trim() && !attachments.length) return;
-        if (this.getState()?.connection === "blocked") throw new Error("Resume the connection before sending a message.");
-        if (this.getState()?.pendingReview) throw new Error("Answer the agent’s pending request first.");
-        if (this.getState()?.reviewResuming) throw new Error("The agent is resuming after your response.");
+        prefillDebug("sendMessage:start", { source, sessionId: this.socket.currentSessionId, connection: this.getState()?.connection, pendingReview: !!this.getState()?.pendingReview });
+        if (this.disposed) throw new AgentSendError("runtime_closed", "The chat was closed before the message could be sent.");
+        if (this.getState()?.connection === "blocked") throw new AgentSendError("connection_blocked", "Resume the connection before sending a message.");
+        if (this.getState()?.pendingReview) throw new AgentSendError("review_pending", "Answer the agent’s pending request first.");
+        if (this.getState()?.reviewResuming) throw new AgentSendError("review_resuming", "The agent is resuming after your response.");
         const controller = new AbortController();
         this.preparationControllers.add(controller);
         let messageContext: AgentMessageContext | undefined;
@@ -282,11 +341,12 @@ export class AgentRuntime {
             );
         } catch (error) {
             this.publish("onUserMessageFailed", { stage: "context", code: "context_preparation_failed", retryable: true });
-            throw error;
+            throw new AgentSendError(controller.signal.aborted ? "preparation_cancelled" : "context_preparation_failed",
+                typeof (error as Error)?.message === "string" && (error as Error).message ? (error as Error).message : "The message could not be prepared.");
         } finally {
             this.preparationControllers.delete(controller);
         }
-        if (controller.signal.aborted) throw new Error("Message preparation was cancelled.");
+        if (controller.signal.aborted) throw new AgentSendError("preparation_cancelled", "Message preparation was cancelled.");
         let uploaded: AgentUploadedAttachment[] = [];
         if (attachments.length) {
             onAttachmentUploadChange?.(true);
@@ -298,9 +358,10 @@ export class AgentRuntime {
         }
         if (uploaded.length !== attachments.length) {
             this.publish("onUserMessageFailed", { stage: "upload", code: "attachment_upload_failed", retryable: true });
-            throw new Error("SolidX did not confirm every uploaded file. Please retry.");
+            throw new AgentSendError("attachment_upload_failed", "SolidX did not confirm every uploaded file. Please retry.");
         }
-        if (this.getState()?.connection === "blocked") throw new Error("Resume the connection before sending a message.");
+        if (this.disposed || !this.socket.accepting) throw new AgentSendError("runtime_closed", "The chat was closed before the message could be sent.");
+        if (this.getState()?.connection === "blocked") throw new AgentSendError("connection_blocked", "Resume the connection before sending a message.");
         this.publish("onUserMessageQueued", { source, hasAttachments: attachments.length > 0,
             contextNamespaces: messageContext ? Object.keys(messageContext.namespaces) : [] });
         this.responseStarted = false;
@@ -309,6 +370,7 @@ export class AgentRuntime {
             ...(uploaded[index] ? { mediaId: uploaded[index].id } : {}),
         }));
         this.dispatch(agentUserMessageAdded({ text: content, attachments: displayAttachments, messageContext }));
+        prefillDebug("sendMessage:handoff", { source, sessionId: this.socket.currentSessionId });
         this.socket.send({
             action: "message",
             session_id: this.socket.currentSessionId ?? "",
@@ -363,7 +425,7 @@ export class AgentRuntime {
             this.frame = null;
         }
         this.pendingDelta = "";
-        const sessionId = this.socket.currentSessionId || readSessionId(this.sessionKey);
+        const sessionId = this.socket.currentSessionId;
         if (sessionId) {
             this.publish("onCancelRequested", { sessionId });
             this.socket.send({ action: "cancel", session_id: sessionId });
@@ -380,7 +442,7 @@ export class AgentRuntime {
         this.publish("onNewChatRequested", { sessionId: this.socket.currentSessionId });
         this.hadPriorSession = false;
         this.resetHistoryLoads();
-        if (this.persistSession) writeSessionId(this.sessionKey, null);
+        this.saveSession(null);
         if (provider) setStoredProviderAndModel(provider, model);
         if (provider && opts) setStoredSessionOptions(provider, opts);
         this.browser.reset();
@@ -407,7 +469,7 @@ export class AgentRuntime {
         this.hadPriorSession = true;
         this.resetHistoryLoads();
         this.historySessionId = sessionId;
-        if (this.persistSession) writeSessionId(this.sessionKey, sessionId);
+        this.saveSession(sessionId);
         this.browser.reset();
         const shouldBeWorking = isRunning ?? this.getState()?.working ?? false;
         this.dispatch(agentThreadReset({ loadingHistory: true, historySessionId: sessionId, working: shouldBeWorking }));
@@ -627,7 +689,7 @@ export class AgentRuntime {
             const model = event.frame.model ?? event.eventData.model ?? this.socket.currentModel ?? null;
             const reasoning = event.frame.reasoning ?? event.eventData.reasoning ?? null;
             const speed = event.frame.speed ?? event.eventData.speed ?? null;
-            if (this.persistSession && sessionId) writeSessionId(this.sessionKey, sessionId);
+            if (sessionId) this.saveSession(sessionId);
             if (provider) {
                 setStoredProviderAndModel(provider, model ?? undefined);
                 const optsToStore: AgentSessionOptions = {};
@@ -710,7 +772,7 @@ export function ensureAgentRuntime(
     if (agentChanged) {
         dispatch(agentThreadReset());
     }
-    runtime = new AgentRuntime(agentUrl, dispatch, getState, agentRuntime, true, undefined, agentName, true);
+    runtime = new AgentRuntime(agentUrl, dispatch, getState, agentRuntime, true, agentName, true);
     return runtime;
 }
 
