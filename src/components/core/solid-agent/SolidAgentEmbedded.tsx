@@ -8,6 +8,7 @@ import { useAdminInputContext, type AgentInputContext } from "./useAdminInputCon
 import type { AgentInputDefinition } from "./embed/agentEmbedProtocol";
 import type { BeforeUserMessageSendRequest, EmbedMessageContext } from "./embed/agentEmbedProtocol";
 import type { AgentWorkspaceControls } from "./embed/agentWorkspace";
+import type { AgentPublicEvent } from "./client/agentPublicEvents";
 
 type SharedProps = {
     title?: string;
@@ -41,6 +42,14 @@ type SharedProps = {
         onClose: () => void;
     };
     workspaceControls?: AgentWorkspaceControls;
+    /** Sent once in a new conversation when the user is signed in; `key` is never sent twice in this tab. */
+    initialPrompt?: { text: string; key: string };
+    /** Opens this session (with its history) instead of the saved last one; wins over `initialPrompt`. */
+    initialSessionId?: string;
+    /** Starts a new session instead of the saved last one when there is no `initialSessionId`. */
+    startFresh?: boolean;
+    /** Every public event of this chat's own conversation. */
+    onAgentEvent?: (event: AgentPublicEvent) => void;
 };
 
 type Props = SharedProps & {
@@ -101,7 +110,8 @@ export function SolidAgentEmbedded(props: Props) {
                 sessionOwnerKey={props.externalEmbed?.sessionOwnerKey}
                 beforeSend={props.externalEmbed?.beforeSend}
                 embedded suggestions={suggestions} windowControls={windowControls} workspaceControls={props.workspaceControls}
-                onSignOut={props.externalEmbed ? undefined : windowControls?.onClose} />
+                onSignOut={props.externalEmbed ? undefined : windowControls?.onClose}
+                initialPrompt={props.initialPrompt} initialSessionId={props.initialSessionId} startFresh={props.startFresh} onAgentEvent={props.onAgentEvent} />
         </div>
     );
 }

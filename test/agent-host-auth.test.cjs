@@ -206,7 +206,7 @@ test('agent role denials explain agent Roles setup separately from user API-key 
     setPost(async () => { throw { response: { status: 403, data: { data: { reason: 'AGENT_ROLE_REQUIRED', message: 'untrusted detail' } } } }; });
     const failure = await auth.signInWithHostSession(agentUrl);
     assert.equal(failure.reason, 'AGENT_ROLE_REQUIRED');
-    assert.match(failure.error, /Roles tab/);
-    assert.match(failure.error, /save and activate/);
+    assert.match(failure.error, /Settings > Access/);
+    assert.match(failure.error, /save and publish/);
     assert.doesNotMatch(failure.error, /untrusted detail/);
 });

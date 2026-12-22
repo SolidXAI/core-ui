@@ -594,6 +594,10 @@ export { SolidAgentChatItem, getDefaultChatWidgetName } from './components/core/
 export { getChatWidgetData } from './components/core/solid-agent/widgets/chatWidgetUtils';
 export { DefaultAgentUserTurnCompletionWidget } from './components/core/solid-agent/widgets/DefaultAgentUserTurnCompletionWidget';
 export { disposeAgentRuntime } from './components/core/solid-agent/client/agentRuntime';
+export { onAgentPublicEvent } from './components/core/solid-agent/client/agentPublicEvents';
+export type { AgentPublicEvent, AgentPublicEventName, AgentPublicEventPayloads } from './components/core/solid-agent/client/agentPublicEvents';
+export { resolveAdminNavigationIntent } from './components/core/solid-agent/client/agentNavigation';
+export type { AdminNavigationIntentResolution } from './components/core/solid-agent/client/agentNavigation';
 export { signInWithApiKey, clearAgentAuth, clearAllAgentAuth } from './components/core/solid-agent/client/agentAuth';
 export { default as agentReducer } from './redux/features/agentSlice';
 export { DefaultAgentBrowserPanelWidget } from './components/core/solid-agent/browser/DefaultAgentBrowserPanelWidget';

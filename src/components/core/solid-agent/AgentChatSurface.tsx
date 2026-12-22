@@ -17,11 +17,14 @@ export function AgentChatSurface({ blocked, resuming, onResume, signIn, children
 
     useEffect(() => {
         if (!blocked) return;
+        const content = contentRef.current;
         const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-        const wasInChat = !!previous && !!contentRef.current?.contains(previous);
+        const wasInChat = !!previous && !!content?.contains(previous);
+        content?.setAttribute("inert", "");
         if (wasInChat || previous === document.body) resumeRef.current?.focus();
         const overlay = overlayRef.current;
         return () => {
+            content?.removeAttribute("inert");
             // A user working elsewhere in the host should keep their focus there.
             const focusStayedHere = document.activeElement === document.body || !!overlay?.contains(document.activeElement);
             if (wasInChat && focusStayedHere && previous?.isConnected) previous.focus();
@@ -30,7 +33,7 @@ export function AgentChatSurface({ blocked, resuming, onResume, signIn, children
 
     return (
         <div className={styles.chatSurface}>
-            <div ref={contentRef} className={styles.chatSurfaceContent} inert={blocked} aria-hidden={blocked || undefined}>
+            <div ref={contentRef} className={styles.chatSurfaceContent} aria-hidden={blocked || undefined}>
                 {children}
             </div>
             {blocked && <div ref={overlayRef} className={styles.connectionBlockerOverlay}

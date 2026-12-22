@@ -5,6 +5,7 @@ import { useSession } from "../../hooks/useSession";
 import { useEffect, useRef, useState } from "react";
 import { useDispatch } from "react-redux";
 import NavbarTwoMenu from "./navbar-two-menu";
+import { SolidMenuItemIcon } from "./SolidMenuItemIcon";
 import UserProfileMenu from "./user-profile-menu";
 import { SolidButton } from "../shad-cn-ui";
 import { SolidIcon } from "../shad-cn-ui/SolidIcon";
@@ -20,10 +21,13 @@ const NavbarOne = () => {
     const [searchTerm, setSearchTerm] = useState("");
 
     useEffect(() => {
-        if (menu) {
-            setCurrentMenu(menu && menu.data.length > 0 && menu.data.filter((m: any) => m.key === env("NEXT_PUBLIC_DEFAULT_MENU_KEY"))[0]?.children);
-            setCurrentMainMenu(menu && menu.data.length > 0 && menu.data.filter((m: any) => m.key === env("NEXT_PUBLIC_DEFAULT_MENU_KEY"))[0]?.title)
-        }
+        const sections = menu?.data ?? [];
+        const defaultMenuKey = env("NEXT_PUBLIC_DEFAULT_MENU_KEY");
+        const defaultSection = sections.find((section: any) => section.key === defaultMenuKey)
+            ?? sections.find((section: any) => defaultMenuKey && section.moduleKey === defaultMenuKey)
+            ?? sections[0];
+        setCurrentMenu(defaultSection?.children);
+        setCurrentMainMenu(defaultSection?.title);
     }, [menu])
 
     const { data } = useSession();
@@ -99,14 +103,15 @@ const NavbarOne = () => {
                                     className={`menu-item ${currentMainMenu === m.title ? "active-menu-image" : ""}`}
                                 >
                                     <a onClick={() => handleMenu(m)}>
-                                        <img
-                                            style={{ cursor: "pointer", width: '30px' }}
-                                            // src={currentMainMenu === m.title ? `/images/${m.title.toLocaleLowerCase()}-active.svg` : `/images/${m.title.toLocaleLowerCase()}.svg`}
-                                            // src={`/images/menu/${m.title}.svg`}
-                                            src={m.icon.startsWith("/") ? m.icon : `${env("API_URL")}/${m.icon}`}
-                                            // src={`/images/menu/app-builder.svg`}
-                                            alt="Solid"
-                                        />
+                                        {m.iconName ? (
+                                            <SolidMenuItemIcon item={{ icon: m.iconName }} size={30} />
+                                        ) : m.icon ? (
+                                            <img
+                                                style={{ cursor: "pointer", width: "30px" }}
+                                                src={m.icon.startsWith("/") ? m.icon : `${env("API_URL")}/${m.icon}`}
+                                                alt="Solid"
+                                            />
+                                        ) : null}
                                     </a>
                                 </div>
                             ))}

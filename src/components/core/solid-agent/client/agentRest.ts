@@ -1,5 +1,4 @@
 import { clearAgentAuth, loadAgentAuth, isExternalAgentAuth, renewExternalAgentAuth } from "./agentAuth";
-import { toHttpBase, agentIdOf } from "./agentUrls";
 import type { AgentUploadedAttachment, AgentModelAssignments, AgentProviderInfo, ProviderModelInfo, AgentSessionRuntime } from "../types";
 
 export const HISTORY_PAGE_SIZE = 50;
@@ -119,29 +118,7 @@ export function fetchAgentConfigVersionStatus(agentUrl: string) {
 /** Model labels reported by the connected agent backend (never provider credentials). */
 export async function fetchAgentModelAssignments(agentUrl: string): Promise<AgentModelAssignments | null> {
     try {
-        const auth = await loadAgentAuth(agentUrl);
-        const aid = agentIdOf(agentUrl);
-        const headers: Record<string, string> = {};
-        if (auth?.agentToken) headers.Authorization = `Bearer ${auth.agentToken}`;
-
-        if (auth?.httpUrl) {
-            const workerUrl = `${auth.httpUrl.replace(/\/$/, "")}/api/agent/models`;
-            try {
-                const res = await fetch(workerUrl, { headers, cache: "no-store" });
-                if (res.ok) {
-                    const data = ((await res.json()) as AgentModelAssignments) ?? null;
-                    if (data && (data.reasoning || data.fast)) return data;
-                }
-            } catch {
-                // fallback to manager url
-            }
-        }
-
-        const managerBase = toHttpBase(agentUrl).replace(/\/$/, "");
-        const managerUrl = aid !== undefined ? `${managerBase}/api/agent/models?agentId=${aid}` : `${managerBase}/api/agent/models`;
-        const mRes = await fetch(managerUrl, { headers, cache: "no-store" });
-        if (!mRes.ok) return null;
-        return ((await mRes.json()) as AgentModelAssignments) ?? null;
+        return await agentFetch<AgentModelAssignments>(agentUrl, "/api/agent/models", { cache: "no-store" });
     } catch {
         return null;
     }
@@ -265,9 +242,10 @@ export async function fetchProviderModels(agentUrl: string, providerId: string):
     const key = `${agentUrl}::${providerId}`;
     try {
         const auth = await loadAgentAuth(agentUrl);
-        const baseUrl = (auth?.httpUrl || agentUrl).replace(/\/$/, "");
-        const headers: Record<string, string> = {};
-        if (auth?.agentToken) headers.Authorization = `Bearer ${auth.agentToken}`;
+        // Only the agent's own process serves this, and its address is known after sign-in.
+        if (!auth) return getCachedProviderModels(agentUrl, providerId);
+        const baseUrl = auth.httpUrl.replace(/\/$/, "");
+        const headers = { Authorization: `Bearer ${auth.agentToken}` };
         const res = await fetch(`${baseUrl}/api/agent/providers/${encodeURIComponent(providerId)}/models`, { headers });
         if (!res.ok) return getCachedProviderModels(agentUrl, providerId);
         const data = (await res.json()) as ProviderModelsResponse;

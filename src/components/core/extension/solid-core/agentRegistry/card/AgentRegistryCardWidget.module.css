@@ -239,6 +239,12 @@
   color: #b45309;
 }
 
+.status_proposed {
+  border-color: color-mix(in srgb, #7c3aed 24%, transparent);
+  background: color-mix(in srgb, #7c3aed 10%, var(--surface-card, #fff));
+  color: #6d28d9;
+}
+
 .status_disabled,
 .status_inactive {
   border-color: color-mix(in srgb, #64748b 24%, transparent);

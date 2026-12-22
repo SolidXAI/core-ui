@@ -9,11 +9,11 @@ import { useAgentAvailability } from "./useAgentAvailability";
 import { useAdminInputContext } from "./useAdminInputContext";
 import type { BeforeUserMessageSendRequest } from "./embed/agentEmbedProtocol";
 import { onAgentPublicEvent } from "./client/agentPublicEvents";
+import { resolveAdminNavigationIntent } from "./client/agentNavigation";
 import { createMessageContext } from "./client/agentMessageContext";
 import { withAgent } from "./client/agentUrls";
 import { createSolidEntityApi } from "../../../redux/api/solidEntityApi";
 import type { AgentMessageContext, AgentMode } from "./types";
-import { buildAdminCustomPath, buildAdminDashboardPath, buildAdminModelViewPath, buildAdminRecordFormPath } from "../../../helpers/routePaths";
 import { requestAdminViewRefresh } from "../../../helpers/adminViewRefresh";
 
 const PREFS_KEY = "solid-agent.window";
@@ -134,38 +134,9 @@ export default function SolidAgentHost() {
             if (event !== "onAgentNavigationRequested" || !isHostConversation) return;
             if (!payload.sessionId || payload.sessionId !== sessionIdRef.current) return;
             if (_DEBUG_AGENT_EVENTS) console.log(`[SolidAgentHost] ${event}`, payload);
-            if (payload.schemaVersion !== 1 || payload.kind !== "navigation" || payload.domain !== "solidx.admin") return;
-
-            const { operation, scope, moduleName, modelName, viewName, recordId, dashboardName, customRoute } = payload.payload;
-            if (typeof moduleName !== "string" || typeof viewName !== "string") return;
-            if (!/^[A-Za-z0-9_-]+$/.test(moduleName.trim())) return;
-            if (operation === "refresh") {
-                if (typeof modelName !== "string" || !/^[A-Za-z0-9_-]+$/.test(modelName.trim())) return;
-                if (scope === "collection" && ["list", "tree", "kanban", "card"].includes(viewName)) {
-                    requestAdminViewRefresh({ moduleName, modelName, viewName: viewName as "list" | "tree" | "kanban" | "card", scope });
-                } else if (scope === "record" && viewName === "form" && (typeof recordId === "string" || typeof recordId === "number")) {
-                    const refreshRecordId = String(recordId);
-                    if (!/^[A-Za-z0-9_-]+$/.test(refreshRecordId)) return;
-                    requestAdminViewRefresh({ moduleName, modelName, viewName, scope, recordId: refreshRecordId });
-                }
-                return;
-            }
-            if (operation !== undefined && operation !== "navigate") return;
-            let path = "";
-            if (viewName === "dashboard" && typeof dashboardName === "string") {
-                path = buildAdminDashboardPath({ moduleName, dashboardName });
-            } else if (viewName === "custom" && typeof customRoute === "string") {
-                path = buildAdminCustomPath(customRoute);
-            } else if (["list", "tree", "kanban", "card"].includes(viewName) && typeof modelName === "string") {
-                path = buildAdminModelViewPath({ moduleName, modelName, viewName });
-            } else if (viewName === "form" && typeof modelName === "string"
-                && /^[A-Za-z0-9_-]+$/.test(modelName.trim())
-                && (typeof recordId === "string" || typeof recordId === "number")) {
-                const recordKey = String(recordId);
-                if (!/^[A-Za-z0-9_-]+$/.test(recordKey)) return;
-                path = buildAdminRecordFormPath({ moduleName, modelName, recordId: recordKey, viewMode: "view" });
-            }
-            if (path) navigate(path);
+            const resolution = resolveAdminNavigationIntent(payload);
+            if (resolution?.kind === "refresh") requestAdminViewRefresh(resolution.request);
+            else if (resolution?.kind === "navigate") navigate(resolution.path);
         });
     }, [navigate]);
 

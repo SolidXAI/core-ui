@@ -27,6 +27,8 @@ import {
     setStoredProviderAndModel,
     setStoredSessionOptions,
 } from "./client/agentRuntime";
+import { isInitialPromptConsumed, markInitialPromptConsumed } from "./client/agentSessionStorage";
+import { onAgentPublicEvent, type AgentPublicEvent } from "./client/agentPublicEvents";
 import { AgentThread } from "./thread/AgentThread";
 import { AgentComposer } from "./composer/AgentComposer";
 import { AgentSessionCancelledNotice } from "./composer/AgentSessionCancelledNotice";
@@ -96,6 +98,24 @@ type Props = {
         onClose: () => void;
     };
     workspaceControls?: AgentWorkspaceControls;
+    /**
+     * Private chats only. Sent once in a new conversation as soon as the user is signed in; `key`
+     * is remembered for this tab (sessionStorage), so a remount or refresh never sends it again.
+     * The chat does not resume the saved last session. Ignored when `initialSessionId` is set.
+     */
+    initialPrompt?: { text: string; key: string };
+    /**
+     * Private chats only. Opens this session (and its history) when the chat connects, instead of
+     * the saved last session. Read on mount; a later change resumes the new session in place.
+     */
+    initialSessionId?: string;
+    /**
+     * Private chats only. Starts a new session instead of resuming the saved last session.
+     * Ignored when `initialSessionId` is set. Read on mount.
+     */
+    startFresh?: boolean;
+    /** Every public event of this chat's own conversation (other chats' events are filtered out). */
+    onAgentEvent?: (event: AgentPublicEvent) => void;
 };
 
 /** From this chat width the browser sits beside the thread; below it, above the thread. */
@@ -205,8 +225,14 @@ export function SolidAgentChat({
     onSignOut,
     windowControls,
     workspaceControls,
+    initialPrompt,
+    initialSessionId,
+    startFresh,
+    onAgentEvent,
 }: Props) {
-    const { agent, dispatch, runtime } = useAgentChat(agentRuntime, agentUrl, externalEmbed, sessionOwnerKey, agentName, embedded);
+    // Read when the private runtime is created: a pinned chat never resumes the shared last session.
+    const sessionStart = initialSessionId ? { initialSessionId } : initialPrompt || startFresh ? { startFresh: true } : undefined;
+    const { agent, dispatch, runtime } = useAgentChat(agentRuntime, agentUrl, externalEmbed, sessionOwnerKey, agentName, embedded, sessionStart);
     const review = agent.pendingReview;
     const reviewDisabled = agent.reviewSubmitting || agent.connection !== "open";
     const browserView = useAgentBrowser(runtime?.browser);
@@ -1006,6 +1032,52 @@ export function SolidAgentChat({
         if (autoSend) void runtime.sendMessage(prompt, { ...inputContext, ...(context ?? {}) }, [], messageInputs, beforeSend, "prefill");
         else setSeed({ text: prompt, key: nonce });
     }, [agent.prefill, signedIn, handlesPrefill, dispatch, runtime, inputContext, onInputsLocked, messageInputs, beforeSend]);
+
+    // Latest send inputs for the one-off initial prompt, without re-running its effect on every render.
+    const initialPromptSendRef = useRef({ inputContext, messageInputs, beforeSend, onInputsLocked });
+    initialPromptSendRef.current = { inputContext, messageInputs, beforeSend, onInputsLocked };
+    const initialPromptSentRef = useRef<string | null>(null);
+    const initialPromptKey = initialPrompt?.key;
+    const initialPromptText = initialPrompt?.text;
+    const threadUntouched = agent.items.length === 0 && !agent.loadingHistory && !agent.working;
+    useEffect(() => {
+        if (!runtime || initialSessionId || !initialPromptKey || !initialPromptText?.trim()) return;
+        // Wait for sign-in (and any required inputs) so the prompt never goes out unauthenticated.
+        if (!signedIn || shouldPromptForInputs || agent.connection === "blocked") return;
+        if (initialPromptSentRef.current === initialPromptKey || isInitialPromptConsumed(initialPromptKey)) return;
+        initialPromptSentRef.current = initialPromptKey;
+        markInitialPromptConsumed(initialPromptKey);
+        setShowHistory(false);
+        // A pinned runtime already opens a fresh session; start another only if this chat was in use.
+        if (!threadUntouched) runtime.newChat();
+        const { inputContext: context, messageInputs: values, beforeSend: prepare, onInputsLocked: lockInputs } = initialPromptSendRef.current;
+        lockInputs?.(true);
+        runtime.sendMessage(initialPromptText, context, [], values, prepare, "prefill").catch((error) => {
+            console.error("[solid-agent] Initial prompt could not be sent", error);
+            lockInputs?.(false);
+            setSeed({ text: initialPromptText, key: Date.now() });
+        });
+    }, [runtime, initialSessionId, initialPromptKey, initialPromptText, signedIn, shouldPromptForInputs, agent.connection, threadUntouched]);
+
+    // A new initialSessionId after mount (e.g. the page learned the record's stored session) resumes it in place.
+    const mountedSessionIdRef = useRef(initialSessionId);
+    useEffect(() => {
+        if (!runtime || !initialSessionId || mountedSessionIdRef.current === initialSessionId) return;
+        mountedSessionIdRef.current = initialSessionId;
+        if (initialSessionId === runtime.socket.currentSessionId || initialSessionId === agent.historySessionId || initialSessionId === agent.sessionId) return;
+        setShowHistory(false);
+        runtime.resume(initialSessionId);
+    }, [runtime, initialSessionId, agent.historySessionId, agent.sessionId]);
+
+    const onAgentEventRef = useRef(onAgentEvent);
+    onAgentEventRef.current = onAgentEvent;
+    useEffect(() => {
+        if (!runtime) return;
+        const conversationId = runtime.conversationId;
+        return onAgentPublicEvent((event) => {
+            if (event.conversationId === conversationId) onAgentEventRef.current?.(event);
+        });
+    }, [runtime]);
 
     useEffect(() => {
         const timer = setTimeout(() => {

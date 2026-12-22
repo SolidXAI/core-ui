@@ -14,7 +14,7 @@ import {
     agentUserMessageAdded,
     type AgentState,
 } from "../../../../redux/features/agentSlice";
-import { historyToItems, isSameAssistantContent, normalizeAgentFrame } from "../agentEvents";
+import { describeToolResult, historyToItems, isSameAssistantContent, normalizeAgentFrame } from "../agentEvents";
 import { parseWidgetListContent } from "../thread/inlineWidget";
 import { humanReviewAllowsChoice, humanReviewId } from "../humanReview";
 import { SOLID_AGENT_EVENTS } from "../sdk/solidAgent";
@@ -126,6 +126,18 @@ export function setStoredSessionOptions(
     }
 }
 
+/**
+ * How a chat picks its first session. Without options it resumes the last session saved for this
+ * agent and surface. A page that owns the conversation can open a given session or start fresh;
+ * such a chat never reads or writes the shared last-session entry.
+ */
+export type AgentRuntimeSessionStart = {
+    /** Resume this session (and load its history) on the first connect. */
+    initialSessionId?: string;
+    /** Start a new session on the first connect instead of resuming the saved one. */
+    startFresh?: boolean;
+};
+
 /** Linking tool files to their event can lag the live ToolResult frame by a moment. */
 const TOOL_FILE_RETRY_MS = [0, 1500, 4000];
 
@@ -154,6 +166,10 @@ export class AgentRuntime {
 
     private sessionStorageScope = "";
     private sessionUserId: string | null = null;
+    /** The embedding page chose the session: the shared last-session entry is left alone. */
+    private readonly pinnedSession: boolean;
+    /** Tool name of the latest live ToolCalling, for ToolResult frames that omit it. */
+    private lastToolName: string | null = null;
 
     constructor(
         readonly agentUrl: string,
@@ -163,7 +179,9 @@ export class AgentRuntime {
         private persistSession = true,
         readonly agentName?: string,
         readonly isHostConversation = false,
+        sessionStart: AgentRuntimeSessionStart = {},
     ) {
+        this.pinnedSession = !!sessionStart.initialSessionId || !!sessionStart.startFresh;
         const scope = sessionStorageScope(agentRuntime, agentUrl, isHostConversation);
         const initialProvider = getStoredProvider();
         const initialModel = getStoredModel(initialProvider);
@@ -179,7 +197,10 @@ export class AgentRuntime {
                 const agentUserId = auth.user?.id == null ? null : String(auth.user.id);
                 this.sessionUserId = auth.solidUserId || agentUserId;
                 this.sessionStorageScope = auth.solidUserId ? `${scope}.host.${encodeURIComponent(agentUserId ?? "")}` : `${scope}.agent`;
-                const sessionId = persistSession ? readSavedSession(this.sessionStorageScope, this.sessionUserId)?.sessionId ?? null : null;
+                // A pinned chat opens its own session only for the first signed-in user; another user starts fresh.
+                const sessionId = this.pinnedSession
+                    ? (!ownerChanged ? sessionStart.initialSessionId ?? null : null)
+                    : persistSession ? readSavedSession(this.sessionStorageScope, this.sessionUserId)?.sessionId ?? null : null;
                 this.hadPriorSession = !!sessionId;
                 if (ownerChanged) {
                     this.resetSessionState();
@@ -226,7 +247,7 @@ export class AgentRuntime {
     }
 
     private saveSession(sessionId: string | null) {
-        if (this.persistSession) writeSavedSession(this.sessionStorageScope, this.sessionUserId, sessionId);
+        if (this.persistSession && !this.pinnedSession) writeSavedSession(this.sessionStorageScope, this.sessionUserId, sessionId);
     }
 
     private resetSessionState() {
@@ -514,12 +535,13 @@ export class AgentRuntime {
         // Browser frames stay out of Redux and the SDK events.
         if (event.eventType.startsWith("browser_") && this.browser.handle(event.eventType, event.eventData)) return;
         if (event.eventType === AgentEventTypes.sessionStarted) {
+            const sessionId = frame.session_id ?? event.eventData.session_id ?? null;
+            const historyId = frame.history_session_id ?? event.eventData.history_session_id ?? sessionId;
             const refreshing = this.refreshAfterReconnect;
             if (refreshing) {
                 this.refreshAfterReconnect = false;
                 this.resetHistoryLoads();
-                const sessionId = frame.session_id ?? event.eventData.session_id;
-                this.historySessionId = frame.history_session_id ?? event.eventData.history_session_id ?? sessionId;
+                this.historySessionId = historyId;
                 this.historyRefreshItemIds = this.getState()?.items.map(item => item.id) ?? [];
                 this.pendingDelta = "";
                 this.responseStarted = false;
@@ -527,11 +549,12 @@ export class AgentRuntime {
                 this.dispatch(agentHistoryRefreshStarted());
             }
             const state = this.getState();
-            if (!refreshing && (state?.pendingReview || state?.reviewResuming)) {
+            // Review continuations can announce a session again for the same chat history.
+            const sameHistory = !!historyId && historyId === state?.historySessionId;
+            if (!refreshing && !sameHistory && (state?.pendingReview || state?.reviewResuming)) {
                 this.resetHistoryLoads();
                 this.dispatch(agentThreadReset());
             }
-            const sessionId = frame.session_id ?? event.eventData.session_id ?? null;
             this.browser.sessionStarted(sessionId);
             this.publish(this.hadPriorSession ? "onSessionResumed" : "onSessionStarted", { sessionId });
             this.hadPriorSession = true;
@@ -570,6 +593,13 @@ export class AgentRuntime {
             });
         } else if (event.eventType === AgentEventTypes.executionCancelled || event.eventType === AgentEventTypes.executionCancelledLegacy) {
             this.publish("onTurnCancelled", { sessionId: this.socket.currentSessionId });
+        } else if (event.eventType === AgentEventTypes.toolCalling) {
+            const toolName = event.eventData.tool_name ?? frame.tool_name;
+            this.lastToolName = typeof toolName === "string" && toolName ? toolName : null;
+        } else if (event.eventType === AgentEventTypes.toolResult) {
+            // Live frames only: history is loaded over REST and never passes through here.
+            this.publish("onToolResult", { sessionId: this.socket.currentSessionId, ...describeToolResult(event, this.lastToolName) });
+            this.lastToolName = null;
         }
 
         // Stream text is batched per animation frame unless it carries a widget of its own.

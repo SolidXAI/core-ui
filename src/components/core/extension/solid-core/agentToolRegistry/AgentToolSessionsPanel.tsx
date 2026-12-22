@@ -4,6 +4,7 @@ import { AlertCircle, Clock3, RefreshCw, Search } from "lucide-react";
 import { createSolidEntityApi } from "../../../../../redux/api/solidEntityApi";
 import { SolidAutocomplete, SolidDialog, SolidDialogDescription, SolidDialogHeader, SolidDialogTitle, SolidInput, SolidSelect } from "../../../../shad-cn-ui";
 import { AgentEventOutcomeListWidget, getAgentEventFailure } from "../agentEvent/list/AgentEventOutcomeListWidget";
+import { eventTimeShift } from "./agentEventTime";
 import "../../../../../routes/pages/admin/core/AgentToolRegistryEditorPage.css";
 
 type AgentOption = { id: number | string; name?: string; title?: string };
@@ -58,12 +59,12 @@ function eventsQuery(sessionId: number, offset: number, limit: number, eventType
   });
 }
 
-type Props = { agents?: AgentOption[]; agentId?: number | string; agentLabel?: string; processId?: number; processLabel?: string };
+type Props = { agents?: AgentOption[]; agentId?: number | string; agentLabel?: string; processId?: number; processLabel?: string; /** Session to select first, instead of the newest. */ initialSessionId?: number };
 const EMPTY_AGENTS: AgentOption[] = [];
 const EVENT_PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
 const EventFormView = React.lazy(() => import("../../../form/SolidFormView"));
 
-export function AgentSessionsPanel({ agents, agentId, agentLabel, processId, processLabel }: Props) {
+export function AgentSessionsPanel({ agents, agentId, agentLabel, processId, processLabel, initialSessionId }: Props) {
   const linkedAgents = agents ?? EMPTY_AGENTS;
   const scopedAgents = React.useMemo(() => agentId != null
     ? [{ id: agentId, name: agentLabel ?? "Agent" }]
@@ -73,7 +74,7 @@ export function AgentSessionsPanel({ agents, agentId, agentLabel, processId, pro
   const [fetchSessions] = sessionApi.useLazyGetSolidEntitiesQuery();
   const [sessions, setSessions] = React.useState<SessionRecord[]>([]);
   const [selectedAgent, setSelectedAgent] = React.useState<{ id: string; label: string } | null>(null);
-  const [selectedSessionId, setSelectedSessionId] = React.useState<number | null>(null);
+  const [selectedSessionId, setSelectedSessionId] = React.useState<number | null>(initialSessionId ?? null);
   const [selectedEventId, setSelectedEventId] = React.useState<number | null>(null);
   const eventsTableRef = React.useRef<HTMLDivElement>(null);
   const [isLoadingSessions, setIsLoadingSessions] = React.useState(false);
@@ -97,6 +98,7 @@ export function AgentSessionsPanel({ agents, agentId, agentLabel, processId, pro
     groupBy: ["eventType"], sort: ["eventType:asc"], filters: { session: { $eq: selectedSessionId } },
   }), { skip: selectedSessionId == null });
   const events = unwrapRecords(eventResult.currentData);
+  const timeShift = React.useMemo(() => eventTimeShift(unwrapRecords(eventResult.currentData)), [eventResult.currentData]);
   const totalEvents = Number(eventResult.currentData?.meta?.totalRecords ?? 0);
   const eventPageCount = Math.max(1, Math.ceil(totalEvents / eventPageSize));
   const isLoadingEvents = eventResult.isFetching || eventSearch.trim() !== eventSearchQuery;
@@ -259,7 +261,7 @@ export function AgentSessionsPanel({ agents, agentId, agentLabel, processId, pro
                     <tbody>{visibleEvents.map((event) => <tr key={event.id} className="agent-tool-editor__event-row"
                       onClick={(click) => { if (!(click.target as Element).closest("button, a")) setSelectedEventId(event.id); }}>
                       <td><button type="button" className="agent-tool-editor__event-open" aria-label={`View ${event.eventType || "event"} #${event.id}`} onClick={() => setSelectedEventId(event.id)}>
-                        {event.createdAt ? new Date(event.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "—"}
+                        {event.createdAt ? new Date(Date.parse(event.createdAt) + timeShift).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "—"}
                       </button></td>
                       <td><AgentEventOutcomeListWidget rowData={event} fieldMetadata={{ name: "eventType" } as any} solidListViewMetaData={{}} column={{ attrs: {} }} /></td>
                       <td>{event.toolName || "—"}</td>

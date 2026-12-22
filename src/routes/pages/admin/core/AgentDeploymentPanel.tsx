@@ -1,3 +1,7 @@
+import { Server } from "lucide-react";
+import { EditorField, SectionHead } from "./agent-hub/AgentEditorParts";
+import { CardHead, Segmented } from "./agent-hub/EditorKit";
+
 export type AgentDeployment = {
   runner?: string | null;
   minProcesses?: number;
@@ -6,45 +10,47 @@ export type AgentDeployment = {
   processMemory?: number | null;
 };
 
-export function AgentDeploymentPanel({ value, onChange }: {
+const RUNNERS = [
+  { value: null, label: "Default", hint: "Uses the runner set for this AgentHub installation." },
+  { value: "local", label: "This server", hint: "Runs on the AgentHub host. CPU and memory settings do not apply." },
+  { value: "docker", label: "Docker", hint: "Gives each process its own container. Needs Docker access and an AGENT_HUB_DOCKER_IMAGE image." },
+  { value: "ecs", label: "AWS ECS", hint: "Runs each process as an ECS task. Needs AWS access, a cluster and a Fargate task definition." },
+] as const;
+
+export function AgentDeploymentPanel({ value, onChange, agentName, error, onOpenProcesses }: {
   value: AgentDeployment;
   onChange: (value: AgentDeployment) => void;
+  agentName: string;
+  error?: string;
+  onOpenProcesses?: () => void;
 }) {
-  return <section className="agent-editor__section">
-    <h2>Deployment</h2>
-    <div className="agent-editor__grid">
-      <label className="agent-editor__field">Runner
-        <select value={value.runner ?? ""} onChange={(event) => onChange({ ...value, runner: event.target.value || null })}>
-          <option value="">Installation default</option>
-          <option value="local">Local process</option>
-          <option value="docker">Docker</option>
-          <option value="ecs">Amazon ECS</option>
-        </select>
-      </label>
-      <label className="agent-editor__field">Minimum processes
-        <input type="number" min={0} required value={value.minProcesses ?? 0} onChange={(event) => onChange({ ...value, minProcesses: Number(event.target.value) })} />
-      </label>
-      <label className="agent-editor__field">Maximum processes
-        <input type="number" min={1} placeholder="Installation default" value={value.maxProcesses ?? ""} onChange={(event) => onChange({ ...value, maxProcesses: event.target.value ? Number(event.target.value) : null })} />
-      </label>
-      <label className="agent-editor__field">CPU units
-        <input type="number" min={1} placeholder="Runner default" value={value.processCpu ?? ""} onChange={(event) => onChange({ ...value, processCpu: event.target.value ? Number(event.target.value) : null })} />
-      </label>
-      <label className="agent-editor__field">Memory (MiB)
-        <input type="number" min={1} placeholder="Runner default" value={value.processMemory ?? ""} onChange={(event) => onChange({ ...value, processMemory: event.target.value ? Number(event.target.value) : null })} />
-      </label>
+  const runner = RUNNERS.find((option) => option.value === (value.runner ?? null));
+  const optional = (raw: string) => raw ? Number(raw) : null;
+  return <>
+    <SectionHead title="Deployment" meta={`Where and how ${agentName} runs.`} />
+    <div className="agent-hub__card">
+      <CardHead title="Runner" sub="Changes apply to new processes. Restart running ones to replace them.">{onOpenProcesses && <button type="button" className="agent-hub__btn agent-hub__btn--sm" onClick={onOpenProcesses}><Server size={13} />View processes</button>}</CardHead>
+      <div className="agent-ed__form">
+      <div className="agent-ed__field"><span className="agent-ed__label">Runs on</span>
+        <Segmented label="Runs on" value={value.runner ?? "default"} onChange={(next) => onChange({ ...value, runner: next === "default" ? null : next })} options={RUNNERS.map((option) => ({ value: option.value ?? "default", label: option.label }))} />
+        <span className="agent-hub__hint">{runner?.hint ?? `Uses the "${value.runner}" runner.`}</span></div>
+      <div className="agent-ed__grid">
+        <EditorField label="Always running" hint="Processes kept ready. Zero starts one when a session needs it.">
+          <input className="agent-ed__input" type="number" min={0} value={value.minProcesses ?? 0} onChange={(event) => onChange({ ...value, minProcesses: Number(event.target.value) })} /></EditorField>
+        <EditorField label="At most" hint="Processes. Leave empty for the installation default.">
+          <input className="agent-ed__input" type="number" min={1} placeholder="Installation default" value={value.maxProcesses ?? ""} onChange={(event) => onChange({ ...value, maxProcesses: optional(event.target.value) })} /></EditorField>
+        <EditorField label="CPU units per process">
+          <input className="agent-ed__input" type="number" min={1} placeholder="Runner default" value={value.processCpu ?? ""} onChange={(event) => onChange({ ...value, processCpu: optional(event.target.value) })} /></EditorField>
+        <EditorField label="Memory per process (MiB)">
+          <input className="agent-ed__input" type="number" min={1} placeholder="Runner default" value={value.processMemory ?? ""} onChange={(event) => onChange({ ...value, processMemory: optional(event.target.value) })} /></EditorField>
+      </div>
+      {error && <span className="agent-ed__error" role="alert">{error}</span>}
+      <details className="agent-ed__details"><summary>What each runner needs</summary><ul>
+        <li>Docker and AWS ECS also need PostgreSQL, a reachable HTTPS manager URL and a public gateway URL.</li>
+        <li>Docker may need networking and shared workspace storage set up.</li>
+        <li>AWS ECS needs private subnet IDs and security group IDs. The task definition must include the configured container (default: <code>agent</code>).</li>
+      </ul></details>
+      </div>
     </div>
-    <aside className="agent-editor__deployment-help" aria-label="Deployment guidance">
-      <strong>About deployment</strong>
-      <p>These settings control where new workers run and how many can be available for this agent.</p>
-      <ul>
-        <li><strong>Installation default:</strong> Uses the runner configured for the AgentHub installation. Choose this when the agent should follow the environment-wide default.</li>
-        <li><strong>Local process:</strong> Runs workers on the AgentHub host. No separate runner setup is needed; CPU and memory overrides are not applied to local workers.</li>
-        <li><strong>Docker:</strong> Requires Docker access and an <code>AGENT_HUB_DOCKER_IMAGE</code> image. Remote workers also need PostgreSQL, a reachable HTTPS manager URL, and a public gateway URL. Configure networking and shared workspace storage when needed.</li>
-        <li><strong>Amazon ECS:</strong> Requires AWS access plus an ECS cluster, Fargate task definition, private subnet IDs, and security group IDs. The task definition must include the configured container (default: <code>agent</code>); remote workers also need PostgreSQL, an HTTPS manager URL, and a public gateway URL.</li>
-        <li><strong>Process limits:</strong> Minimum processes keep workers warm; maximum processes caps this agent’s worker pool. Blank maximum uses the installation default. CPU units and memory (MiB) are resource overrides for Docker and ECS; blank values use runner defaults.</li>
-      </ul>
-      <p>Runner and resource changes affect new workers. Restart workers to replace existing ones. Save with <strong>Save Agent</strong>; saving an active agent moves it to Draft, which must be activated to create the next config version.</p>
-    </aside>
-  </section>;
+  </>;
 }

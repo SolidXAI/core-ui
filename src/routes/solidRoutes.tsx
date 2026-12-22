@@ -51,6 +51,8 @@ import { AgentEmbedPage } from "./pages/embed/AgentEmbedPage";
 import { AdminEmbedPage } from "./pages/embed/AdminEmbedPage";
 
 const AgentDashboardPage = lazy(() => import("./pages/admin/core/agent-dashboard/AgentDashboardPage"));
+const AgentsHubPage = lazy(() => import("./pages/admin/core/agent-hub/AgentsHubPage"));
+const AgentProposalPage = lazy(() => import("./pages/admin/core/agent-hub/AgentProposalPage"));
 
 export function getSolidRoutes(options: SolidRoutesOptions = {}): RouteObject[] {
   const {
@@ -110,6 +112,8 @@ export function getSolidRoutes(options: SolidRoutesOptions = {}): RouteObject[] 
     { path: "/admin/core/solid-core/agent-skill-registry/editor/:id", element: <AgentSkillRegistryEditorPage />, handle: { title: "Agent Skill Registry Editor", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/agent-tool-registry/editor/:id", element: <AgentToolRegistryEditorPage />, handle: { title: "Agent Tool Registry Editor", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/agent-registry/editor/:id", element: <AgentRegistryEditorPage />, handle: { title: "Agent Registry Editor", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/agent-registry/hub", element: <Suspense fallback="Loading agents…"><AgentsHubPage /></Suspense>, handle: { title: "Agents", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/agent-registry/propose/:id", element: <Suspense fallback="Loading…"><AgentProposalPage /></Suspense>, handle: { title: "New agent", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/agent/dashboard", element: <Suspense fallback="Loading agent analytics…"><AgentDashboardPage /></Suspense>, handle: { title: "Agent dashboard", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/agent-session/inbox", element: <AgentJobsInboxPage />, handle: { title: "Jobs inbox", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/agent-registry/editor/compare-config", element: <AgentConfigComparisonPage />, handle: { title: "Compare Agent Config Versions", manageDocumentMeta: true } },

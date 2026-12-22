@@ -31,3 +31,23 @@ export function writeSavedSession(scope: string, id: string | number | null, ses
         // The active session still works if storage is unavailable.
     }
 }
+
+const INITIAL_PROMPT_PREFIX = "solid-agent.initial-prompt.";
+
+/** True once a chat has sent the `initialPrompt` with this key in this browser tab. */
+export function isInitialPromptConsumed(key: string): boolean {
+    try {
+        return sessionStorage.getItem(`${INITIAL_PROMPT_PREFIX}${key}`) !== null;
+    } catch {
+        return false;
+    }
+}
+
+/** Records the prompt as sent so a remount or page refresh in this tab never sends it again. */
+export function markInitialPromptConsumed(key: string) {
+    try {
+        sessionStorage.setItem(`${INITIAL_PROMPT_PREFIX}${key}`, String(Date.now()));
+    } catch {
+        // Without storage the chat's own ref still prevents a second send while it is mounted.
+    }
+}

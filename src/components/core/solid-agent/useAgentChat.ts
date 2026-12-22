@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { useDispatch, useSelector, useStore } from "react-redux";
 import agentReducer, { type AgentState } from "../../../redux/features/agentSlice";
-import { AgentRuntime, ensureAgentRuntime } from "./client/agentRuntime";
+import { AgentRuntime, ensureAgentRuntime, type AgentRuntimeSessionStart } from "./client/agentRuntime";
 import type { AgentRuntimeType } from "./types";
 
 type Dispatch = (action: any) => any;
@@ -17,7 +17,8 @@ export type AgentChatBinding = {
  * The state and connection a chat renders from.
  *
  * The admin host uses the store's shared conversation. Embedded and external chats
- * own private state and runtimes, disposed on unmount.
+ * own private state and runtimes, disposed on unmount. `sessionStart` (private chats only) is
+ * read when the runtime is created; changing it later does not recreate the runtime.
  */
 export function useAgentChat(
     agentRuntime: AgentRuntimeType,
@@ -26,6 +27,7 @@ export function useAgentChat(
     sessionOwnerKey?: string,
     agentName?: string,
     embedded = false,
+    sessionStart?: AgentRuntimeSessionStart,
 ): AgentChatBinding {
     const shared = !embedded && !externalEmbed && !sessionOwnerKey;
 
@@ -42,6 +44,9 @@ export function useAgentChat(
         return action;
     }, []);
 
+    const sessionStartRef = useRef(sessionStart);
+    sessionStartRef.current = sessionStart;
+
     const [localRuntime, setLocalRuntime] = useState<AgentRuntime | null>(null);
     const [sharedRuntime, setSharedRuntime] = useState<AgentRuntime | null>(null);
     useEffect(() => {
@@ -51,7 +56,7 @@ export function useAgentChat(
             return;
         }
         const persistSession = !externalEmbed || !!sessionOwnerKey;
-        const runtime = new AgentRuntime(agentUrl, localDispatch, () => localState.current, agentRuntime, persistSession, agentName);
+        const runtime = new AgentRuntime(agentUrl, localDispatch, () => localState.current, agentRuntime, persistSession, agentName, false, sessionStartRef.current);
         setLocalRuntime(runtime);
         return () => {
             runtime.dispose();

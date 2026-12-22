@@ -42,3 +42,25 @@ export async function loadConfigDiff(request: { agentId: number; leftVersionId: 
   if (typeof response.data.data?.oldValue !== "string" || typeof response.data.data?.newValue !== "string") throw new Error("The server returned an invalid diff.");
   return response.data.data;
 }
+
+export type ConfigChange = { area: "Instructions" | "Tools" | "Skills" | "Model" | "Settings"; text: string };
+
+/** One readable line per difference, in the order the editor shows its sections. */
+export function comparisonChanges({ sections }: ConfigComparison): ConfigChange[] {
+  const changes: ConfigChange[] = [];
+  const shown = (value: string | number | null) => value === null || value === "" ? "not set" : String(value);
+  if (sections.systemPrompt.status !== "matched") changes.push({ area: "Instructions", text: "Instructions changed" });
+  for (const [area, section] of [["Tools", sections.tools], ["Skills", sections.skills]] as const) {
+    for (const row of section?.rows ?? []) {
+      if (row.status === "matched") continue;
+      changes.push({ area, text: `${area}: ${row.status} ${(row.right ?? row.left)?.label ?? ""}`.trim() });
+    }
+  }
+  for (const group of sections.modelConfiguration.groups) for (const field of group.fields) {
+    if (field.status !== "matched") changes.push({ area: "Model", text: `${group.title}: ${field.label} changed from ${shown(field.left)} to ${shown(field.right)}` });
+  }
+  for (const field of sections.generalConfiguration?.fields ?? []) {
+    if (field.status !== "matched") changes.push({ area: "Settings", text: `${field.label} changed from ${shown(field.left)} to ${shown(field.right)}` });
+  }
+  return changes;
+}

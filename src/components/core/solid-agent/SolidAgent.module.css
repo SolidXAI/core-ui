@@ -183,7 +183,7 @@
 /* ── Launcher bubble ─────────────────────────────────────────── */
 .bubble {
   position: fixed;
-  right: 24px;
+  right: calc(24px + var(--solid-agent-launcher-offset, 0px)); /* set by a docked chat, so the launcher never covers its composer */
   bottom: 24px;
   z-index: 1100;
   width: 52px;

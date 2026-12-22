@@ -12,6 +12,9 @@ type AgentRegistryAuditPanelProps = {
   recordId: number;
   refreshVersion: number;
   modelUserKey?: string;
+  /** Set both to open the panel from outside; the collapsed strip is then not shown. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 };
 
 const MIN_CHATTER_WIDTH = 320;
@@ -19,9 +22,12 @@ const MIN_CHATTER_RATIO = 0.35;
 const MIN_EDITOR_WIDTH = 420;
 const WIDTH_STORAGE_KEY = "chatter_locale_width";
 
-export function AgentRegistryAuditPanel({ children, modelSingularName, recordId, refreshVersion, modelUserKey }: AgentRegistryAuditPanelProps) {
+export function AgentRegistryAuditPanel({ children, modelSingularName, recordId, refreshVersion, modelUserKey, open, onOpenChange }: AgentRegistryAuditPanelProps) {
   const wrapperRef = React.useRef<HTMLDivElement>(null);
-  const [isOpen, setIsOpen] = React.useState(false);
+  const [internalOpen, setInternalOpen] = React.useState(false);
+  const isControlled = open !== undefined;
+  const isOpen = open ?? internalOpen;
+  const setIsOpen = (next: boolean) => { if (isControlled) onOpenChange?.(next); else setInternalOpen(next); };
   const [width, setWidth] = React.useState(360);
   const [isResizing, setIsResizing] = React.useState(false);
   const [refreshChatterMessage, setRefreshChatterMessage] = React.useState(true);
@@ -87,7 +93,7 @@ export function AgentRegistryAuditPanel({ children, modelSingularName, recordId,
   return (
     <div className="agent-registry-audit-layout" ref={wrapperRef}>
       <div className="agent-registry-audit-layout__content">{children}</div>
-      <aside className={`chatter-section agent-registry-audit-panel ${isOpen ? "open" : "collapsed"}`} style={{ width }}>
+      {(isOpen || !isControlled) && <aside className={`chatter-section agent-registry-audit-panel ${isOpen ? "open" : "collapsed"}`} style={{ width }}>
         {isOpen ? (
           <>
             <div className="agent-registry-audit-panel__resize" onMouseDown={() => setIsResizing(true)} />
@@ -126,7 +132,7 @@ export function AgentRegistryAuditPanel({ children, modelSingularName, recordId,
             />
           </div>
         )}
-      </aside>
+      </aside>}
     </div>
   );
 }

@@ -52,6 +52,8 @@ async function pages<T>(entity: string, params: URLSearchParams, key: "records" 
 export function loadAgents(signal: AbortSignal) {
   return pages<Agent>("agent-registry", new URLSearchParams({
     "fields[0]": "id", "fields[1]": "name", "fields[2]": "title", "sort[0]": "id:asc",
+    // Proposed agents are AI drafts that have not been created yet.
+    "filters[status][$ne]": "proposed",
   }), "records", signal);
 }
 

@@ -68,6 +68,26 @@ export function normalizeAgentFrame(frame: AgentWireFrame): AgentChatEvent {
     return { eventType, eventData, frame };
 }
 
+/**
+ * Tool name, outcome and call id of a ToolResult event. The name falls back to the preceding
+ * ToolCalling event's; the outcome comes from the return code, else the event's own status.
+ */
+export function describeToolResult(event: AgentChatEvent, previousToolName: string | null = null) {
+    const { eventData, frame } = event;
+    const name = eventData.tool_name ?? frame.tool_name ?? previousToolName;
+    const returncode = eventData.returncode ?? eventData.tool_returncode ?? frame.returncode;
+    const status: string = typeof returncode === "number"
+        ? (returncode === 0 ? "completed" : "failed")
+        : typeof eventData.status === "string" && eventData.status ? eventData.status
+            : eventData.error ? "failed" : "completed";
+    const callId = eventData.tool_call_id ?? eventData.toolCallId ?? frame.tool_call_id;
+    return {
+        toolName: typeof name === "string" && name ? name : null,
+        status,
+        toolCallId: typeof callId === "string" && callId ? callId : null,
+    };
+}
+
 let seq = 0;
 export const nextItemId = (prefix: string) => `${prefix}-${Date.now()}-${++seq}`;
 
