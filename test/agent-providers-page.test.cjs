@@ -178,6 +178,8 @@ function setup({ providersList, onProviderModels, onListProviders, onSaveSetting
         return out;
     }
 
+    const settle = async () => { for (let i = 0; i < 6; i++) await new Promise(r => setImmediate(r)); };
+
     renderAll();
 
     return {
@@ -197,7 +199,12 @@ function setup({ providersList, onProviderModels, onListProviders, onSaveSetting
             entry.fn();
             return entry.delay;
         },
-        settle: async () => { for (let i = 0; i < 6; i++) await new Promise(r => setImmediate(r)); },
+        settle,
+        /** The page opens on API keys: go to the CLI providers' tab. */
+        async openAcpTab() {
+            this.pageTabs().props.onValueChange('acp');
+            await settle();
+        },
     };
 }
 
@@ -208,6 +215,7 @@ test('Models tab stops polling with backoff after ~2 minutes instead of polling 
         onProviderModels: () => { calls++; return Promise.resolve({ status: 'checking', models: [] }); },
     });
     await env.settle();
+    await env.openAcpTab();
 
     // Switch detail tabs to "models".
     const tabs = env.detailTabs();
@@ -259,6 +267,7 @@ test('on/off switch stays off when a stale background poll resolves while toggli
         onCheckProvider: () => pendingCheck.promise,
     });
     await env.settle();
+    await env.openAcpTab();
 
     // Background checking poll starts (listCalls === 2) while codex is enabled: true.
     assert.equal(env.runNextTimer(), 1500);
@@ -285,30 +294,34 @@ test('on/off switch stays off when a stale background poll resolves while toggli
     assert.equal(env.switches()[0].props.checked, false);
 });
 
-test('the page has two tabs: ACP providers (the default) and API keys (LLM Engine Setup)', async () => {
+test('the page has two tabs: API keys (LLM Engine Setup, the default) and ACP providers', async () => {
     const env = setup({ providersList: [{ id: 'codex', name: 'Codex', installed: true, enabled: true, checking: false }] });
     await env.settle();
 
     const pages = env.pageTabs();
-    assert.deepEqual(JSON.parse(JSON.stringify(pages.props.tabs.map(t => [t.value, t.label]))), [['acp', 'ACP providers'], ['keys', 'API keys']]);
-    assert.equal(pages.props.value, 'acp');
+    assert.deepEqual(JSON.parse(JSON.stringify(pages.props.tabs.map(t => [t.value, t.label]))), [['keys', 'API keys'], ['acp', 'ACP providers']]);
+    const showsKeys = () => {
+        assert.equal(env.pageTabs().props.value, 'keys');
+        assert.match(env.textContent(), /llm-engine-setup/, 'the API keys tab shows LLM Engine Setup');
+        assert.equal(env.switches().length, 0, 'the providers list is hidden on that tab');
+        assert.ok(!env.buttons().some(b => /Refresh all|Checking all/.test(String(b.props.children))), 'no Refresh all on the API keys tab');
+    };
+    showsKeys();
+
+    await env.openAcpTab();
+    assert.equal(env.pageTabs().props.value, 'acp');
     assert.equal(env.switches().length, 1, 'the providers list is shown');
-    assert.ok(env.buttons().some(b => b.props.children === 'Refresh all' || /Refresh all|Checking all/.test(String(b.props.children))), 'Refresh all belongs to the ACP tab');
+    assert.ok(env.buttons().some(b => /Refresh all|Checking all/.test(String(b.props.children))), 'Refresh all belongs to the ACP tab');
     assert.doesNotMatch(env.textContent(), /llm-engine-setup/);
 
-    pages.props.onValueChange('keys');
+    env.pageTabs().props.onValueChange('keys');
     await env.settle();
-    assert.match(env.textContent(), /llm-engine-setup/, 'the API keys tab shows LLM Engine Setup');
-    assert.equal(env.switches().length, 0, 'the providers list is hidden on that tab');
-    assert.ok(!env.buttons().some(b => /Refresh all|Checking all/.test(String(b.props.children))), 'no Refresh all on the API keys tab');
-
-    env.pageTabs().props.onValueChange('acp');
-    await env.settle();
-    assert.equal(env.switches().length, 1);
+    showsKeys();
 });
 
 test('a CLI provider has no Sign-in tab: its keys are not kept on this page any more', async () => {
     const env = setup({ providersList: [{ id: 'codex', name: 'Codex', installed: true, enabled: true, checking: false }] });
     await env.settle();
+    await env.openAcpTab();
     assert.deepEqual(JSON.parse(JSON.stringify(env.detailTabs().props.tabs.map(t => t.value))), ['overview', 'settings', 'models']);
 });
