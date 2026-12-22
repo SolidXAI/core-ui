@@ -25,6 +25,9 @@ function sessionOwner(auth: AgentAuth) {
         : auth.agentToken;
 }
 
+// TEMPORARY (debugging the stuck prefilled prompt): remove with the "[agent-prefill]" logs in agentRuntime and SolidAgentChat.
+const prefillDebug = (step: string, detail?: Record<string, unknown>) => console.debug?.("[agent-prefill]", `socket:${step}`, detail ?? {});
+
 export class AgentSocket {
     private ws: WebSocket | null = null;
     private blocked = false;
@@ -36,6 +39,12 @@ export class AgentSocket {
     private eventListeners = new Set<EventListener>();
     private statusListeners = new Set<StatusListener>();
     private sentListeners = new Set<SentListener>();
+    private discardedListeners = new Set<(actions: AgentAction[]) => void>();
+    /**
+     * Sessions this socket stopped waiting for (newSession while their handshake was still in flight). The agent still
+     * answers those handshakes, in order, before it answers the new one; such a reply must not ready the new session.
+     */
+    private staleSessionIds = new Set<string>();
     private sessionId: string | null = null;
     private owner: string | null = null;
     private provider: string | null = null;
@@ -123,6 +132,18 @@ export class AgentSocket {
         return () => this.sentListeners.delete(listener);
     }
 
+    /** Called with the queued actions a new session or an owner change threw away, so they are reported and not lost silently. */
+    onDiscarded(listener: (actions: AgentAction[]) => void) {
+        this.discardedListeners.add(listener);
+        return () => this.discardedListeners.delete(listener);
+    }
+
+    private discardQueue() {
+        const dropped = this.queue;
+        this.queue = [];
+        if (dropped.length) this.discardedListeners.forEach((listener) => listener(dropped));
+    }
+
     connect() {
         if (this.closedByUser || this.blocked) return;
         const auth = readStored(this.agentUrl);
@@ -137,7 +158,7 @@ export class AgentSocket {
             const ownerChanged = this.owner !== null;
             if (ownerChanged) {
                 this.disconnect();
-                this.queue = [];
+                this.discardQueue();
                 this.unacknowledgedMessage = null;
                 this.pendingSessionUpdate = false;
             }
@@ -165,6 +186,7 @@ export class AgentSocket {
             if (this.ws !== ws) return;
             if (this.debugEmbed) console.info("[agent-embed][runtime] WebSocket open");
             this.sessionReady = false;
+            this.staleSessionIds.clear();
             this.openSession();
         };
 
@@ -182,6 +204,11 @@ export class AgentSocket {
             if (eventType === "session_replaced") {
                 const sid = frame.session_id ?? payload?.session_id;
                 if (!sid || sid === this.sessionId) this.block("session_replaced");
+                return;
+            }
+            if (eventType === "session_started" || eventType === "session_updated") prefillDebug(eventType, { frameSession: frame.session_id ?? payload?.session_id, currentSession: this.sessionId, ready: this.sessionReady, stale: Array.from(this.staleSessionIds), queued: this.queue.length });
+            if (eventType === "session_started" && this.isStaleHandshake(frame.session_id ?? payload?.session_id)) {
+                prefillDebug("ignored stale session_started", { frameSession: frame.session_id ?? payload?.session_id });
                 return;
             }
             if (eventType === "session_started" || eventType === "session_updated") {
@@ -283,9 +310,18 @@ export class AgentSocket {
         };
     }
 
-    /** Sends an action, or queues it until the socket and session are ready. */
-    send(action: AgentAction) {
-        if (this.closedByUser || this.blocked) return;
+    /** The reply to a handshake we abandoned (see staleSessionIds); the session we want is answered next. */
+    private isStaleHandshake(sessionId: string | undefined) {
+        return !!sessionId && this.staleSessionIds.delete(sessionId);
+    }
+
+    /**
+     * Sends an action, or queues it until the socket and session are ready. Returns false when the action was dropped
+     * because the socket was closed or blocked, so the caller can report it instead of showing a message that never left.
+     */
+    send(action: AgentAction): boolean {
+        prefillDebug("send", { action: action.action, closed: this.closedByUser, blocked: this.blocked, wsState: this.ws?.readyState, sessionId: this.sessionId, ready: this.sessionReady });
+        if (this.closedByUser || this.blocked) return false;
         const resolvedAction: AgentAction =
             action.action === "message"
                 ? { ...this.sessionOptions, ...action }
@@ -296,6 +332,12 @@ export class AgentSocket {
             this.queue.push(resolvedAction);
             this.connect();
         }
+        return true;
+    }
+
+    /** Whether `send` would accept an action now (not closed, not blocked). */
+    get accepting() {
+        return !this.closedByUser && !this.blocked;
     }
 
     /**
@@ -310,6 +352,7 @@ export class AgentSocket {
 
     /** Starts a fresh conversation (drops the current session id). */
     newSession(opts?: { provider?: string; model?: string } & AgentSessionOptions) {
+        prefillDebug("newSession", { previousSession: this.sessionId, previousReady: this.sessionReady, queued: this.queue.length, wsState: this.ws?.readyState });
         if (opts?.provider) this.provider = opts.provider;
         if (opts?.model !== undefined) this.model = opts.model;
         if (opts) {
@@ -317,10 +360,11 @@ export class AgentSocket {
             this.sessionOptions = { ...this.sessionOptions, ...rest };
         }
         this.unacknowledgedMessage = null;
+        if (this.sessionId && !this.sessionReady) this.staleSessionIds.add(this.sessionId);
         this.sessionId = null;
         this.sessionReady = false;
         this.pendingSessionUpdate = false;
-        this.queue = [];
+        this.discardQueue();
         const payload: AgentAction = {
             action: "start_session",
             provider: this.provider ?? undefined,
@@ -361,6 +405,8 @@ export class AgentSocket {
             const { provider: _p, model: _m, ...rest } = opts;
             this.sessionOptions = { ...this.sessionOptions, ...rest };
         }
+        if (this.sessionId && this.sessionId !== sessionId && !this.sessionReady) this.staleSessionIds.add(this.sessionId);
+        this.staleSessionIds.delete(sessionId);
         this.sessionId = sessionId;
         this.sessionReady = false;
         this.pendingSessionUpdate = false;
@@ -404,6 +450,7 @@ export class AgentSocket {
 
     private flushQueue() {
         const pending = this.queue;
+        prefillDebug("flushQueue", { sessionId: this.sessionId, queued: pending.length });
         this.queue = [];
         pending.forEach((action) => {
             // Queued messages were addressed before a session existed; point them at the current one.

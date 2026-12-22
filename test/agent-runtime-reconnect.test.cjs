@@ -27,6 +27,7 @@ function setup() {
     }
     const slice = loadSource(path.resolve(__dirname, '../src/redux/features/agentSlice.ts'));
     let state = slice.default(undefined, { type: '@@init' });
+    const emitted = [];
     let history = { messages: [{ id: 'old-turn' }] }, historyCalls = 0;
     const browser = { reset() {}, sessionStarted() {}, dispose() {}, handle() { return false; } };
     class Socket {
@@ -35,7 +36,12 @@ function setup() {
         blocks = 0;
         onEvent(fn) { this.event = fn; return () => {}; }
         onStatus(fn) { (this.statuses ??= []).push(fn); return () => {}; }
-        onSent() { return () => {}; }
+        onSent(fn) { this.sentFn = fn; return () => {}; }
+        sentActions = [];
+        send(action) { this.sentActions.push(action); return true; }
+        newSession() {}
+        onDiscarded(fn) { this.discardedFn = fn; return () => {}; }
+        accepting = true;
         setOnSessionExpired() {}
         connect() {}
         close() {}
@@ -50,15 +56,15 @@ function setup() {
         module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2021,
     } }).outputText;
     vm.runInNewContext(source, {
-        exports, queueMicrotask, localStorage: { getItem() { return null; }, setItem() {} },
+        exports, queueMicrotask, AbortController, localStorage: { getItem() { return null; }, setItem() {} },
         require(specifier) {
-            if (specifier.endsWith('/eventBus')) return { eventBus: { emit() {} } };
+            if (specifier.endsWith('/eventBus')) return { eventBus: { emit(name, payload) { emitted.push({ name, payload }); } } };
             if (specifier.endsWith('/agentSlice')) return slice;
             if (specifier === '../agentEvents') return {
                 normalizeAgentFrame: frame => ({ eventType: frame.type, eventData: frame.data ?? {}, frame }),
                 historyToItems: items => items,
             };
-            if (specifier === '../types') return { AgentEventTypes: { sessionStarted: 'session_started', sessionUpdated: 'session_updated' } };
+            if (specifier === '../types') return { AgentEventTypes: { sessionStarted: 'session_started', sessionUpdated: 'session_updated', error: 'error' } };
             if (specifier === './agentAuth') return { isExternalAgentAuth: () => false };
             if (specifier === './agentUrls') return { agentIdOf() {}, agentNameOf() {} };
             if (specifier === './agentSessionStorage') return { writeSavedSession() {} };
@@ -72,14 +78,16 @@ function setup() {
             } };
             if (specifier === './agentAttachmentMedia') return { resolveAttachmentMedia: async items => items };
             if (specifier === './agentPublicEvents') return { emitAgentPublicEvent() {} };
-            if (specifier === '../sdk/solidAgent') return { SOLID_AGENT_EVENTS: {} };
+            if (specifier === '../sdk/solidAgent') return { SOLID_AGENT_EVENTS: { messageSent: 'messageSent', messageFailed: 'messageFailed' } };
+            if (specifier === './agentMessageContext') return { createMessageContext: () => undefined, mergeMessageContexts: (a, b) => a ?? b };
+            if (specifier === './beforeUserMessageSend') return { emitBeforeUserMessageSend: async () => [] };
             if (specifier === '../humanReview') return { humanReviewId: id => `review-${id}` };
             return {};
         },
     });
     const runtime = new exports.AgentRuntime('https://runtime.example', dispatch, () => state);
     const settle = async () => { for (let i = 0; i < 3; i++) await new Promise(resolve => setImmediate(resolve)); };
-    return { runtime, state: () => state, historyCalls: () => historyCalls,
+    return { runtime, emitted, state: () => state, historyCalls: () => historyCalls,
         history: value => { history = value; },
         liveItem: item => { state = { ...state, items: [...state.items, item] }; }, settle };
 }
@@ -167,4 +175,56 @@ test('a pending approval restored by the handshake survives history refresh', as
     assert.equal(env.state().connection, 'open');
     assert.equal(env.state().pendingReview.requestId, 7);
     assert.ok(env.state().items.some(item => item.id === 'human-request-7'));
+});
+
+test('an auto-sent prompt that cannot be sent is reported to the host and rethrown for the chat to show', async () => {
+    const env = setup();
+    env.runtime.socket.started();
+    await env.settle();
+    env.liveItem({ id: 'x' });
+    // A pending review refuses new messages.
+    env.runtime.getState = () => ({ ...env.state(), pendingReview: { requestId: 1 } });
+    await assert.rejects(() => env.runtime.sendMessage('plan it', undefined, [], undefined, undefined, 'prefill'), /pending request/);
+    const failed = env.emitted.filter(event => event.name === 'messageFailed');
+    assert.equal(failed.length, 1);
+    assert.equal(failed[0].payload.source, 'prefill');
+    assert.equal(failed[0].payload.code, 'review_pending');
+    assert.match(failed[0].payload.message, /pending request/);
+    assert.equal(env.runtime.socket.sentActions.length, 0);
+});
+
+test('a failing beforeSend contributor and a closed runtime each report their own failure code', async () => {
+    const env = setup();
+    await assert.rejects(() => env.runtime.sendMessage('hi', undefined, [], undefined, async () => { throw new Error('no context'); }, 'prefill'), /no context/);
+    assert.equal(env.emitted.at(-1).payload.code, 'context_preparation_failed');
+    env.runtime.dispose();
+    await assert.rejects(() => env.runtime.sendMessage('hi', undefined, [], undefined, undefined, 'composer'), /closed/);
+    assert.equal(env.emitted.at(-1).payload.code, 'runtime_closed');
+    assert.equal(env.emitted.at(-1).payload.source, 'composer');
+});
+
+test('a message is announced as sent only when the socket hands it over, with its session and source', async () => {
+    const env = setup();
+    env.runtime.socket.started();
+    await env.settle();
+    await env.runtime.sendMessage('plan it', undefined, [], undefined, undefined, 'prefill');
+    assert.equal(env.runtime.socket.sentActions.length, 1);
+    assert.equal(env.emitted.some(event => event.name === 'messageSent'), false, 'queued or handed to send() is not yet sent');
+    env.runtime.socket.sentFn({ action: 'message', session_id: 'session-1', source: 'prefill' });
+    const sent = env.emitted.filter(event => event.name === 'messageSent');
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].payload.sessionId, 'session-1');
+    assert.equal(sent[0].payload.source, 'prefill');
+});
+
+test('a queued message discarded by a new session is reported and shown in the thread', async () => {
+    const env = setup();
+    env.runtime.socket.started();
+    await env.settle();
+    env.runtime.socket.discardedFn([{ action: 'message', session_id: '', content: 'plan it', source: 'prefill' }, { action: 'cancel' }]);
+    const failed = env.emitted.filter(event => event.name === 'messageFailed');
+    assert.equal(failed.length, 1, 'only messages are reported, not other queued actions');
+    assert.equal(failed[0].payload.code, 'discarded_by_new_session');
+    assert.equal(failed[0].payload.source, 'prefill');
+    assert.ok(env.state().items.some(item => item.eventType === 'agent_error' || item.eventData?.error), 'the thread shows the failure');
 });
