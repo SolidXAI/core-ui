@@ -131,9 +131,6 @@ export class AgentSendError extends Error {
     }
 }
 
-// TEMPORARY (debugging the stuck prefilled prompt): remove with the "[agent-prefill]" logs in SolidAgentChat and agentSocket.
-const prefillDebug = (step: string, detail?: Record<string, unknown>) => console.debug?.("[agent-prefill]", step, detail ?? {});
-
 export class AgentRuntime {
     readonly socket: AgentSocket;
     /** Live view and control of the session's browser (AgentHub browser tools). */
@@ -221,7 +218,6 @@ export class AgentRuntime {
                 if (action.action !== "message") return;
                 const source = (action.source ?? "composer") as AgentMessageSource;
                 this.publish("onAfterUserMessageSend", { sessionId: action.session_id, source, deliveryStage: "sent" });
-                prefillDebug("messageSent", { source, sessionId: action.session_id });
                 eventBus.emit(SOLID_AGENT_EVENTS.messageSent, { sessionId: action.session_id ?? null, source, agentType: this.agentRuntime, ...this.eventSource });
             }),
             this.socket.onDiscarded((actions) => {
@@ -283,7 +279,6 @@ export class AgentRuntime {
     }
 
     private reportMessageFailed(source: AgentMessageSource, code: AgentMessageFailureCode, message: string) {
-        prefillDebug("messageFailed", { source, code, message });
         eventBus.emit(SOLID_AGENT_EVENTS.messageFailed, { source, code, message, agentType: this.agentRuntime, ...this.eventSource });
     }
 
@@ -304,7 +299,6 @@ export class AgentRuntime {
     ) {
         const content = text;
         if (!content.trim() && !attachments.length) return;
-        prefillDebug("sendMessage:start", { source, sessionId: this.socket.currentSessionId, connection: this.getState()?.connection, pendingReview: !!this.getState()?.pendingReview });
         if (this.disposed) throw new AgentSendError("runtime_closed", "The chat was closed before the message could be sent.");
         if (this.getState()?.connection === "blocked") throw new AgentSendError("connection_blocked", "Resume the connection before sending a message.");
         if (this.getState()?.pendingReview) throw new AgentSendError("review_pending", "Answer the agent’s pending request first.");
@@ -370,7 +364,6 @@ export class AgentRuntime {
             ...(uploaded[index] ? { mediaId: uploaded[index].id } : {}),
         }));
         this.dispatch(agentUserMessageAdded({ text: content, attachments: displayAttachments, messageContext }));
-        prefillDebug("sendMessage:handoff", { source, sessionId: this.socket.currentSessionId });
         this.socket.send({
             action: "message",
             session_id: this.socket.currentSessionId ?? "",

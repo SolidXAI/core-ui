@@ -29,9 +29,6 @@ function sessionOwner(auth: AgentAuth) {
         : auth.agentToken;
 }
 
-// TEMPORARY (debugging the stuck prefilled prompt): remove with the "[agent-prefill]" logs in agentRuntime and SolidAgentChat.
-const prefillDebug = (step: string, detail?: Record<string, unknown>) => console.debug?.("[agent-prefill]", `socket:${step}`, detail ?? {});
-
 export class AgentSocket {
     private ws: WebSocket | null = null;
     private blocked = false;
@@ -220,9 +217,7 @@ export class AgentSocket {
                 if (!sid || sid === this.sessionId) this.block("session_replaced");
                 return;
             }
-            if (eventType === "session_started" || eventType === "session_updated") prefillDebug(eventType, { frameSession: frame.session_id ?? payload?.session_id, currentSession: this.sessionId, ready: this.sessionReady, stale: Array.from(this.staleSessionIds), queued: this.queue.length });
             if (eventType === "session_started" && this.isStaleHandshake(frame.session_id ?? payload?.session_id)) {
-                prefillDebug("ignored stale session_started", { frameSession: frame.session_id ?? payload?.session_id });
                 return;
             }
             if (eventType === "session_started" || eventType === "session_updated") {
@@ -349,7 +344,6 @@ export class AgentSocket {
      * because the socket was closed or blocked, so the caller can report it instead of showing a message that never left.
      */
     send(action: AgentAction): boolean {
-        prefillDebug("send", { action: action.action, closed: this.closedByUser, blocked: this.blocked, wsState: this.ws?.readyState, sessionId: this.sessionId, ready: this.sessionReady });
         if (this.closedByUser || this.blocked) return false;
         const resolvedAction: AgentAction =
             action.action === "message"
@@ -381,7 +375,6 @@ export class AgentSocket {
 
     /** Starts a fresh conversation (drops the current session id). */
     newSession(opts?: { provider?: string; model?: string } & AgentSessionOptions) {
-        prefillDebug("newSession", { previousSession: this.sessionId, previousReady: this.sessionReady, queued: this.queue.length, wsState: this.ws?.readyState });
         if (opts?.provider) this.provider = opts.provider;
         if (opts?.model !== undefined) this.model = opts.model;
         else if (opts?.provider) this.model = null;
@@ -519,7 +512,6 @@ export class AgentSocket {
 
     private flushQueue() {
         const pending = this.queue;
-        prefillDebug("flushQueue", { sessionId: this.sessionId, queued: pending.length });
         this.queue = [];
         pending.forEach((action) => {
             // Queued messages were addressed before a session existed; point them at the current one.
