@@ -305,7 +305,7 @@ export default function AgentProvidersPage() {
   const [switching, setSwitching] = useState<string | null>(null);
   const switchingRef = useRef(new Set<string>());
   const [tab, setTab] = useState<DetailTab>("overview");  // kept when another provider is chosen, to compare them
-  const [page, setPage] = useState<PageTab>("acp");
+  const [page, setPage] = useState<PageTab>("keys");
   const now = useNow();
 
   // Answered at once with what AgentHub knows (as T3 Code); "Refresh all" (force) waits for every check.
@@ -427,8 +427,8 @@ export default function AgentProvidersPage() {
       </div>}
     </header>
     <SolidTabGroup className="prov-pages" value={page} onValueChange={value => setPage(value as PageTab)} tabs={[
-      { value: "acp", label: "ACP providers", content: <div className="prov-page">{acp}</div> },
       { value: "keys", label: "API keys", content: <div className="prov-page"><LlmEngineSetupPanel /></div> },
+      { value: "acp", label: "ACP providers", content: <div className="prov-page">{acp}</div> },
     ]} />
   </section>;
 }
