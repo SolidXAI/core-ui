@@ -39,6 +39,9 @@ export class AgentSocket {
     private sessionOptions: AgentSessionOptions = {};
     /** Options saved for a resumed history row, sent only if start_session restarts after SESSION_EXPIRED. */
     private restartOptions: AgentSessionOptions = {};
+    /** The next new session's provider was picked by the user (New chat, provider menu), not opened on its own: an
+     * agent set to a CLI provider keeps it instead of starting on its own CLI. */
+    private providerChosen = false;
     /** False until the agent confirms the session (session_started) on the current socket. */
     private sessionReady = false;
     private unacknowledgedMessage: AgentAction | null = null;
@@ -83,7 +86,8 @@ export class AgentSocket {
         void this.sendRaw(
             this.sessionId
                 ? { action: "resume_session", session_id: this.sessionId, runtime, widget_catalog: this.widgetCatalog }
-                : { action: "start_session", provider, model, runtime, widget_catalog: this.widgetCatalog, ...this.restartOptions, ...this.sessionOptions }
+                : { action: "start_session", provider, model, runtime, widget_catalog: this.widgetCatalog, ...this.restartOptions, ...this.sessionOptions,
+                    ...(this.providerChosen ? { provider_chosen: true } : {}) }
         );
     }
 
@@ -330,6 +334,7 @@ export class AgentSocket {
         this.sessionReady = false;
         this.pendingChanges = {};
         this.queue = [];
+        this.providerChosen = true;
         const payload: AgentAction = {
             action: "start_session",
             provider: this.provider ?? undefined,
@@ -337,6 +342,7 @@ export class AgentSocket {
             runtime: this.runtime,
             widget_catalog: this.widgetCatalog,
             ...this.sessionOptions,
+            provider_chosen: true,
         };
         if (this.ws?.readyState === WebSocket.OPEN) void this.sendRaw(payload);
         else this.connect();

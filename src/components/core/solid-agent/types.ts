@@ -215,7 +215,8 @@ export type AgentSessionOptions = {
 };
 
 export type AgentAction =
-    | ({ action: "start_session"; widget_catalog?: AgentChatWidgetMetadata[]; provider?: string; model?: string; runtime?: AgentRuntimeType } & AgentSessionOptions)
+    // provider_chosen: the user picked this provider (New chat, provider menu); the chat did not open on its own.
+    | ({ action: "start_session"; widget_catalog?: AgentChatWidgetMetadata[]; provider?: string; model?: string; runtime?: AgentRuntimeType; provider_chosen?: boolean } & AgentSessionOptions)
     | ({ action: "resume_session"; session_id: string; widget_catalog?: AgentChatWidgetMetadata[]; provider?: string; model?: string; runtime?: AgentRuntimeType } & AgentSessionOptions)
     | ({ action: "update_session"; session_id: string; provider?: string; model?: string; runtime?: AgentRuntimeType } & AgentSessionOptions)
     | ({

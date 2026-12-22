@@ -242,9 +242,6 @@ export async function fetchProviderAuth(
     providerId: string,
     forceRefresh: boolean = false,
 ): Promise<ProviderAuthResponse> {
-    if (providerId.toLowerCase() === "solidx" || providerId.toLowerCase() === "default") {
-        return { providerId: "solidx", authenticated: true, status: "authenticated" };
-    }
     // CLI auth checks can hang; give up so the composer does not stay locked.
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), PROVIDER_AUTH_TIMEOUT_MS);

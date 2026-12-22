@@ -147,7 +147,7 @@ function Settings({ providerId, onSaved }: { providerId: string; onSaved: () => 
     {saved.folder_choice && <label className="prov-field"><span className="form-field-label">Login folder</span>
       <SolidInput className="prov-mono" value={draft.config_dir} disabled={locked} spellCheck={false}
         placeholder="Default" onChange={e => setDraft({ ...draft, config_dir: e.target.value })} />
-      <small>Leave empty to use <code>{saved.default_config_dir}</code>, kept apart so AgentHub chats stay out of your own {saved.program_name} history. Another folder holds another login.</small>
+      <small>Leave empty to use <code>{saved.default_config_dir}</code>, the login {saved.program_name} already has on this machine. Choose another folder to keep AgentHub's login and chats separate (sign in there once).</small>
     </label>}
     {error && <Note tone="err" alert>{error}</Note>}
     {saved.canEdit && <div className="prov-actions">

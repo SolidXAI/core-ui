@@ -24,7 +24,7 @@ export function formatProviderName(raw?: string): string {
 
 export function getProviderAuthStatus(provider?: AgentProviderInfo): AgentProviderAuthStatus {
     if (!provider) return "error";
-    if (provider.id === "solidx") return "authenticated";
+    if (provider.id === "solidx") return provider.authStatus === "unauthenticated" ? "unauthenticated" : "authenticated";
     if (provider.authStatus) return provider.authStatus;
     if (provider.authenticated === true) return "authenticated";
     if (provider.authenticated === false) return "unauthenticated";
@@ -108,7 +108,7 @@ export function AgentProviderDropdown({ providers, selectedProvider, loading, lo
                                     <span className={styles.providerItemDetail}>{provider.auth.label}</span>
                                 )}
                             </div>
-                            {provider.id !== "solidx" && <ProviderAuthBadge provider={provider} onRetry={onRetryAuth} />}
+                            <ProviderAuthBadge provider={provider} onRetry={onRetryAuth} />
                         </button>
                     ))}
                 </div>
@@ -159,7 +159,7 @@ function ProviderAuthBadge({ provider, onRetry }: { provider: AgentProviderInfo;
     const headline = status === "checking"
         ? "Checking sign-in…"
         : status === "unauthenticated"
-            ? `${name} is not signed in.`
+            ? provider.id === "solidx" ? `${name} has no model configured.` : `${name} is not signed in.`
             : status === "unknown"
                 ? `Couldn't check ${name} sign-in.`
                 : "Could not reach the agent to check sign-in.";
@@ -167,7 +167,7 @@ function ProviderAuthBadge({ provider, onRetry }: { provider: AgentProviderInfo;
     const action = status === "checking"
         ? ""
         : status === "unauthenticated"
-            ? "Signed in already? Click to check again."
+            ? provider.id === "solidx" ? "" : "Signed in already? Click to check again."
             : "Click to check again.";
     const when = status === "unauthenticated" || status === "unknown" ? checkedAgo(provider.checked_at) : "";
 

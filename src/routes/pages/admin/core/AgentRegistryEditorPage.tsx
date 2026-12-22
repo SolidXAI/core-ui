@@ -24,7 +24,8 @@ import { SolidWorkflowStatusPill } from "../../../../components/core/form/SolidD
 import { useModelsDevCatalog } from "../../../../hooks/useModelsDevModels";
 import { isOtherProvider } from "../../../../components/common/SolidSettings/LlmSettings/AiModelConfigTab";
 import { PROVIDER_LABELS, buildModelOptions, type AiModelConfig, type AiProviderConfig, type ProviderModelOption } from "./agentModelOptions";
-import { SolidAutocomplete, SolidButton, SolidCodeEditor, SolidDialog, SolidDialogBody, SolidDropdownMenu, SolidDropdownMenuContent, SolidDropdownMenuItem, SolidDropdownMenuTrigger, SolidIconPicker, SolidInput, SolidTabGroup } from "../../../../components/shad-cn-ui";
+import { SolidAutocomplete, SolidButton, SolidCodeEditor, SolidDialog, SolidDialogBody, SolidDropdownMenu, SolidDropdownMenuContent, SolidDropdownMenuItem, SolidDropdownMenuTrigger, SolidIconPicker, SolidInput, SolidSegmentedControl, SolidTabGroup } from "../../../../components/shad-cn-ui";
+import { listProviders, providerModels } from "./agent-providers/providersApi";
 import { SolidAgentEmbedded } from "../../../../components/core/solid-agent/SolidAgentEmbedded";
 import { SolidAgentMarkdown } from "../../../../components/core/solid-agent/SolidAgentMarkdown";
 import { AgentEmbeddingPanel } from "../../../../components/core/solid-agent/embed/AgentEmbeddingPanel";
@@ -123,6 +124,53 @@ function ModelPicker({ value, options, providers, providerConfig, onChange }: {
       {showOther && <SolidInput className="w-full" aria-label="Custom model ID" placeholder="Enter model ID" value={model}
         onChange={(event) => onChange(`${provider}:${event.target.value}`)} />}
       </>}
+    </div>
+  </div>;
+}
+
+type Option = { label: string; value: string };
+
+/**
+ * The CLI (ACP) providers: every one AgentHub knows, and the ones turned on on the Providers page, which an agent can
+ * be set to run on. `null` while loading.
+ */
+function useCliProviders(): { ids: Set<string>; enabled: Option[] } | null {
+  const [providers, setProviders] = React.useState<{ ids: Set<string>; enabled: Option[] } | null>(null);
+  React.useEffect(() => {
+    let live = true;
+    listProviders().then(({ providers: all }) => {
+      const cli = all.filter((provider) => provider.source !== "native" && provider.id !== "solidx");
+      if (live) setProviders({ ids: new Set(cli.map((provider) => provider.id)),
+        enabled: cli.filter((provider) => provider.enabled !== false).map((provider) => ({ label: provider.name, value: provider.id })) });
+    }).catch(() => live && setProviders({ ids: new Set(), enabled: [] }));
+    return () => { live = false; };
+  }, []);
+  return providers;
+}
+
+/** An agent set to a CLI provider keeps it in its reasoning model key, as `<cli>:<model>`; no model is the CLI's default. */
+function CliModelPicker({ value, providers, onChange }: { value: string; providers: Option[]; onChange: (value: string) => void }) {
+  const separator = value.indexOf(":");
+  const provider = separator < 0 ? "" : value.slice(0, separator);
+  const model = separator < 0 ? "" : value.slice(separator + 1);
+  const [models, setModels] = React.useState<Option[]>([]);
+  React.useEffect(() => {
+    setModels([]);
+    if (!provider) return;
+    let live = true;
+    providerModels(provider).then(({ models: found }) => live && setModels(found.map((item) => ({ label: item.name || item.id, value: item.id }))))
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, [provider]);
+  const modelOptions = [{ label: "CLI default", value: "" }, ...models,
+    ...(model && !models.some((option) => option.value === model) ? [{ label: model, value: model }] : [])];
+  return <div className="agent-editor__stack">
+    <div className="agent-editor__field"><span>CLI provider *</span>
+      <SearchableSelect value={provider} options={providers} placeholder="Select CLI provider" onChange={(next) => onChange(next ? `${next}:` : "")} />
+    </div>
+    <div className="agent-editor__field"><span>Model</span>
+      <SearchableSelect value={model} options={modelOptions} placeholder="CLI default" disabled={!provider}
+        onChange={(next) => onChange(`${provider}:${next}`)} />
     </div>
   </div>;
 }
@@ -629,6 +677,12 @@ export function AgentRegistryEditorPage() {
   const providerOptions = Object.entries(aiConfig.providers ?? {})
     .filter(([, entry]) => typeof entry?.apiKey === "string" && entry.apiKey.trim().length > 0)
     .map(([provider]) => ({ label: modelsCatalog?.[provider]?.name ?? PROVIDER_LABELS[provider] ?? provider, value: provider }));
+  const cliProviders = useCliProviders();
+  const [runsOnChoice, setRunsOnChoice] = React.useState<"native" | "cli" | null>(null);
+  // Native agents call an API-key model; a CLI agent's reasoning model key names its CLI provider instead.
+  const runsOn = runsOnChoice ?? (cliProviders?.ids.has(reasoningModelKey.split(":")[0]) ? "cli" : "native");
+  const isCliAgent = runsOn === "cli";
+  const isValidCliKey = (value: string) => !!cliProviders?.enabled.some((provider) => provider.value === value.split(":")[0]) && value.includes(":");
   const isValidModelKey = (value: string) => {
     const separator = value.indexOf(":");
     return separator > 0 && providerOptions.some((provider) => provider.value === value.slice(0, separator)) &&
@@ -667,8 +721,10 @@ export function AgentRegistryEditorPage() {
     if (!title.trim()) next.title = "Title is required.";
     if (!module) next.module = "Module is required. Select a module before saving this agent.";
     if (!systemPrompt.trim()) next.systemPrompt = "Persona instructions are required.";
-    if (!isValidModelKey(reasoningModelKey)) next.reasoningModelKey = "Choose an enabled reasoning provider and model.";
-    if (!isValidModelKey(fastModelKey)) next.fastModelKey = "Choose an enabled fast provider and model.";
+    if (isCliAgent ? !isValidCliKey(reasoningModelKey) : !isValidModelKey(reasoningModelKey)) {
+      next.reasoningModelKey = isCliAgent ? "Choose a CLI provider that is turned on." : "Choose an enabled reasoning provider and model.";
+    }
+    if (!isCliAgent && !isValidModelKey(fastModelKey)) next.fastModelKey = "Choose an enabled fast provider and model.";
     for (const [key, label, max] of generationFields) {
       const value = generationSettings[key];
       if (value === null) continue;
@@ -704,7 +760,9 @@ export function AgentRegistryEditorPage() {
     const payload = {
       name: name.trim(), title: title.trim(), description: description.trim(), iconName,
       requiredInputs: JSON.stringify(normalizedInputs),
-      reasoningModelKey, fastModelKey, ...generationSettings, systemPrompt, stepLimit: Number(stepLimit),
+      // A CLI agent has no API-key models: no fast model, and no temperature or effort to set for one.
+      reasoningModelKey, fastModelKey: isCliAgent ? "" : fastModelKey,
+      ...(isCliAgent ? Object.fromEntries(generationFields.map(([field]) => [field, null])) : generationSettings), systemPrompt, stepLimit: Number(stepLimit),
       turnStepLimit: Number(turnStepLimit), costLimit: Number(costLimit), webhookUrl: webhookUrl.trim() || null,
       runner: deployment.runner ?? null, minProcesses: Number(deployment.minProcesses ?? 0),
       maxProcesses: deployment.maxProcesses ?? null, processCpu: deployment.processCpu ?? null,
@@ -825,11 +883,23 @@ export function AgentRegistryEditorPage() {
           <button type="button" aria-label={`Remove input ${index + 1}`} onClick={() => setInputs((current) => current.filter((_, i) => i !== index))}><Trash2 size={17} /></button>
         </div>)}</div>}
       {errors.inputs && <small className="agent-editor__error">{errors.inputs}</small>}</section>
-      <section className="agent-editor__section agent-editor__models"><h2>Models</h2><p>Choose a configured provider and model for each role. Select Other to enter a model ID manually.</p><div className="agent-editor__grid">
+      <section className="agent-editor__section agent-editor__models"><h2>Models</h2><p>Choose a configured provider and model for each role. Select Other to enter a model ID manually.</p>
+        <div className="agent-editor__field"><span>Runs on</span>
+          <SolidSegmentedControl value={runsOn} options={[{ label: "Native (API key)", value: "native" }, { label: "CLI provider (ACP)", value: "cli" }]}
+            onChange={(next: "native" | "cli") => { if (next === runsOn) return; setRunsOnChoice(next); setReasoningModelKey(""); setErrors((current) => ({ ...current, reasoningModelKey: "" })); }} />
+          {isCliAgent && <small className="agent-editor__hint">New chats with this agent start on the chosen CLI. Users can switch to any other enabled provider in the chat, SolidX included: it then runs on the models chosen in LLM Engine Setup.</small>}
+        </div>
+        <div className="agent-editor__grid">
         {([["Reasoning model", reasoningModelKey, setReasoningModelKey, "reasoningModelKey"], ["Fast model", fastModelKey, setFastModelKey, "fastModelKey"]] as const).map(([label, value, setter, key]) =>
-          <div className="agent-editor__field" key={key}><span>{label}</span><ModelPicker value={value} options={modelOptions} providers={providerOptions} providerConfig={aiConfig.providers ?? {}} onChange={setter} />
+          isCliAgent && key === "fastModelKey"
+            ? <div className="agent-editor__field" key={key}><span>{label}</span>
+                <p className="agent-editor__hint">Not used on the CLI: it runs the whole chat. On SolidX the agent uses LLM Engine Setup's Fast model.</p></div>
+            : <div className="agent-editor__field" key={key}><span>{label}</span>
+            {isCliAgent
+              ? <CliModelPicker value={value} providers={cliProviders?.enabled ?? []} onChange={setter} />
+              : <ModelPicker value={value} options={modelOptions} providers={providerOptions} providerConfig={aiConfig.providers ?? {}} onChange={setter} />}
             {errors[key] && <small className="agent-editor__error">{errors[key]}</small>}
-            {value && <div className="agent-editor__generation-settings">
+            {value && !isCliAgent && <div className="agent-editor__generation-settings">
               <p className="agent-editor__hint">Advanced settings · Leave blank for provider defaults.</p>
               {generationFields.filter(([field]) => field.endsWith(key === "reasoningModelKey" ? "ReasoningModel" : "FastModel")).map(([field, fieldLabel, max]) =>
                 <label className="agent-editor__field" key={field}><span>{fieldLabel}</span>
@@ -844,7 +914,8 @@ export function AgentRegistryEditorPage() {
                 </label>)}
             </div>}</div>)}
       </div>{settingsError ? <p className="agent-editor__hint">Settings could not be loaded. Try refreshing this page.</p>
-        : !providerOptions.length && <p className="agent-editor__hint">No enabled providers are available. Check the AI settings and your permission to view encrypted settings.</p>}</section>
+        : !providerOptions.length && <p className="agent-editor__hint">No enabled providers are available. Check the AI settings and your permission to view encrypted settings.</p>}
+        {isCliAgent && cliProviders && !cliProviders.enabled.length && <p className="agent-editor__hint">No CLI providers are turned on. Turn one on on the Agent Providers page.</p>}</section>
       <section className="agent-editor__section agent-editor__workflow" aria-labelledby="agent-lifecycle-title">
         <div className="agent-editor__section-head"><div><h2 id="agent-lifecycle-title">Agent lifecycle</h2><p>Track this agent through its available stages. Select a stage to update its status.</p></div><div className="agent-editor__workflow-meta">{record?.configVersion != null && <span className="agent-editor__config-version" aria-label={`Configuration version ${record.configVersion}`}>Config v{record.configVersion}</span>}<SolidWorkflowStatusPill label={agentStatus} /></div></div>
         <div className="agent-editor__workflow-stages" aria-label={`Current agent stage: ${agentStatus}`}>

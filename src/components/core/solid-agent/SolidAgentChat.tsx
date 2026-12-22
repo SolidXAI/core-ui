@@ -508,8 +508,10 @@ export function SolidAgentChat({
         setProvidersLoadError(false);
         fetchAgentProviders(agentUrl, false).then((list) => {
             if (!alive) return;
+            // SolidX is ready unless the agent says it has no model (a CLI agent with none set in LLM Engine Setup).
             const installed = (list || []).filter((p) => p.installed && p.enabled !== false).map((provider) => provider.id === "solidx"
-                ? { ...provider, authenticated: true, authStatus: "authenticated" as const }
+                ? { ...provider, authenticated: provider.auth?.status !== "unauthenticated",
+                    authStatus: provider.auth?.status === "unauthenticated" ? "unauthenticated" as const : "authenticated" as const }
                 : { ...provider, authenticated: null, authStatus: "checking" as const });
             setProviders(installed);
             setUnavailableProviders(Object.fromEntries((list || [])
@@ -1165,11 +1167,14 @@ export function SolidAgentChat({
     const activeProviderObj = providers.find((p) => p.id === selectedProvider);
     const providerDisplayName = formatProviderName(activeProviderObj?.name) || (selectedProvider ? formatProviderName(selectedProvider) : "");
     // Why the selected provider cannot be used, once the provider list is known (never while it loads or failed).
-    const selectedProviderUnavailable = loadingProviders || providersLoadError || !selectedProvider || selectedProvider === "solidx"
+    const selectedProviderUnavailable = (loadingProviders || providersLoadError || !selectedProvider || selectedProvider === "solidx"
         || providers.some((p) => p.id === selectedProvider)
         ? undefined
         : unavailableProviders[selectedProvider]
-            ?? `${formatProviderName(selectedProvider) || selectedProvider} is unavailable`;
+            ?? `${formatProviderName(selectedProvider) || selectedProvider} is unavailable`)
+        ?? (selectedProvider === "solidx" && getProviderAuthStatus(activeProviderObj) === "unauthenticated"
+            ? activeProviderObj?.message || "No native model is set up"
+            : undefined);
     const newChatTitle = selectedProviderUnavailable
         ? `${selectedProviderUnavailable}: pick another provider to start a new chat`
         : `New chat (${formatProviderName(activeProviderObj?.name) || "Native"})`;

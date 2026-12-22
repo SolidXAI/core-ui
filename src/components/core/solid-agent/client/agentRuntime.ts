@@ -84,9 +84,13 @@ export function getStoredModel(provider: string): string | null {
     }
 }
 
+// The CLI provider the open chat's agent starts its chats on (set by its admin), if any. Being on it is not the user's
+// own choice, so it must not become the provider other agents' chats start with.
+let agentProvider: string | null = null;
+
 export function setStoredProviderAndModel(provider: string, model?: string) {
     try {
-        localStorage.setItem("solid-agent.provider", provider);
+        if (provider !== agentProvider) localStorage.setItem("solid-agent.provider", provider);
         if (model) localStorage.setItem(`solid-agent.model.${provider}`, model);
     } catch {
         // Storage blocked
@@ -619,6 +623,7 @@ export class AgentRuntime {
         } else if (event.eventType === AgentEventTypes.sessionStarted || event.eventType === AgentEventTypes.sessionUpdated) {
             const sessionId = event.frame.session_id ?? event.eventData.session_id ?? null;
             const provider = event.frame.provider ?? event.eventData.provider ?? this.socket.currentProvider ?? undefined;
+            agentProvider = event.frame.agent_provider ?? event.eventData.agent_provider ?? null;
             const model = event.frame.model ?? event.eventData.model ?? this.socket.currentModel ?? null;
             const reasoning = event.frame.reasoning ?? event.eventData.reasoning ?? null;
             const speed = event.frame.speed ?? event.eventData.speed ?? null;
