@@ -281,6 +281,7 @@ export class AgentSocket {
                     widget_catalog: this.widgetCatalog,
                     ...this.restartOptions,
                     ...this.sessionOptions,
+                    ...(this.providerChosen ? { provider_chosen: true } : {}),
                 });
                 return;
             } else if (
@@ -288,8 +289,10 @@ export class AgentSocket {
                 !this.sessionReady &&
                 !this.sessionId &&
                 (payload?.code ?? frame?.code) === PROVIDER_UNAVAILABLE &&
-                this.provider !== NATIVE_PROVIDER
+                !(this.provider === NATIVE_PROVIDER && this.providerChosen)
             ) {
+                // (Refused though it asked for SolidX: the agent is set to a CLI provider and put the chat on it. Once
+                // SolidX was insisted on with provider_chosen, another refusal blocks instead of looping.)
                 // start_session was refused because its CLI provider is turned off or not enabled. That is not a lost
                 // connection: blocking here would leave the chat (and its provider picker) unusable behind the Resume
                 // dialog, and Resume would send the same refused provider again.
@@ -448,7 +451,9 @@ export class AgentSocket {
         this.pendingChanges = {};
         this.queue = [];
         this.unacknowledgedMessage = null;
-        void this.sendRaw({ action: "start_session", provider: NATIVE_PROVIDER, runtime: this.runtime, widget_catalog: this.widgetCatalog });
+        // Without provider_chosen, an agent set to a CLI provider would be put back on that refused CLI.
+        this.providerChosen = true;
+        void this.sendRaw({ action: "start_session", provider: NATIVE_PROVIDER, runtime: this.runtime, widget_catalog: this.widgetCatalog, provider_chosen: true });
     }
 
     /** Sends the changes made while the session was not ready, after the server's own snapshot has arrived. */

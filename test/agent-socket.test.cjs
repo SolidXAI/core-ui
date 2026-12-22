@@ -229,6 +229,39 @@ test('an expired chat whose provider was turned off restarts on SolidX and does 
     assert.equal(ws.sent.length, sentBefore, 'the queued Codex message must not be sent to SolidX');
 });
 
+test('a chat that opens on its own on a turned-off CLI agent insists on SolidX, so the agent does not put it back on the CLI', async () => {
+  for (const stored of ['solidx', 'codex']) { // the provider the user last used
+    const env = setup();
+    env.client.setProvider(stored);
+    env.switchUser('user-2'); // no saved session: the chat opens with start_session
+    const ws = env.sockets[0];
+    ws.open();
+    await env.settle();
+    assert.equal(ws.sent[0].action, 'start_session');
+    assert.equal(ws.sent[0].provider_chosen, undefined, 'opened on its own: the agent may pick its CLI');
+
+    ws.frame({ type: 'error', data: { code: 'PROVIDER_UNAVAILABLE', error: 'Codex is turned off on the Providers page' } });
+    await env.settle();
+    assert.equal(ws.sent.length, 2);
+    assert.equal(ws.sent[1].provider, 'solidx');
+    assert.equal(ws.sent[1].provider_chosen, true);
+    assert.notEqual(env.statuses.at(-1), 'blocked');
+    ws.frame({ type: 'session_started', session_id: 'native-1', provider: 'solidx' });
+    await env.settle();
+    assert.equal(env.statuses.at(-1), 'open');
+
+    // Expired later: it restarts on SolidX, still insisting; refused again, it blocks and does not loop.
+    ws.frame({ type: 'error', data: { code: 'SESSION_EXPIRED', error: 'Session expired' } });
+    await env.settle();
+    assert.equal(ws.sent.at(-1).provider_chosen, true);
+    const sent = ws.sent.length;
+    ws.frame({ type: 'error', data: { code: 'PROVIDER_UNAVAILABLE', error: 'refused again' } });
+    await env.settle();
+    assert.equal(env.statuses.at(-1), 'blocked');
+    assert.equal(ws.sent.length, sent);
+  }
+});
+
 test('a refused start without the provider code still blocks, and SolidX itself never loops', async () => {
     const env = setup();
     await env.ready();
