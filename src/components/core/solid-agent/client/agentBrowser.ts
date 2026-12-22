@@ -12,6 +12,8 @@ import type { AgentAction, AgentBrowserInputEvent } from "../types";
  * leaves. A reconnect or a session switch (`sessionStarted`) subscribes again.
  */
 
+/** "sharp" asks the runtime for a higher-quality, full-size stream; used while the screen is shown large. */
+export type AgentBrowserDetail = "standard" | "sharp";
 export type AgentBrowserState = "none" | "starting" | "live" | "state_saved" | "released";
 export type AgentBrowserControlMode = "agent" | "human";
 export type AgentBrowserTab = { tab: string; url: string | null; title: string | null };
@@ -101,6 +103,10 @@ export class AgentBrowserChannel {
     /** This socket's number for its current subscription, which the runtime echoes on the frames. */
     private stream = 0;
     private watchers = 0;
+    /** How many of the watchers want the sharp stream. */
+    private sharpWatchers = 0;
+    /** The detail of the preview this socket last asked for. */
+    private previewDetail: AgentBrowserDetail = "standard";
     /** The session whose preview this socket subscribed to, if any. */
     private previewSession: string | null = null;
     private stopTimer: unknown = null;
@@ -168,8 +174,9 @@ export class AgentBrowserChannel {
     }
 
     /** Keep the preview running while the returned release function has not been called. */
-    watch(): () => void {
+    watch(detail: AgentBrowserDetail = "standard"): () => void {
         this.watchers += 1;
+        if (detail === "sharp") this.sharpWatchers += 1;
         this.cancelStop();
         this.syncPreview();
         let released = false;
@@ -177,6 +184,9 @@ export class AgentBrowserChannel {
             if (released) return;
             released = true;
             this.watchers -= 1;
+            if (detail === "sharp") this.sharpWatchers -= 1;
+            // The sharp viewer left but others stay: go back to the standard stream (a new request, same session).
+            if (this.watchers > 0) this.syncPreview();
             if (this.watchers > 0) return;
             this.cancelStop();
             this.stopTimer = this.timers.setTimeout(() => {
@@ -237,10 +247,16 @@ export class AgentBrowserChannel {
     private syncPreview() {
         const sessionId = this.socket.currentSessionId;
         if (this.wantsPreview()) {
-            if (!sessionId || this.previewSession === sessionId) return;
+            const detail: AgentBrowserDetail = this.sharpWatchers > 0 ? "sharp" : "standard";
+            if (!sessionId || (this.previewSession === sessionId && this.previewDetail === detail)) return;
             this.stream += 1;
-            if (this.socket.sendNow({ action: "browser_preview_start", session_id: sessionId, stream: this.stream })) {
+            // Asking again for a running preview changes its detail; the new stream number drops the old frames.
+            const action: AgentAction = detail === "sharp"
+                ? { action: "browser_preview_start", session_id: sessionId, stream: this.stream, size: "sharp" }
+                : { action: "browser_preview_start", session_id: sessionId, stream: this.stream };
+            if (this.socket.sendNow(action)) {
                 this.previewSession = sessionId;
+                this.previewDetail = detail;
                 this.streamSeq = 0;
                 this.setView({ ...this.view, watching: true });
             }
