@@ -1,6 +1,7 @@
 import { eventBus } from "../../../../helpers/eventBus";
 import { getSolidStoreDispatch } from "../../../../redux/store/solidEntityApiPool";
 import { agentClosed, agentModeChanged, agentOpenRequested, agentSelected } from "../../../../redux/features/agentSlice";
+import { getAgentRuntime } from "../client/agentRuntime";
 import type { AgentContext, AgentEventSource, AgentRuntimeType, SolidAgentOpenOptions } from "../types";
 
 /**
@@ -63,6 +64,10 @@ export const solidAgent = {
     },
     close() {
         dispatch(agentClosed());
+    },
+    /** Stops the turn the chat is working on, as its Stop button does. Does nothing when no session is open. */
+    stop() {
+        getAgentRuntime()?.cancel();
     },
     /** Subscribes to chat events; returns an unsubscribe function. */
     on<E extends SolidAgentEventName>(event: E, handler: (payload: SolidAgentEventPayloads[E]) => void) {
