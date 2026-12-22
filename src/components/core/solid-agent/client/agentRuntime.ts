@@ -17,7 +17,7 @@ import {
 import { historyToItems, isSameAssistantContent, normalizeAgentFrame } from "../agentEvents";
 import { parseWidgetListContent } from "../thread/inlineWidget";
 import { humanReviewAllowsChoice, humanReviewId } from "../humanReview";
-import { SOLID_AGENT_EVENTS } from "../sdk/solidAgent";
+import { SOLID_AGENT_EVENTS, type AgentMessageFailureCode, type AgentMessageSource } from "../sdk/solidAgent";
 import { createMessageContext, mergeMessageContexts } from "./agentMessageContext";
 import { emitBeforeUserMessageSend, type BeforeUserMessageSendContribution } from "./beforeUserMessageSend";
 import { emitAgentPublicEvent, type AgentPublicEventName, type AgentPublicEventPayloads } from "./agentPublicEvents";
@@ -129,6 +129,17 @@ export function setStoredSessionOptions(
 /** Linking tool files to their event can lag the live ToolResult frame by a moment. */
 const TOOL_FILE_RETRY_MS = [0, 1500, 4000];
 
+/** A message that could not be sent, with a code the host can act on (see the `messageFailed` SDK event). */
+export class AgentSendError extends Error {
+    constructor(readonly code: AgentMessageFailureCode, message: string) {
+        super(message);
+        this.name = "AgentSendError";
+    }
+}
+
+// TEMPORARY (debugging the stuck prefilled prompt): remove with the "[agent-prefill]" logs in SolidAgentChat and agentSocket.
+const prefillDebug = (step: string, detail?: Record<string, unknown>) => console.debug?.("[agent-prefill]", step, detail ?? {});
+
 export class AgentRuntime {
     readonly socket: AgentSocket;
     /** Live view and control of the session's browser (AgentHub browser tools). */
@@ -214,7 +225,20 @@ export class AgentRuntime {
             }),
             this.socket.onStatus((status) => this.publish("onConnectionStateChanged", { state: status })),
             this.socket.onSent((action) => {
-                if (action.action === "message") this.publish("onAfterUserMessageSend", { sessionId: action.session_id, source: action.source ?? "composer", deliveryStage: "sent" });
+                if (action.action !== "message") return;
+                const source = (action.source ?? "composer") as AgentMessageSource;
+                this.publish("onAfterUserMessageSend", { sessionId: action.session_id, source, deliveryStage: "sent" });
+                prefillDebug("messageSent", { source, sessionId: action.session_id });
+                eventBus.emit(SOLID_AGENT_EVENTS.messageSent, { sessionId: action.session_id ?? null, source, agentType: this.agentRuntime, ...this.eventSource });
+            }),
+            this.socket.onDiscarded((actions) => {
+                for (const action of actions) {
+                    if (action.action !== "message") continue;
+                    const source = (action.source ?? "composer") as AgentMessageSource;
+                    const message = "Your message was discarded because a new chat started before it could be sent.";
+                    this.reportMessageFailed(source, "discarded_by_new_session", message);
+                    this.showSendFailure(message);
+                }
             }),
         );
         this.socket.connect();
@@ -250,16 +274,48 @@ export class AgentRuntime {
         context?: AgentContext,
         attachments: AgentAttachment[] = [],
         inputs?: Record<string, unknown>,
-        beforeSend?: (request: { text: string; source: "composer" | "sdk" | "prefill" | "widget"; attachments: Array<{ name: string; mimeType: string; size: number }> }, signal: AbortSignal) => Promise<AgentMessageContext | AgentContext | undefined>,
-        source: "composer" | "sdk" | "prefill" | "widget" = "composer",
+        beforeSend?: (request: { text: string; source: AgentMessageSource; attachments: Array<{ name: string; mimeType: string; size: number }> }, signal: AbortSignal) => Promise<AgentMessageContext | AgentContext | undefined>,
+        source: AgentMessageSource = "composer",
+        widgetReply?: { widgetId: string; value: unknown },
+        onAttachmentUploadChange?: (uploading: boolean) => void,
+    ) {
+        try {
+            await this.deliverMessage(text, context, attachments, inputs, beforeSend, source, widgetReply, onAttachmentUploadChange);
+        } catch (error) {
+            // Whatever the cause, the host hears about it; the caller still gets the throw to show next to its own input.
+            this.reportMessageFailed(source, error instanceof AgentSendError ? error.code : "send_failed",
+                typeof (error as Error)?.message === "string" && (error as Error).message ? (error as Error).message : "The message could not be sent.");
+            throw error;
+        }
+    }
+
+    private reportMessageFailed(source: AgentMessageSource, code: AgentMessageFailureCode, message: string) {
+        prefillDebug("messageFailed", { source, code, message });
+        eventBus.emit(SOLID_AGENT_EVENTS.messageFailed, { source, code, message, agentType: this.agentRuntime, ...this.eventSource });
+    }
+
+    /** Shows a send failure in the chat thread, so a prompt the tester never saw leave is not lost without a trace. */
+    showSendFailure(message: string) {
+        this.dispatch(agentEventReceived(normalizeAgentFrame({ type: AgentEventTypes.error, data: { error: message } })));
+    }
+
+    private async deliverMessage(
+        text: string,
+        context: AgentContext | undefined,
+        attachments: AgentAttachment[],
+        inputs: Record<string, unknown> | undefined,
+        beforeSend: Parameters<AgentRuntime["sendMessage"]>[4] | undefined,
+        source: AgentMessageSource,
         widgetReply?: { widgetId: string; value: unknown },
         onAttachmentUploadChange?: (uploading: boolean) => void,
     ) {
         const content = text;
         if (!content.trim() && !attachments.length) return;
-        if (this.getState()?.connection === "blocked") throw new Error("Resume the connection before sending a message.");
-        if (this.getState()?.pendingReview) throw new Error("Answer the agent’s pending request first.");
-        if (this.getState()?.reviewResuming) throw new Error("The agent is resuming after your response.");
+        prefillDebug("sendMessage:start", { source, sessionId: this.socket.currentSessionId, connection: this.getState()?.connection, pendingReview: !!this.getState()?.pendingReview });
+        if (this.disposed) throw new AgentSendError("runtime_closed", "The chat was closed before the message could be sent.");
+        if (this.getState()?.connection === "blocked") throw new AgentSendError("connection_blocked", "Resume the connection before sending a message.");
+        if (this.getState()?.pendingReview) throw new AgentSendError("review_pending", "Answer the agent’s pending request first.");
+        if (this.getState()?.reviewResuming) throw new AgentSendError("review_resuming", "The agent is resuming after your response.");
         const controller = new AbortController();
         this.preparationControllers.add(controller);
         let messageContext: AgentMessageContext | undefined;
@@ -292,11 +348,12 @@ export class AgentRuntime {
             );
         } catch (error) {
             this.publish("onUserMessageFailed", { stage: "context", code: "context_preparation_failed", retryable: true });
-            throw error;
+            throw new AgentSendError(controller.signal.aborted ? "preparation_cancelled" : "context_preparation_failed",
+                typeof (error as Error)?.message === "string" && (error as Error).message ? (error as Error).message : "The message could not be prepared.");
         } finally {
             this.preparationControllers.delete(controller);
         }
-        if (controller.signal.aborted) throw new Error("Message preparation was cancelled.");
+        if (controller.signal.aborted) throw new AgentSendError("preparation_cancelled", "Message preparation was cancelled.");
         let uploaded: AgentUploadedAttachment[] = [];
         if (attachments.length) {
             onAttachmentUploadChange?.(true);
@@ -308,9 +365,10 @@ export class AgentRuntime {
         }
         if (uploaded.length !== attachments.length) {
             this.publish("onUserMessageFailed", { stage: "upload", code: "attachment_upload_failed", retryable: true });
-            throw new Error("SolidX did not confirm every uploaded file. Please retry.");
+            throw new AgentSendError("attachment_upload_failed", "SolidX did not confirm every uploaded file. Please retry.");
         }
-        if (this.getState()?.connection === "blocked") throw new Error("Resume the connection before sending a message.");
+        if (this.disposed || !this.socket.accepting) throw new AgentSendError("runtime_closed", "The chat was closed before the message could be sent.");
+        if (this.getState()?.connection === "blocked") throw new AgentSendError("connection_blocked", "Resume the connection before sending a message.");
         this.publish("onUserMessageQueued", { source, hasAttachments: attachments.length > 0,
             contextNamespaces: messageContext ? Object.keys(messageContext.namespaces) : [] });
         this.responseStarted = false;
@@ -319,6 +377,7 @@ export class AgentRuntime {
             ...(uploaded[index] ? { mediaId: uploaded[index].id } : {}),
         }));
         this.dispatch(agentUserMessageAdded({ text: content, attachments: displayAttachments, messageContext }));
+        prefillDebug("sendMessage:handoff", { source, sessionId: this.socket.currentSessionId });
         this.socket.send({
             action: "message",
             session_id: this.socket.currentSessionId ?? "",

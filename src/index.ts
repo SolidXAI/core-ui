@@ -585,6 +585,7 @@ export type { ToastMessage, ToastSeverity } from './redux/features/toastSlice';
 
 // SolidX Agent chat (floating launcher, embedded chat, SDK, chat widgets).
 export { solidAgent, SOLID_AGENT_EVENTS } from './components/core/solid-agent/sdk/solidAgent';
+export type { AgentMessageSource, AgentMessageFailureCode } from './components/core/solid-agent/sdk/solidAgent';
 export type { SolidAgentEventName, SolidAgentEventPayloads } from './components/core/solid-agent/sdk/solidAgent';
 export { SolidAgentEmbedded } from './components/core/solid-agent/SolidAgentEmbedded';
 export type { AgentInputContext } from './components/core/solid-agent/useAdminInputContext';
