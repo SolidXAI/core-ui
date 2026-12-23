@@ -414,6 +414,7 @@ export function SolidAgentChat({
         menuOpen: showProviderMenu && providers.length > 1, // with a single provider there is no menu to show
         switching: isSwitchingProvider,
         connection: agent.connection,
+        recovering: recoveringConnection,
         isAccepting,
     });
     const showConnectionBlocker = (connectionBlocked || recoveringConnection) && !choosingProvider;
@@ -1271,7 +1272,7 @@ export function SolidAgentChat({
     const statusColor = agent.connection === "open" ? (agent.working ? "#eab308" : "#22c55e") : offline ? "#dc2626" : "#94a3b8";
     const statusText =
         agentAuth.status === "signedOut" ? "Sign in required"
-        : connectionBlocked ? "Connection lost"
+        : connectionBlocked ? (runtime?.socket.refusalMessage ? "Chat not opened" : "Connection lost")
         : agent.connection === "connecting" ? "Connecting…"
         : offline ? "Reconnecting…" : "";
 

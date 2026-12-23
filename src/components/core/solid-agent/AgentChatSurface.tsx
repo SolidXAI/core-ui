@@ -6,18 +6,20 @@ import styles from "./SolidAgent.module.css";
  * is open and the new chat starts, and comes back if none was picked or the new chat was refused or lost too.
  *
  * `isAccepting` reads the socket itself, because `connection` (from the store) reports a change slightly later.
+ * `recovering` outlasts the connection: it ends once the new chat's history has loaded, and shows the dialog until then.
  */
-export function useChooseAnotherProvider({ menuOpen, switching, connection, isAccepting }: {
+export function useChooseAnotherProvider({ menuOpen, switching, connection, recovering, isAccepting }: {
     menuOpen: boolean;
     switching: boolean;
     connection: string;
+    recovering: boolean;
     isAccepting: () => boolean;
 }) {
     const [choosing, setChoosing] = useState(false);
     useEffect(() => {
         if (!choosing || menuOpen || switching) return;
-        if (connection === "open" || !isAccepting()) setChoosing(false);
-    }, [choosing, menuOpen, switching, connection, isAccepting]);
+        if ((connection === "open" && !recovering) || !isAccepting()) setChoosing(false);
+    }, [choosing, menuOpen, switching, connection, recovering, isAccepting]);
     return { choosing, startChoosing: useCallback(() => setChoosing(true), []) };
 }
 

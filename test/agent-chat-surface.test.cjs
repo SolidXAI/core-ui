@@ -156,8 +156,12 @@ test('a refused chat can be left by picking another provider, and the dialog ret
                 const [recovering, setRecovering] = React.useState(true);
                 const [menuOpen, setMenuOpen] = React.useState(false);
                 const [switching, setSwitching] = React.useState(false);
-                const { choosing, startChoosing } = useChooseAnotherProvider({ menuOpen, switching, connection, isAccepting });
-                React.useEffect(() => { if (connection === 'open') setRecovering(false); }, [connection]);
+                const { choosing, startChoosing } = useChooseAnotherProvider({ menuOpen, switching, connection, recovering, isAccepting });
+                React.useEffect(() => {
+                    if (connection === 'blocked') setRecovering(true);
+                    // The real chat first loads the new chat's history.
+                    if (connection === 'open') setTimeout(() => setRecovering(false), 50);
+                }, [connection]);
                 window.connection = (value, refusal = null) => {
                     socket.accepting = value !== 'blocked';
                     socket.refusal = refusal;
@@ -198,8 +202,9 @@ test('a refused chat can be left by picking another provider, and the dialog ret
         await choose.click();
         await page.getByRole('button', { name: 'Claude' }).click();
         await page.waitForTimeout(100);
-        await page.evaluate(() => window.connection('open'));
-        await page.waitForTimeout(100);
+        await page.evaluate(() => { window.dialogs = []; window.connection('open'); });
+        await page.waitForTimeout(200);
+        assert.deepEqual(await page.evaluate(() => window.dialogs.filter(Boolean)), [], 'no dialog while the new chat loads its history');
         await expect(dialog).toHaveCount(0);
         // Leaving a refusal does not hide a connection lost later.
         await page.evaluate(() => window.connection('blocked'));
