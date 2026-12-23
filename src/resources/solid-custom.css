@@ -4131,7 +4131,6 @@ textarea {
     order: 1;
     flex: 1 1 0;
     min-width: 100px;
-    max-width: 100%;
   }
 
   /* With 2+ chips the search input takes the full first row and the chips wrap below it. */
