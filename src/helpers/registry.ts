@@ -42,6 +42,7 @@ import { DefaultRelationManyToOneListWidget } from "../components/core/list/colu
 import { DefaultRelationOneToManyListWidget } from "../components/core/list/columns/relations/SolidRelationOneToManyColumn";
 import { SolidRelationFieldAvatarFormWidget } from "../components/core/form/fields/widgets/SolidRelationFieldAvatarFormWidget";
 import { DefaultSelectionDynamicFormEditWidget, DefaultSelectionDynamicFormViewWidget } from "../components/core/form/fields/SolidSelectionDynamicField";
+import { AgentToolGroupSchemaEditWidget } from "../components/core/extension/solid-core/agentToolGroup/AgentToolGroupSchemaEditWidget";
 import { SolidIconEditWidget } from "../components/core/form/fields/widgets/SolidIconEditWidget";
 import { SolidIconViewWidget } from "../components/core/form/fields/widgets/SolidIconViewWidget";
 import { SolidManyToManyRelationAvatarListWidget } from "../components/core/list/widgets/SolidManyToManyRelationAvatarListWidget";
@@ -555,6 +556,7 @@ registerExtensionComponent("RolePermissionsManyToManyFieldWidget", RolePermissio
 
 // Solid Google Material Symbols Icon
 registerExtensionComponent("SolidIconEditWidget", SolidIconEditWidget, ExtensionComponentTypes.formFieldEditWidget);
+registerExtensionComponent("AgentToolGroupSchemaEditWidget", AgentToolGroupSchemaEditWidget, ExtensionComponentTypes.formFieldEditWidget);
 registerExtensionComponent("SolidIconViewWidget", SolidIconViewWidget, ExtensionComponentTypes.formFieldViewWidget);
 registerExtensionComponent("SolidMqMessageStageFormViewWIdget", SolidMqMessageStageFormViewWIdget, ExtensionComponentTypes.formFieldViewWidget);
 

@@ -17,6 +17,7 @@ import {
   SolidInput,
   SolidTabGroup,
 } from "../../../../components/shad-cn-ui";
+import { FRESH, useOpening } from "./agent-hub/freshOnOpen";
 import "./AgentSkillRegistryEditorPage.css";
 
 type AgentReference = {
@@ -109,13 +110,16 @@ export function AgentSkillRegistryEditorPage() {
     useUpdateSolidEntityMutation,
   } = entityApi;
 
-  const { data: response, isLoading, isFetching, refetch } = useGetSolidEntityByIdQuery(
+  const detail = useGetSolidEntityByIdQuery(
     {
       id,
       qs: "populate[0]=agentSkills&populate[1]=agentSkills.agentRegistry&populate[2]=tags&populate[3]=module",
     },
-    { skip: !id || id === "new" },
+    { skip: !id || id === "new", ...FRESH },
   );
+  const { data: response, isFetching, refetch } = detail;
+  const isOpening = useOpening(id, [detail]);
+  const isLoading = Boolean(id) && id !== "new" && isOpening;
   const [createSkill, { isLoading: isCreating }] = useCreateSolidEntityMutation();
   const [updateSkill, { isLoading: isSaving }] = useUpdateSolidEntityMutation();
   const record = extractEntityRecord(response) as SkillRecord | undefined;

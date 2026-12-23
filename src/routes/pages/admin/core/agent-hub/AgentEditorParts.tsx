@@ -5,7 +5,8 @@ import { SolidMaterialSymbol } from "../../../../../components/common/SolidMater
 import { SolidAgentMarkdown } from "../../../../../components/core/solid-agent/SolidAgentMarkdown";
 import { estimatedTokens, insertReference, slashQuery } from "./agentEditorData";
 import { isAdminRole } from "./agentHubData";
-import { CardHead, EmptyState, Segmented, SkeletonRows } from "./EditorKit";
+import { countLabel, groupLabel, toolStatusPresentation, type GroupProblem, type PickerGroup, type ToolGroupRecord } from "./toolsHubData";
+import { CardHead, EditorSelect, EmptyState, Segmented, SkeletonRows } from "./EditorKit";
 
 export type EditorItem = { id: number; name?: string; title?: string; displayName?: string; description?: string; iconName?: string; key?: string; module?: { id?: number; displayName?: string }; [key: string]: any };
 export type AgentInput = { name: string; description: string; dataType: string; defaultValue?: unknown; optional: boolean };
@@ -178,9 +179,8 @@ export function InputsPanel({ inputs, onChange, error }: { inputs: AgentInput[];
         </div>
         {open && <div className="agent-ed__row-form">
           <EditorField label="Name" required><input className="agent-ed__input agent-ed__input--mono" autoFocus={!input.name} value={input.name} placeholder="application_ids" onChange={(event) => update(index, { name: event.target.value })} /></EditorField>
-          <EditorField label="Type"><select className="agent-ed__input" value={input.dataType} onChange={(event) => update(index, { dataType: event.target.value })}>
-            {Object.entries(INPUT_TYPES).map(([value, option]) => <option key={value} value={value}>{option.label}</option>)}
-          </select></EditorField>
+          <EditorField label="Type"><EditorSelect label="Type" value={input.dataType} onChange={(dataType) => update(index, { dataType })}
+            options={Object.entries(INPUT_TYPES).map(([value, option]) => ({ value, label: option.label }))} /></EditorField>
           <EditorField label="Description"><input className="agent-ed__input" value={input.description} onChange={(event) => update(index, { description: event.target.value })} /></EditorField>
           <EditorField label="Default value"><input className="agent-ed__input" value={displayDefault(input.defaultValue)} placeholder="None" onChange={(event) => update(index, { defaultValue: event.target.value })} /></EditorField>
           <div className="agent-ed__row-form-foot">
@@ -198,12 +198,35 @@ export function InputsPanel({ inputs, onChange, error }: { inputs: AgentInput[];
   </>;
 }
 
+/** Tells what a tool group still needs before this agent can use its tools. */
+export function GroupProblemNotices({ problems, availableSecretKeys, onLink, onConfigure, manageUrl }: {
+  problems: GroupProblem[]; availableSecretKeys: string[]; onLink: (secretKeys: string[]) => void; onConfigure: (group: ToolGroupRecord) => void; manageUrl: string;
+}) {
+  const keyList = (keys: string[]) => keys.map((key, index) => <React.Fragment key={key}>{index > 0 && ", "}<span className="agent-ed__mono-name">{key}</span></React.Fragment>);
+  return <>{problems.map(({ group, missingSecrets, needsSetup }) => {
+    const linkable = missingSecrets.filter((key) => availableSecretKeys.includes(key));
+    const unavailable = missingSecrets.filter((key) => !availableSecretKeys.includes(key));
+    const name = groupLabel(group);
+    return <div className="agent-ed__callout agent-ed__callout--titled is-warn" role="status" key={group.id}><KeyRound size={14} aria-hidden="true" />
+      <div className="agent-ed__row-copy">
+        <span className="agent-ed__callout-title">{missingSecrets.length ? `${name} needs ${countLabel(missingSecrets.length, "secret")} this agent cannot use yet` : `${name} is not set up yet`}</span>
+        {linkable.length > 0 && <span>Link {keyList(linkable)} to use its tools. All tools of this agent can then read {linkable.length === 1 ? "it" : "them"}.</span>}
+        {unavailable.length > 0 && <span>{keyList(unavailable)} cannot be linked. Check that {unavailable.length === 1 ? "it exists" : "they exist"} in <a href={manageUrl} target="_blank" rel="noopener noreferrer">Secrets</a>.</span>}
+        {needsSetup && <span>Fill in the required settings of the tool group, or its tools may fail.</span>}
+      </div>
+      {linkable.length > 0 && <button type="button" className="agent-hub__btn agent-hub__btn--sm" onClick={() => onLink(linkable)}>Link {linkable.length === 1 ? "secret" : `${linkable.length} secrets`}</button>}
+      {needsSetup && <button type="button" className="agent-hub__btn agent-hub__btn--sm" aria-haspopup="dialog" onClick={() => onConfigure(group)}>Configuration</button>}
+    </div>;
+  })}</>;
+}
+
 /** Linked tools or skills: one row each, with the setting that belongs to the link. */
-export function ResourcePanel({ kind, items, linkedCount, meta, footnote, isOn, onLabel, offLabel, switchLabel, switchDisabled, onSwitch, onView, onRemove, onAdd, editUrlFor, createUrl, createLabel, readOnly }: {
+export function ResourcePanel({ kind, items, linkedCount, meta, footnote, isOn, onLabel, offLabel, switchLabel, switchDisabled, onSwitch, onView, onRemove, onAdd, editUrlFor, createUrl, createLabel, readOnly, notice, warningFor }: {
   kind: "tool" | "skill"; items: EditorItem[]; linkedCount: number; meta: string; footnote: string;
   isOn: (item: EditorItem) => boolean; onLabel: string; offLabel: string; switchLabel: (name: string) => string; switchDisabled?: boolean; onSwitch: (item: EditorItem, on: boolean) => void;
   onView: (item: EditorItem) => void; onRemove: (id: number) => void; onAdd: () => void;
   editUrlFor: (item: EditorItem) => string; createUrl: string; createLabel: string; readOnly: boolean;
+  notice?: React.ReactNode; warningFor?: (item: EditorItem) => string | undefined;
 }) {
   const [search, setSearch] = React.useState("");
   const query = search.trim().toLowerCase();
@@ -215,17 +238,20 @@ export function ResourcePanel({ kind, items, linkedCount, meta, footnote, isOn, 
       <a className="agent-hub__btn agent-hub__btn--sm" href={createUrl} target="_blank" rel="noopener noreferrer"><Sparkles size={13} />{createLabel}</a>
       {!readOnly && <button type="button" className="agent-hub__btn agent-hub__btn--primary agent-hub__btn--sm" aria-haspopup="dialog" onClick={onAdd}><Plus size={13} />Add {plural}</button>}
     </SectionHead>
+    {notice}
     {items.length > 6 && <div className="agent-ed__search"><Search size={14} aria-hidden="true" /><input className="agent-ed__input" value={search} placeholder={`Search linked ${plural}`} aria-label={`Search linked ${plural}`} onChange={(event) => setSearch(event.target.value)} /></div>}
     {visible.length ? <div className="agent-hub__card agent-ed__rows">{visible.map((item) => {
       const name = itemLabel(item);
       const on = isOn(item);
       const failed = item.status === "load_failed";
+      const warning = warningFor?.(item);
       return <div className="agent-ed__row" key={item.id}>
         <span className="agent-hub__icon-tile agent-hub__icon-tile--sm"><SolidMaterialSymbol name={item.iconName?.trim() || (kind === "tool" ? "build" : "psychology")} size={16} aria-hidden="true" /></span>
         <div className="agent-ed__row-copy">
           <span className="agent-hub__row"><span className={kind === "tool" ? "agent-ed__mono-name" : "agent-ed__name"} title={name}>{name}</span>
             {resourceTypeLabel(item) && <span className="agent-hub__tag">{resourceTypeLabel(item)}</span>}
-            {item.status && item.status !== "active" && <span className={`agent-hub__tag${failed ? " agent-ed__tag--error" : ""}`}>{failed ? "Failed to load" : String(item.status).replace(/_/g, " ")}</span>}</span>
+            {item.status && item.status !== "active" && <span className={`agent-hub__tag${failed ? " agent-ed__tag--error" : ""}`}>{failed ? "Failed to load" : String(item.status).replace(/_/g, " ")}</span>}
+            {warning && <span className="agent-hub__tag agent-ed__tag--warn">{warning}</span>}</span>
           <span className={`agent-hub__hint agent-ed__clip${failed && item.lastLoadError ? " agent-ed__error" : ""}`} title={failed ? item.lastLoadError : item.description}>{(failed && item.lastLoadError) || item.description || "No description."}</span>
         </div>
         <span className="agent-hub__hint agent-ed__switch-label">{on ? onLabel : offLabel}</span>
@@ -246,9 +272,16 @@ export function ResourcePanel({ kind, items, linkedCount, meta, footnote, isOn, 
   </>;
 }
 
-/** Library picker used for tools, skills, roles and secrets. */
-export function AddItemsDialog({ title, meta, noun, options, linkedIds, groupOf, mono = false, createUrl, onRefresh, onClose, onConfirm }: {
-  title: string; meta: string; noun: string; options: EditorItem[]; linkedIds: number[]; groupOf: (item: EditorItem) => string; mono?: boolean;
+/** A checkbox that also shows "some of them". */
+function GroupCheckbox({ checked, some, label, onChange }: { checked: boolean; some: boolean; label: string; onChange: () => void }) {
+  const ref = React.useRef<HTMLInputElement>(null);
+  React.useEffect(() => { if (ref.current) ref.current.indeterminate = some && !checked; }, [some, checked]);
+  return <input ref={ref} type="checkbox" checked={checked} aria-label={label} onChange={onChange} />;
+}
+
+/** Library picker used for tools, skills, roles and secrets. With `groupInfo`, rows sit under their group and a group can be picked as a whole. */
+export function AddItemsDialog({ title, meta, noun, options, linkedIds, groupOf, groupInfo, mono = false, createUrl, onRefresh, onClose, onConfirm }: {
+  title: string; meta: string; noun: string; options: EditorItem[]; linkedIds: number[]; groupOf: (item: EditorItem) => string; groupInfo?: (key: string) => PickerGroup; mono?: boolean;
   createUrl?: string; onRefresh?: () => void; onClose: () => void; onConfirm: (ids: number[]) => void;
 }) {
   const [search, setSearch] = React.useState("");
@@ -257,13 +290,44 @@ export function AddItemsDialog({ title, meta, noun, options, linkedIds, groupOf,
   const typed = search.trim();
   const query = typed.toLowerCase();
   const available = options.filter((item) => !linkedIds.includes(item.id));
-  const groups = Array.from(new Set(available.map(groupOf))).filter(Boolean).sort((a, b) => a.localeCompare(b));
-  const visible = available.filter((item) => (!group || groupOf(item) === group) && itemMatches(item, query));
-  const allPicked = visible.length > 0 && visible.every((item) => picked.includes(item.id));
+  const labelOf = (key: string) => groupInfo?.(key).label ?? key;
+  const groups = Array.from(new Set(available.map(groupOf))).filter(Boolean)
+    .sort((a, b) => Number(groupInfo?.(a).last ?? false) - Number(groupInfo?.(b).last ?? false) || labelOf(a).localeCompare(labelOf(b)));
+  // Searching for a group by its name shows everything in it.
+  const visible = available.filter((item) => (!group || groupOf(item) === group)
+    && (itemMatches(item, query) || Boolean(groupInfo) && labelOf(groupOf(item)).toLowerCase().includes(query)));
+  const allPicked = (items: EditorItem[]) => items.length > 0 && items.every((item) => picked.includes(item.id));
   const toggle = (id: number) => setPicked((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
-  const toggleAll = () => {
-    const ids = visible.map((item) => item.id);
-    setPicked((current) => allPicked ? current.filter((id) => !ids.includes(id)) : Array.from(new Set([...current, ...ids])));
+  const toggleAll = (items: EditorItem[]) => {
+    const ids = items.map((item) => item.id);
+    setPicked((current) => allPicked(items) ? current.filter((id) => !ids.includes(id)) : Array.from(new Set([...current, ...ids])));
+  };
+  const row = (item: EditorItem) => {
+    const name = itemLabel(item);
+    const tag = groupInfo ? (item.status && item.status !== "active" ? toolStatusPresentation(item.status).label : "") : groupOf(item);
+    return <label className={`agent-ed__library-item${picked.includes(item.id) ? " is-picked" : ""}`} key={item.id}>
+      <input type="checkbox" checked={picked.includes(item.id)} onChange={() => toggle(item.id)} />
+      {item.iconName && <span className="agent-hub__icon-tile agent-hub__icon-tile--sm"><SolidMaterialSymbol name={item.iconName} size={16} aria-hidden="true" /></span>}
+      <span className="agent-ed__row-copy"><span className={mono ? "agent-ed__mono-name" : "agent-ed__name"}>{name}</span>{item.description && <span className="agent-hub__hint agent-ed__clip" title={item.description}>{item.description}</span>}</span>
+      {tag && <span className="agent-hub__tag">{tag}</span>}
+    </label>;
+  };
+  const groupSection = (key: string) => {
+    const items = visible.filter((item) => groupOf(item) === key);
+    if (!items.length) return null;
+    const { label, iconName, description, tag } = groupInfo!(key);
+    const inGroup = options.filter((item) => groupOf(item) === key);
+    const added = inGroup.filter((item) => linkedIds.includes(item.id)).length;
+    return <section className="agent-ed__library-group" key={key} aria-label={label}>
+      <label className="agent-ed__library-group-head">
+        <GroupCheckbox checked={allPicked(items)} some={items.some((item) => picked.includes(item.id))} label={`Select all ${noun}s shown in ${label}`} onChange={() => toggleAll(items)} />
+        <span className="agent-hub__icon-tile agent-hub__icon-tile--sm"><SolidMaterialSymbol name={iconName ?? ""} size={16} aria-hidden="true" /></span>
+        <span className="agent-ed__row-copy"><span className="agent-ed__name">{label}</span>{description && <span className="agent-hub__hint agent-ed__clip" title={description}>{description}</span>}</span>
+        {tag && <span className="agent-hub__tag agent-ed__tag--warn">{tag}</span>}
+        <span className="agent-hub__hint">{items.length + added < inGroup.length ? `${items.length} of ${inGroup.length}` : inGroup.length} {noun}{inGroup.length === 1 ? "" : "s"}{added > 0 && `, ${added} already added`}</span>
+      </label>
+      {items.map(row)}
+    </section>;
   };
   const canCreate = Boolean(createUrl && typed) && !options.some((item) => itemLabel(item).toLowerCase() === query);
   const count = `${picked.length} ${noun}${picked.length === 1 ? "" : "s"}`;
@@ -272,23 +336,18 @@ export function AddItemsDialog({ title, meta, noun, options, linkedIds, groupOf,
       <header className="agent-ed__library-head"><div><SolidDialogTitle className="agent-ed__h2">{title}</SolidDialogTitle><div className="agent-hub__meta">{meta}</div></div>
         <button type="button" className="agent-ed__icon-btn" aria-label="Close" onClick={onClose}><X size={15} /></button></header>
       <div className="agent-ed__library-main">
-        {groups.length > 1 && <nav className="agent-ed__library-nav" aria-label="Categories"><span className="agent-hub__label">Categories</span>
+        {groups.length > 1 && <nav className="agent-ed__library-nav" aria-label={groupInfo ? "Tool groups" : "Categories"}><span className="agent-hub__label">{groupInfo ? "Tool groups" : "Categories"}</span>
           {["", ...groups].map((value) => <button type="button" key={value || "all"} aria-pressed={group === value} onClick={() => setGroup(value)}>
-            {value || `All ${noun}s`}<span>{value ? available.filter((item) => groupOf(item) === value).length : available.length}</span></button>)}
+            {value ? labelOf(value) : `All ${noun}s`}<span>{value ? available.filter((item) => groupOf(item) === value).length : available.length}</span></button>)}
         </nav>}
         <div className="agent-ed__library-list">
           <div className="agent-hub__row">
             <div className="agent-ed__search agent-ed__search--grow"><Search size={14} aria-hidden="true" /><input className="agent-ed__input" autoFocus value={search} placeholder={`Search ${noun}s`} aria-label={`Search ${noun}s`} onChange={(event) => setSearch(event.target.value)} /></div>
-            {visible.length > 0 && <button type="button" className="agent-hub__btn agent-hub__btn--sm" onClick={toggleAll}>{allPicked ? "Clear" : `Select all ${visible.length}`}</button>}
+            {visible.length > 0 && <button type="button" className="agent-hub__btn agent-hub__btn--sm" onClick={() => toggleAll(visible)}>{allPicked(visible) ? "Clear" : `Select all ${visible.length}`}</button>}
             {onRefresh && <button type="button" className="agent-ed__icon-btn" aria-label={`Refresh ${noun}s`} title={`Refresh ${noun}s`} onClick={onRefresh}><RefreshCw size={14} /></button>}
           </div>
           <div className="agent-ed__library-items">
-            {visible.map((item) => { const name = itemLabel(item); return <label className={`agent-ed__library-item${picked.includes(item.id) ? " is-picked" : ""}`} key={item.id}>
-              <input type="checkbox" checked={picked.includes(item.id)} onChange={() => toggle(item.id)} />
-              {item.iconName && <span className="agent-hub__icon-tile agent-hub__icon-tile--sm"><SolidMaterialSymbol name={item.iconName} size={16} aria-hidden="true" /></span>}
-              <span className="agent-ed__row-copy"><span className={mono ? "agent-ed__mono-name" : "agent-ed__name"}>{name}</span>{item.description && <span className="agent-hub__hint agent-ed__clip" title={item.description}>{item.description}</span>}</span>
-              {groupOf(item) && <span className="agent-hub__tag">{groupOf(item)}</span>}
-            </label>; })}
+            {groupInfo ? groups.map(groupSection) : visible.map(row)}
             {!visible.length && !canCreate && <p className="agent-ed__library-none">{query ? `No ${noun}s match "${typed}".` : `Every ${noun} is already added.`}</p>}
             {canCreate && <a className="agent-ed__library-create" href={`${createUrl}?name=${encodeURIComponent(typed)}`} target="_blank" rel="noopener noreferrer"><Plus size={15} />Create a new {noun} "{typed}"<ExternalLink size={13} /></a>}
           </div>

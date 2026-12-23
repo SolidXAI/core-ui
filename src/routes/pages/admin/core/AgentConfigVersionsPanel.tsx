@@ -5,7 +5,7 @@ import qs from "qs";
 import { createSolidEntityApi } from "../../../../redux/api/solidEntityApi";
 import { comparisonChanges, CONFIG_COMPARE_PATH, formatConfigDate, loadConfigComparison, type ConfigChange, type ConfigVersion } from "./agentConfigComparison";
 import { SectionHead } from "./agent-hub/AgentEditorParts";
-import { CardHead, EmptyState, SkeletonRows } from "./agent-hub/EditorKit";
+import { CardHead, EditorSelect, EmptyState, SkeletonRows } from "./agent-hub/EditorKit";
 
 const versionApi = createSolidEntityApi("agentConfigVersion");
 const PAGE_SIZE = 25;
@@ -75,8 +75,8 @@ export function AgentConfigVersionsPanel({ agentId, active, liveVersion, isDraft
           <CardHead title={base ? `v${selected.versionNumber} compared with v${base.versionNumber}` : `v${selected.versionNumber}`}
             sub={!base ? "Nothing earlier to compare with here." : current.changes ? plural(current.changes.length, "change") : current.error ?? "Comparing versions"}>
             {base && <>
-              <select className="agent-ed__input agent-ed__input--sm" aria-label="Compare with" value={base.id} onChange={(event) => setBaseId(Number(event.target.value))}>
-                {others.map((version) => <option key={version.id} value={version.id}>Compare with v{version.versionNumber}</option>)}</select>
+              <EditorSelect small label="Compare with" value={String(base.id)} onChange={(id) => setBaseId(Number(id))}
+                options={others.map((version) => ({ value: String(version.id), label: `Compare with v${version.versionNumber}` }))} />
               <button type="button" className="agent-hub__btn agent-hub__btn--sm" onClick={openComparison}><ArrowLeftRight size={13} />Side by side</button></>}
           </CardHead>
           {selected.description && <p className="agent-ed__version-note">{selected.description}</p>}

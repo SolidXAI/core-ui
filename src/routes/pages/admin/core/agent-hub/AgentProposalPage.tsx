@@ -1,7 +1,7 @@
 import React from "react";
 import { useDispatch } from "react-redux";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { CalendarClock, ChevronRight, FlaskConical, MessagesSquare, Pencil, Plus, Sparkles, X } from "lucide-react";
+import { CalendarClock, ChevronRight, FlaskConical, MessagesSquare, Pencil, Plus, Rocket, X } from "lucide-react";
 import { createSolidEntityApi } from "../../../../../redux/api/solidEntityApi";
 import { solidPatch, solidPost } from "../../../../../http/solidHttp";
 import { showToast } from "../../../../../redux/features/toastSlice";
@@ -14,21 +14,26 @@ import { AgentHubTagsField, agentHubTagsFrom, agentHubTagsPayload } from "../Age
 import { SolidIconPicker, SolidTabGroup } from "../../../../../components/shad-cn-ui";
 import { AddItemsDialog, EditorField, itemLabel, PromptEditor, resourceTypeLabel, type EditorItem, type PromptReference } from "./AgentEditorParts";
 import { EditorModal, SidePanel, Spinner } from "./EditorKit";
+import { toolGroupPicker, type ToolGroupWithTools } from "./toolsHubData";
 import {
   AGENT_HUB_PATH, agentEditorPath, agentProposalPath, agentStatusPresentation, assignableRoles, isAdminRole, proposalIdFromPath, shortModelLabel,
   summarizeSystemPrompt,
 } from "./agentHubData";
+import { FRESH } from "./freshOnOpen";
 import "./agentHub.css";
 
 const entityApi = createSolidEntityApi("agentRegistry");
 const agentToolApi = createSolidEntityApi("agentTool");
 const agentSkillApi = createSolidEntityApi("agentSkill");
 const toolApi = createSolidEntityApi("agentToolRegistry");
+const toolGroupApi = createSolidEntityApi("agentToolGroup");
 const skillApi = createSolidEntityApi("agentSkillRegistry");
 const agentRoleApi = createSolidEntityApi("agentRole");
 const roleApi = createSolidEntityApi("roleMetadata");
 const ROLE_LIBRARY_QUERY = "offset=0&limit=1000&populate[0]=module";
 const LIBRARY_QUERY = `offset=0&limit=1000&${["id", "name", "iconName", "description", "type"].map((field, index) => `fields[${index}]=${field}`).join("&")}`;
+const TOOL_LIBRARY_QUERY = `${LIBRARY_QUERY}&fields[5]=status`;
+const TOOL_GROUPS_QUERY = "offset=0&limit=1000&populate[0]=tools";
 const TOOL_NEW_PATH = "/admin/core/solid-core/agent-tool-registry/editor/new";
 const SKILL_NEW_PATH = "/admin/core/solid-core/agent-skill-registry/editor/new";
 const POLL_WHILE_WORKING_MS = 4000;
@@ -213,13 +218,13 @@ function IdentitySidePanel(props: PanelProps) {
   const submit = () => void panel.save({ title: form.title.trim(), name: form.name.trim(), description: form.description.trim(), iconName: form.iconName,
     ...agentHubTagsPayload(form.tags), ...agentHubModulePayload(form.module) });
   return <><SidePanel title="Identity" meta="How people see and find this agent" onClose={panel.close}
-    footer={panel.footer("Models and limits can be changed after you create the agent.", !form.title.trim() || !form.name.trim() || !form.module || creatingTag, submit)}>
+    footer={panel.footer("Models and limits can be changed after you publish the agent.", !form.title.trim() || !form.name.trim() || !form.module || creatingTag, submit)}>
     <div className="agent-ed__form">
       <div className="agent-ed__icon-picker"><span className="agent-ed__avatar" aria-hidden="true"><SolidMaterialSymbol name={form.iconName.trim() || "smart_toy"} size={22} /></span><SolidIconPicker value={form.iconName} onChange={(iconName: string) => set({ iconName })} /></div>
       <EditorField label="Title" required hint="The name people see."><input className="agent-ed__input" data-autofocus value={form.title} aria-invalid={!form.title.trim()} onChange={(event) => set({ title: event.target.value })} /></EditorField>
       <EditorField label="Name" required hint="The unique id used by code and integrations."><input className="agent-ed__input agent-ed__input--mono" value={form.name} aria-invalid={!form.name.trim()} onChange={(event) => set({ name: event.target.value })} /></EditorField>
       <EditorField label="Description" hint="One or two sentences on what the agent is for."><textarea className="agent-ed__input" rows={3} value={form.description} onChange={(event) => set({ description: event.target.value })} /></EditorField>
-      <AgentHubModuleField className="agent-ed__field" value={form.module} onChange={(module) => set({ module })} disabled={panel.saving} clearable={false} required />
+      <AgentHubModuleField native={false} className="agent-ed__field" value={form.module} onChange={(module) => set({ module })} disabled={panel.saving} clearable={false} required />
       <AgentHubTagsField value={form.tags} onChange={(tags) => set({ tags })} module={form.module} disabled={panel.saving} onBusyChange={setCreatingTag} />
       <EditorField label="Models"><span className="agent-hub__meta">{shortModelLabel(agent.reasoningModelKey) || "Not set"} for reasoning, {shortModelLabel(agent.fastModelKey) || "not set"} for small jobs</span></EditorField>
     </div>
@@ -260,13 +265,13 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
       : undefined,
   ).current;
 
-  const detail = entityApi.useGetSolidEntityByIdQuery({ id: agentId, qs: DETAIL_QUERY }, { skip: !agentId || !validId, refetchOnMountOrArgChange: true });
+  const detail = entityApi.useGetSolidEntityByIdQuery({ id: agentId, qs: DETAIL_QUERY }, { skip: !agentId || !validId, ...FRESH });
   const tools = agentToolApi.useGetSolidEntitiesQuery(
-    `offset=0&limit=200&filters[agentRegistry][id][$eq]=${agentId}&populate[0]=agentToolRegistry`, { skip: !agentId || !validId });
+    `offset=0&limit=200&filters[agentRegistry][id][$eq]=${agentId}&populate[0]=agentToolRegistry`, { skip: !agentId || !validId, ...FRESH });
   const skills = agentSkillApi.useGetSolidEntitiesQuery(
-    `offset=0&limit=200&filters[agentRegistry][id][$eq]=${agentId}&populate[0]=agentSkillRegistry`, { skip: !agentId || !validId });
+    `offset=0&limit=200&filters[agentRegistry][id][$eq]=${agentId}&populate[0]=agentSkillRegistry`, { skip: !agentId || !validId, ...FRESH });
   const roles = agentRoleApi.useGetSolidEntitiesQuery(
-    `offset=0&limit=200&filters[agentRegistry][id][$eq]=${agentId}&populate[0]=roleMetadata`, { skip: !agentId || !validId });
+    `offset=0&limit=200&filters[agentRegistry][id][$eq]=${agentId}&populate[0]=roleMetadata`, { skip: !agentId || !validId, ...FRESH });
   const [createRoleLink] = agentRoleApi.useCreateSolidEntityMutation();
   const [deleteRoleLink] = agentRoleApi.useDeleteSolidEntityMutation();
   const [createToolLink] = agentToolApi.useCreateSolidEntityMutation();
@@ -372,9 +377,10 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
   const [adding, setAdding] = React.useState<LinkKind | null>(null);
   const [busyLinks, setBusyLinks] = React.useState<string[]>([]);
   const [linking, setLinking] = React.useState(false);
-  const toolLibrary = toolApi.useGetSolidEntitiesQuery(LIBRARY_QUERY, { skip: adding !== "tools" });
-  const skillLibrary = skillApi.useGetSolidEntitiesQuery(LIBRARY_QUERY, { skip: adding !== "skills" });
-  const roleLibrary = roleApi.useGetSolidEntitiesQuery(ROLE_LIBRARY_QUERY, { skip: adding !== "roles" });
+  const toolLibrary = toolApi.useGetSolidEntitiesQuery(TOOL_LIBRARY_QUERY, { skip: adding !== "tools", ...FRESH });
+  const toolGroups = toolGroupApi.useGetSolidEntitiesQuery(TOOL_GROUPS_QUERY, { skip: adding !== "tools", ...FRESH });
+  const skillLibrary = skillApi.useGetSolidEntitiesQuery(LIBRARY_QUERY, { skip: adding !== "skills", ...FRESH });
+  const roleLibrary = roleApi.useGetSolidEntitiesQuery(ROLE_LIBRARY_QUERY, { skip: adding !== "roles", ...FRESH });
   const [confirmDiscard, setConfirmDiscard] = React.useState(false);
   const [creating, setCreating] = React.useState(false);
   const [opening, setOpening] = React.useState(false);
@@ -395,10 +401,10 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
       await solidPatch(`/agent-registry/${agentId}`, { status: "draft" });
       drafted = true;
       await solidPost(`/agent-registry/${agentId}/activate`, {});
-      dispatch(showToast({ severity: "success", summary: "Agent created", detail: "It is live. People with access can use it now." }));
+      dispatch(showToast({ severity: "success", summary: "Agent published", detail: "It is live. People with access can use it now." }));
       if (mounted.current) navigate(AGENT_HUB_PATH, { replace: true });
     } catch (error) {
-      dispatch(showToast({ severity: "error", summary: drafted ? "Agent saved as a draft; publishing failed" : "Could not create the agent", detail: errorMessage(error) }));
+      dispatch(showToast({ severity: "error", summary: drafted ? "Agent saved as a draft; publishing failed" : "Could not publish the agent", detail: errorMessage(error) }));
       // The draft now lives in the builder, where it can be published again.
       if (drafted && mounted.current) navigate(agentEditorPath(agentId), { replace: true });
     } finally {
@@ -497,8 +503,9 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
   const linkedIds = (linked: ({ id: number } | undefined)[]) => linked.flatMap((item) => item ? [item.id] : []);
   const agentTitle = title || "this agent";
   const addDialog = adding && {
-    tools: { noun: "tool", mono: true, title: `Add tools to ${agentTitle}`, meta: "Pick the tools this agent can use.", groupOf: resourceTypeLabel, createUrl: TOOL_NEW_PATH,
-      options: (toolLibrary.currentData?.records ?? []) as EditorItem[], linkedIds: linkedIds(toolLinks.map((link) => link.agentToolRegistry)), onRefresh: () => void toolLibrary.refetch() },
+    tools: { noun: "tool", mono: true, title: `Add tools to ${agentTitle}`, meta: "Pick a whole tool group or single tools.", createUrl: TOOL_NEW_PATH,
+      ...(toolGroups.currentData ? toolGroupPicker((toolGroups.currentData.records ?? []) as ToolGroupWithTools[]) : { groupOf: resourceTypeLabel }),
+      options: (toolLibrary.currentData?.records ?? []) as EditorItem[], linkedIds: linkedIds(toolLinks.map((link) => link.agentToolRegistry)), onRefresh: () => { void toolLibrary.refetch(); void toolGroups.refetch(); } },
     skills: { noun: "skill", title: `Add skills to ${agentTitle}`, meta: "Pick the know-how this agent can load.", groupOf: resourceTypeLabel, createUrl: SKILL_NEW_PATH,
       options: (skillLibrary.currentData?.records ?? []) as EditorItem[], linkedIds: linkedIds(skillLinks.map((link) => link.agentSkillRegistry)), onRefresh: () => void skillLibrary.refetch() },
     roles: { noun: "role", title: `Add roles to ${agentTitle}`, meta: `Everyone in these roles can use ${agentTitle}.`, groupOf: (item: EditorItem) => item.module?.displayName ?? "Default",
@@ -611,7 +618,7 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
                     busy={busyLinks.includes(`roles:${link.id}`)} onRemove={editable && !isAdminRole(link.roleMetadata) ? () => void removeLink("roles", link.id) : undefined} />)}
                   {editable && <button type="button" className="agent-hub__chip agent-proposal__chip-add" aria-haspopup="dialog" disabled={linking} onClick={() => setAdding("roles")}><Plus size={13} />Add role</button>}
                 </div>
-                {needsRole && <p className="agent-hub__hint">Add at least one role to create the agent. Without a role nobody can use it.</p>}
+                {needsRole && <p className="agent-hub__hint">Add at least one role to publish the agent. Without a role nobody can use it.</p>}
               </> : <SkeletonLines count={1} />}
             </BlueprintSection>
 
@@ -624,14 +631,14 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
             </BlueprintSection>
 
             <div className="agent-proposal__foot">
-              <span className="agent-hub__hint">Create agent makes it live. Open in builder saves it as a draft.</span>
+              <span className="agent-hub__hint">Publish makes it live. Open in builder saves it as a draft.</span>
               <div className="agent-hub__row">
                 <button type="button" className="agent-hub__btn agent-hub__btn--danger" disabled={discarding || creating || opening} onClick={() => setConfirmDiscard(true)}>Discard</button>
                 <button type="button" className="agent-hub__btn" disabled={!agent || busy} aria-busy={opening} title={working ? "Wait for Solid Native to finish" : alreadyCreated ? undefined : "Saves the agent as a draft and opens it"} onClick={() => void openInBuilder()}>
                   {opening && <Spinner />}Open in builder
                 </button>
                 <button type="button" className="agent-hub__btn agent-hub__btn--primary" disabled={!agent || alreadyCreated || busy || !roleLinks.length} aria-busy={creating} title={working ? "Wait for Solid Native to finish" : needsRole ? "Add a role first" : undefined} onClick={() => void createAgent()}>
-                  {creating ? <Spinner /> : <Sparkles size={14} aria-hidden="true" />}{creating ? "Creating…" : "Create agent"}
+                  {creating ? <Spinner /> : <Rocket size={14} aria-hidden="true" />}{creating ? "Publishing…" : "Publish"}
                 </button>
               </div>
             </div>

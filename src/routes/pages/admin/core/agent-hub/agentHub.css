@@ -131,8 +131,6 @@ button.agent-hub__chip:focus-visible { outline: none; box-shadow: 0 0 0 3px var(
 .agent-hub-page { display: flex; flex-direction: column; gap: 20px; width: 100%; max-width: 1280px; margin: 0 auto; padding: 22px 28px 40px; }
 .agent-hub-page__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .agent-hub-page__title { font-size: 20px; line-height: 25px; font-weight: 650; letter-spacing: -.02em; }
-.agent-hub-page__new { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
-.agent-hub-page__new h2 { font-size: 15px; line-height: 21px; font-weight: 600; letter-spacing: -.01em; }
 .agent-hub-page__toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .agent-hub-page__search { position: relative; width: 240px; max-width: 100%; }
 .agent-hub-page__search svg { position: absolute; left: 10px; top: 9px; color: var(--ah-muted); pointer-events: none; }

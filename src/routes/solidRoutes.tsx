@@ -53,6 +53,9 @@ import { AdminEmbedPage } from "./pages/embed/AdminEmbedPage";
 const AgentDashboardPage = lazy(() => import("./pages/admin/core/agent-dashboard/AgentDashboardPage"));
 const AgentsHubPage = lazy(() => import("./pages/admin/core/agent-hub/AgentsHubPage"));
 const AgentProposalPage = lazy(() => import("./pages/admin/core/agent-hub/AgentProposalPage"));
+const ToolsHubPage = lazy(() => import("./pages/admin/core/agent-hub/ToolsHubPage"));
+const ToolGroupPage = lazy(() => import("./pages/admin/core/agent-hub/ToolGroupPage"));
+const ToolProposalPage = lazy(() => import("./pages/admin/core/agent-hub/ToolProposalPage"));
 
 export function getSolidRoutes(options: SolidRoutesOptions = {}): RouteObject[] {
   const {
@@ -111,6 +114,9 @@ export function getSolidRoutes(options: SolidRoutesOptions = {}): RouteObject[] 
     { path: "/admin/core/solid-core/workflow-definition/editor/:id", element: <WorkflowDefinitionEditorPage />, handle: { title: "Workflow Definition Editor", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/agent-skill-registry/editor/:id", element: <AgentSkillRegistryEditorPage />, handle: { title: "Agent Skill Registry Editor", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/agent-tool-registry/editor/:id", element: <AgentToolRegistryEditorPage />, handle: { title: "Agent Tool Registry Editor", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/agent-tool-group/hub", element: <Suspense fallback="Loading tool groups…"><ToolsHubPage /></Suspense>, handle: { title: "Tool groups", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/agent-tool-group/propose/:id", element: <Suspense fallback="Loading…"><ToolGroupPage /></Suspense>, handle: { title: "Tool group", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/agent-tool-registry/propose/:id", element: <Suspense fallback="Loading…"><ToolProposalPage /></Suspense>, handle: { title: "New tool", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/agent-registry/editor/:id", element: <AgentRegistryEditorPage />, handle: { title: "Agent Registry Editor", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/agent-registry/hub", element: <Suspense fallback="Loading agents…"><AgentsHubPage /></Suspense>, handle: { title: "Agents", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/agent-registry/propose/:id", element: <Suspense fallback="Loading…"><AgentProposalPage /></Suspense>, handle: { title: "New agent", manageDocumentMeta: true } },

@@ -1,0 +1,227 @@
+/** Routes, types and pure helpers for the Tools hub. */
+import qs from "qs";
+
+export const TOOLS_HUB_PATH = "/admin/core/solid-core/agent-tool-group/hub";
+export const TOOL_CATEGORIES_LIST_PATH = "/admin/core/solid-core/agent-tool-category/list";
+export const SECRETS_LIST_PATH = "/admin/core/solid-core/secret/list";
+export const toolEditorPath = (id: number | string) => `/admin/core/solid-core/agent-tool-registry/editor/${id}`;
+
+export const toolProposalPath = (id: number | string) => `/admin/core/solid-core/agent-tool-registry/propose/${id}`;
+
+/** The tool id a tool proposal path points at, or null for any other path. */
+export function toolIdFromProposalPath(path: string): number | null {
+  const match = /^\/admin\/core\/solid-core\/agent-tool-registry\/propose\/(\d+)\/?$/.exec(path.split(/[?#]/)[0] ?? "");
+  return match ? Number(match[1]) : null;
+}
+
+export const TOOL_GROUP_NEW_PATH = "/admin/core/solid-core/agent-tool-group/propose/new";
+export const toolGroupPath = (id: number | string) => `/admin/core/solid-core/agent-tool-group/propose/${id}`;
+
+/** Opens the "new tool" form of a group. Not a possible tool name: those have no hyphen. */
+export const NEW_TOOL_PARAM = "new-tool";
+/** A group's page with one of its tools open. */
+export const groupToolPath = (groupId: number | string, toolName: string) => `${toolGroupPath(groupId)}?tool=${encodeURIComponent(toolName)}`;
+
+/** The group id a tool group path points at, or null for any other path. */
+export function toolGroupIdFromPath(path: string): number | null {
+  const match = /^\/admin\/core\/solid-core\/agent-tool-group\/propose\/(\d+)\/?$/.exec(path.split(/[?#]/)[0] ?? "");
+  return match ? Number(match[1]) : null;
+}
+
+/** A group's unique name, made from its title: "Jira Cloud" becomes "jira_cloud". */
+export const groupNameFrom = (title: string) => title.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+
+export type NamedRecord = { id: number; name?: string };
+export type ToolGroupRecord = NamedRecord & {
+  title?: string; description?: string | null; iconName?: string | null;
+  configurationSchema?: unknown; configurationValues?: unknown; categories?: NamedRecord[]; proposalSessionId?: string | null;
+  /** Uploaded files by field, sent when a query asks for them with `populateMedia`. */
+  _media?: { image?: { id: number; _full_url?: string }[] };
+};
+export type ToolRecord = NamedRecord & {
+  iconName?: string | null; description?: string; type?: string; status?: string; toolGroup?: ToolGroupRecord | null;
+  proposalSessionId?: string | null; updatedAt?: string;
+};
+export type ToolGroupWithTools = ToolGroupRecord & { tools: ToolRecord[] };
+export type ToolSource = "all" | "curated" | "team";
+
+export const TOOL_SOURCE_TABS: { value: ToolSource; label: string }[] = [
+  { value: "all", label: "All" }, { value: "curated", label: "Curated" }, { value: "team", label: "Your team" },
+];
+
+/** Sample prompts offered under the hub composer. */
+export const TOOLS_HUB_SAMPLE_PROMPTS: { label: string; icon: string; prompt: string }[] = [
+  { label: "Jira", icon: "task_alt", prompt: "Create Jira tools so an agent can search issues, create an issue and comment on one." },
+  { label: "Slack", icon: "forum", prompt: "Create Slack tools to post a message to a channel, reply in a thread and read recent messages." },
+  { label: "Files in S3", icon: "description", prompt: "Create tools to list the files in an S3 bucket and read one as text, or return a download link when it is large." },
+];
+
+export const isBuiltInTool = (tool: Pick<ToolRecord, "type">) => tool.type === "solidx";
+export const groupLabel = (group: Pick<ToolGroupRecord, "title" | "name">) => group.title?.trim() || group.name || "Untitled group";
+/** The images of a group, newest first. There is more than one only when replacing the old one was cut short. */
+export const groupImages = (group: Pick<ToolGroupRecord, "_media">): { id: number; url: string }[] =>
+  (group._media?.image ?? []).flatMap((image) => image._full_url ? [{ id: image.id, url: image._full_url }] : []).sort((a, b) => b.id - a.id);
+export const countLabel = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+export function toolStatusPresentation(status: unknown): { label: string; pill: string } {
+  if (status === "active") return { label: "Active", pill: " agent-hub__pill--ok" };
+  if (status === "load_failed") return { label: "Failed to load", pill: " agent-ed__pill--error" };
+  return { label: "Draft", pill: "" };
+}
+
+/** Groups made up of built-in tools only are curated; anything else is the team's own. */
+export function groupSource(group: Pick<ToolGroupWithTools, "tools">): Exclude<ToolSource, "all"> {
+  return group.tools.length > 0 && group.tools.every(isBuiltInTool) ? "curated" : "team";
+}
+
+/** The saved record inside an API answer, however deeply it is wrapped. */
+export function recordFrom(value: any): any {
+  let result = value;
+  for (let i = 0; i < 4 && result && typeof result === "object"; i += 1) {
+    if ("id" in result) return result;
+    result = result.data;
+  }
+  return undefined;
+}
+
+/** JSON fields come back parsed or as JSON text, depending on how they were saved. */
+function parseJson(value: unknown): any {
+  if (typeof value !== "string") return value;
+  try { return JSON.parse(value); } catch { return null; }
+}
+
+export const isBlank = (value: unknown) => value === undefined || value === null || value === "";
+
+/** One setting of a tool group. Names follow SolidX field metadata; the full list is in the runtime's docs/tool-group-configuration.md. */
+export type ConfigurationField = {
+  name: string; displayName?: string; type?: string; description?: string; required?: boolean; defaultValue?: unknown;
+  visible?: boolean; visibleWhen?: Record<string, unknown>; readonly?: boolean; placeholder?: string; min?: number; max?: number;
+  regexPattern?: string; regexPatternNotMatchingErrorMsg?: string; selectionStaticValues?: string[]; isMultiSelect?: boolean;
+};
+
+/** The settings a group asks for. */
+export function configurationFields(group: Pick<ToolGroupRecord, "configurationSchema">): ConfigurationField[] {
+  const schema = parseJson(group.configurationSchema);
+  return (Array.isArray(schema) ? schema : []).filter((field) => typeof field?.name === "string");
+}
+
+/** The saved values of a group, by setting name. */
+export const configurationValues = (group: Pick<ToolGroupRecord, "configurationValues">): Record<string, unknown> => parseJson(group.configurationValues) ?? {};
+
+/** Whether the form shows a setting, given the other settings' values. */
+export function isFieldVisible(field: ConfigurationField, fields: ConfigurationField[], values: Record<string, unknown>): boolean {
+  return field.visible !== false && Object.entries(field.visibleWhen ?? {}).every(([name, expected]) => {
+    const value = isBlank(values[name]) ? fields.find((item) => item.name === name)?.defaultValue : values[name];
+    return Array.isArray(expected) ? expected.includes(value) : value === expected;
+  });
+}
+
+/** The required settings that apply and have neither a value nor a default. */
+export function missingSettings(group: Pick<ToolGroupRecord, "configurationSchema" | "configurationValues">): ConfigurationField[] {
+  const fields = configurationFields(group);
+  const values = configurationValues(group);
+  return fields.filter((field) => {
+    // The runtime uses the default in the same case.
+    const value = isBlank(values[field.name]) ? field.defaultValue : values[field.name];
+    const isEmpty = isBlank(value) || (typeof value === "string" && !value.trim()) || (Array.isArray(value) && !value.length);
+    return field.required && isFieldVisible(field, fields, values) && isEmpty;
+  });
+}
+
+/**
+ * Compares the group's schema with its saved values, so it is never stored and cannot go out of date. "configured" means every
+ * required setting that applies has a value or a default. It does not say the values work. "none" means the group has no settings.
+ */
+export function groupSetup(group: Pick<ToolGroupRecord, "configurationSchema" | "configurationValues">): "none" | "configured" | "needs-setup" {
+  if (!configurationFields(group).length) return "none";
+  return missingSettings(group).length ? "needs-setup" : "configured";
+}
+
+/** Keys of the Secrets a group's saved settings refer to: a `secret` setting holds "$" plus the key. */
+export function groupSecretKeys(group: Pick<ToolGroupRecord, "configurationSchema" | "configurationValues">): string[] {
+  const values = configurationValues(group);
+  const keys = configurationFields(group).filter((field) => field.type === "secret").map((field) => values[field.name])
+    .filter((value): value is string => typeof value === "string" && value.length > 1 && value.startsWith("$")).map((value) => value.slice(1));
+  return Array.from(new Set(keys));
+}
+
+/** How a picker shows the group its rows belong to. */
+export type PickerGroup = { label: string; iconName?: string; description?: string; tag?: string; last?: boolean };
+const NO_GROUP = "none";
+
+/** Sorts tools under their tool group in a picker, so a whole group can be picked at once. */
+export function toolGroupPicker(groups: ToolGroupWithTools[]): { groupOf: (tool: { id: number }) => string; groupInfo: (key: string) => PickerGroup } {
+  const byKey = new Map(groups.map((group) => [String(group.id), group]));
+  const keyByTool = new Map(groups.flatMap((group) => (group.tools ?? []).map((tool) => [tool.id, String(group.id)] as const)));
+  return {
+    groupOf: (tool) => keyByTool.get(tool.id) ?? NO_GROUP,
+    groupInfo: (key) => {
+      const group = byKey.get(key);
+      if (!group) return { label: "Not in a group", iconName: "inventory_2", last: true };
+      return { label: groupLabel(group), iconName: group.iconName?.trim() || "handyman", description: group.description?.trim(), tag: groupSetup(group) === "needs-setup" ? "Needs setup" : undefined };
+    },
+  };
+}
+
+export type GroupProblem = { group: ToolGroupRecord; toolIds: number[]; missingSecrets: string[]; needsSetup: boolean };
+
+/** What stops an agent's tools from working: secrets of their group it cannot use, or group settings nobody filled in. */
+export function agentGroupProblems(groups: ToolGroupWithTools[], toolIds: number[], linkedSecretKeys: string[]): GroupProblem[] {
+  return groups.map((group) => ({
+    group, toolIds: (group.tools ?? []).map((tool) => tool.id).filter((id) => toolIds.includes(id)),
+    missingSecrets: groupSecretKeys(group).filter((key) => !linkedSecretKeys.includes(key)), needsSetup: groupSetup(group) === "needs-setup",
+  })).filter((problem) => problem.toolIds.length && (problem.missingSecrets.length || problem.needsSetup));
+}
+
+/** A valid environment variable name for a secret key, e.g. "jira-token" becomes "jira_token". */
+export const envVarNameFor = (secretKey: string) => secretKey.replace(/[^A-Za-z0-9_]/g, "_").replace(/^(?=\d)/, "_");
+
+const byText = (left?: string | null, right?: string | null) => String(left ?? "").localeCompare(String(right ?? ""));
+
+export const sortedByName = <T extends NamedRecord>(records: T[]): T[] => [...records].sort((a, b) => byText(a.name, b.name));
+
+export const HUB_PAGE_SIZE = 12;
+/** Entries of the hub's menu that are not a category. */
+export const HUB_TEAM = "team";
+export const HUB_CONFIGURED = "configured";
+export type HubFilters = { search: string; source: ToolSource; category: string };
+
+/** One page of the hub's groups. The API filters and counts them; see `find` in core's agent-tool-group.service.ts. */
+export function hubGroupsQuery({ search, source, category }: HubFilters, offset: number): string {
+  return qs.stringify({
+    offset, limit: HUB_PAGE_SIZE, sort: ["title:asc"], populate: ["tools", "categories"], populateMedia: ["image"], hubCounts: true,
+    search: search || undefined,
+    source: category === HUB_TEAM ? "has-team-tool" : source === "all" ? undefined : source,
+    ...(category === HUB_CONFIGURED ? { setup: "configured" } : category && category !== HUB_TEAM ? { category } : {}),
+  }, { encodeValuesOnly: true });
+}
+
+/** Tools that are in no group: the built-in ones, or the team's own. */
+export function looseToolsQuery(kind: "built-in" | "custom", search: string, offset: number, limit = HUB_PAGE_SIZE): string {
+  return qs.stringify({
+    offset, limit, sort: ["name:asc"], fields: ["id", "name", "description", "type", "status", "iconName"],
+    filters: { $and: [
+      { toolGroup: { id: { $null: true } } }, { type: { [kind === "built-in" ? "$eq" : "$ne"]: "solidx" } },
+      ...(search ? [{ $or: ["name", "description"].map((field) => ({ [field]: { $containsi: search } })) }] : []),
+    ] },
+  }, { encodeValuesOnly: true });
+}
+
+export type LinkedAgent = NamedRecord & { title?: string; status?: string };
+export const groupAgentsQuery = (groupId: number | null) =>
+  `offset=0&limit=1000&filters[agentToolRegistry][toolGroup][id][$eq]=${groupId}&populate[0]=agentRegistry`;
+export type ToolLink = { agentRegistry?: LinkedAgent | null; agentToolRegistry?: { id: number } | null };
+/** The links between a group's tools and the agents that use them, with both sides. */
+export const groupLinksQuery = (groupId: number) => `${groupAgentsQuery(groupId)}&populate[1]=agentToolRegistry`;
+/** The published tools an agent does not have yet. */
+export const toolsToAdd = (tools: ToolRecord[], links: ToolLink[], agentId: number): ToolRecord[] =>
+  tools.filter((tool) => tool.status === "active" && !links.some((link) => link.agentRegistry?.id === agentId && link.agentToolRegistry?.id === tool.id));
+/** The agents behind a list of agent tool links. An agent has one link per tool; it is listed once. */
+export const agentsFromLinks = (links: { agentRegistry?: LinkedAgent | null }[] = []): LinkedAgent[] =>
+  Array.from(new Map(links.flatMap((link) => link.agentRegistry ? [[link.agentRegistry.id, link.agentRegistry] as const] : [])).values());
+
+/** The checksum the API compares before it checks or publishes a tool. */
+export async function checksumOf(source: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(source));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}

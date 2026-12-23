@@ -1,6 +1,8 @@
 import React from "react";
-import { ChevronLeft, CircleAlert, X } from "lucide-react";
-import { SolidDialog, SolidDialogBody } from "../../../../../components/shad-cn-ui";
+import { ChevronDown, ChevronLeft, CircleAlert, X } from "lucide-react";
+import {
+  SolidDialog, SolidDialogBody, SolidDropdownMenu, SolidDropdownMenuContent, SolidDropdownMenuRadioGroup, SolidDropdownMenuRadioItem, SolidDropdownMenuTrigger,
+} from "../../../../../components/shad-cn-ui";
 import "./agentHub.css";
 import "./agentEditor.css";
 
@@ -52,6 +54,27 @@ export function Segmented<T extends string>({ label, options, value, onChange, d
     {box.width > 0 && <span className="agent-ed__seg-thumb" aria-hidden="true" style={{ width: box.width, transform: `translateX(${box.left}px)` }} />}
     {options.map((option) => <button type="button" key={option.value} data-selected={option.value === value} aria-pressed={option.value === value} disabled={disabled} onClick={() => onChange?.(option.value)}>{option.label}</button>)}
   </div>;
+}
+
+export type SelectOption = { value: string; label: string; disabled?: boolean };
+
+/** A dropdown with the app's own menu instead of the browser's. For a choice that can be cleared, add an option with an empty value. */
+export function EditorSelect({ label, value, options, onChange, disabled = false, invalid = false, small = false, id, describedBy }: {
+  /** Names the field for screen readers. */
+  label: string; value: string; options: SelectOption[]; onChange: (value: string) => void; disabled?: boolean; invalid?: boolean; small?: boolean; id?: string; describedBy?: string;
+}) {
+  const shown = options.find((option) => option.value === value)?.label ?? "Choose";
+  return <SolidDropdownMenu>
+    <SolidDropdownMenuTrigger asChild>
+      <button type="button" id={id} className={`agent-ed__input agent-ed__select${small ? " agent-ed__input--sm" : ""}${value ? "" : " is-empty"}`} disabled={disabled}
+        aria-label={`${label}: ${shown}`} aria-invalid={invalid} aria-describedby={describedBy}><span className="agent-ed__clip">{shown}</span><ChevronDown size={14} aria-hidden="true" /></button>
+    </SolidDropdownMenuTrigger>
+    <SolidDropdownMenuContent align="start" sideOffset={4} className="agent-hub agent-ed__menu agent-ed__select-menu">
+      <SolidDropdownMenuRadioGroup value={value} onValueChange={(next) => { if (next !== value) onChange(next); }}>
+        {options.map((option) => <SolidDropdownMenuRadioItem key={option.value} value={option.value} disabled={option.disabled}>{option.label}</SolidDropdownMenuRadioItem>)}
+      </SolidDropdownMenuRadioGroup>
+    </SolidDropdownMenuContent>
+  </SolidDropdownMenu>;
 }
 
 export function CardHead({ icon, title, sub, children }: { icon?: React.ReactNode; title: React.ReactNode; sub?: React.ReactNode; children?: React.ReactNode }) {

@@ -8,6 +8,7 @@ import {
   AGENT_HUB_SAMPLE_PROMPTS, AGENT_HUB_STATUS_TABS, AGENT_PROPOSAL_NEW_PATH, agentEditorPath, agentProposalPath,
   agentStatusPresentation, shortModelLabel, staticActivityBars, type AgentHubStatusFilter,
 } from "./agentHubData";
+import { FRESH } from "./freshOnOpen";
 import "./agentHub.css";
 
 const entityApi = createSolidEntityApi("agentRegistry");
@@ -110,8 +111,8 @@ export default function AgentsHubPage() {
     groupBy: ["status"], aggregates: ["count"], sort: ["status:asc"], limit: 100,
     filters: { $and: searchFilter(appliedSearch) },
   }, { encodeValuesOnly: true });
-  const list = entityApi.useGetSolidEntitiesQuery(listQuery);
-  const counts = entityApi.useGetSolidEntitiesQuery(countQuery);
+  const list = entityApi.useGetSolidEntitiesQuery(listQuery, FRESH);
+  const counts = entityApi.useGetSolidEntitiesQuery(countQuery, FRESH);
   const agents = (list.currentData?.records ?? []) as AgentCardRecord[];
   const total = Number(list.currentData?.meta?.totalRecords ?? agents.length);
   const lastOffset = Math.max(0, Math.ceil(total / PAGE_SIZE) - 1) * PAGE_SIZE;
@@ -158,30 +159,24 @@ export default function AgentsHubPage() {
           </button>
         </div>
 
-        <section className="agent-hub__card agent-hub-page__new" aria-labelledby="agent-hub-new-title">
-          <div className="agent-hub__row" style={{ gap: 10 }}>
-            <span className="agent-hub__icon-tile agent-hub__icon-tile--sm agent-hub__icon-tile--accent" aria-hidden="true"><Sparkles size={15} /></span>
-            <h2 id="agent-hub-new-title">What should your next agent do?</h2>
-          </div>
-          <label className="agent-hub__sr" htmlFor="agent-hub-describe">Describe your agent</label>
-          <div className="agent-hub__composer">
-            <textarea id="agent-hub-describe" rows={2} value={prompt} onChange={(event) => setPrompt(event.target.value)}
-              placeholder="e.g. Every weekday morning, check new security advisories against our applications and open a Jira issue for anything critical"
-              onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); draftWithAi(); } }} />
-            <div className="agent-hub__row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
-              <div className="agent-hub__row" style={{ flexWrap: "wrap", gap: 6 }}>
-                {AGENT_HUB_SAMPLE_PROMPTS.map((sample) => (
-                  <button type="button" className="agent-hub__chip" key={sample.label} onClick={() => setPrompt(sample.prompt)}>
-                    <SolidMaterialSymbol name={sample.icon} size={14} aria-hidden="true" />{sample.label}
-                  </button>
-                ))}
-              </div>
-              <button type="button" className="agent-hub__btn agent-hub__btn--primary" disabled={!prompt.trim()} onClick={draftWithAi}>
-                <Sparkles size={14} aria-hidden="true" />Draft with AI
-              </button>
+        <div className="agent-hub__composer">
+          <label className="agent-hub__sr" htmlFor="agent-hub-describe">What should your next agent do?</label>
+          <textarea id="agent-hub-describe" rows={2} value={prompt} onChange={(event) => setPrompt(event.target.value)}
+            placeholder="What should your next agent do?"
+            onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); draftWithAi(); } }} />
+          <div className="agent-hub__row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+            <div className="agent-hub__row" style={{ flexWrap: "wrap", gap: 6 }}>
+              {AGENT_HUB_SAMPLE_PROMPTS.map((sample) => (
+                <button type="button" className="agent-hub__chip" key={sample.label} onClick={() => setPrompt(sample.prompt)}>
+                  <SolidMaterialSymbol name={sample.icon} size={14} aria-hidden="true" />{sample.label}
+                </button>
+              ))}
             </div>
+            <button type="button" className="agent-hub__btn agent-hub__btn--primary" disabled={!prompt.trim()} onClick={draftWithAi}>
+              <Sparkles size={14} aria-hidden="true" />Draft with AI
+            </button>
           </div>
-        </section>
+        </div>
 
         <div ref={toolbarRef} className="agent-hub-page__toolbar">
           <div className="agent-hub__seg" role="group" aria-label="Status">

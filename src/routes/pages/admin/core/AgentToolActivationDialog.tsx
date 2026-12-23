@@ -9,7 +9,7 @@ type Step = {
   requiredSecrets?: string[];
   missingSecrets?: string[];
 };
-type Report = { toolId?: number; checksum?: string; config: Step; init: Step };
+export type Report = { toolId?: number; checksum?: string; config: Step; init: Step };
 type Props = {
   open: boolean;
   toolId: number;
@@ -19,7 +19,7 @@ type Props = {
   onActivated: () => Promise<void>;
 };
 
-function unwrapReport(response: any): Report {
+export function unwrapReport(response: any): Report {
   let value = response?.data;
   for (let depth = 0; depth < 5 && value; depth += 1) {
     if (value.config && value.init) return value as Report;
@@ -28,13 +28,13 @@ function unwrapReport(response: any): Report {
   throw new Error("The server returned an invalid tool check result.");
 }
 
-function errorMessage(error: any): string {
+export function errorMessage(error: any): string {
   const body = error?.response?.data;
   const message = body?.data?.message ?? body?.message ?? body?.detail ?? error?.message;
   return Array.isArray(message) ? message.join(" ") : typeof message === "string" ? message : "Checks failed. Please retry.";
 }
 
-function CheckStep({ title, step, number }: { title: string; step: Step; number: number }) {
+export function CheckStep({ title, step, number }: { title: string; step: Step; number: number }) {
   const Icon = step.status === "running" ? Loader2 : step.status === "passed" ? CheckCircle2
     : step.status === "failed" ? XCircle : Circle;
   const label = step.status === "running" ? "Checking" : step.status === "waiting" ? "Waiting" : step.status;
@@ -119,7 +119,7 @@ export function AgentToolActivationDialog({ open, toolId, checksum, toolName, on
 
   return <SolidDialog open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next); }}
     className={busy ? "agent-tool-activation-dialog is-checking" : "agent-tool-activation-dialog"}
-    header="Activate tool" dismissible={!busy} style={{ width: "min(36rem, 94vw)" }}
+    header="Publish tool" dismissible={!busy} style={{ width: "min(36rem, 94vw)" }}
     footer={<>
       <SolidButton variant="secondary" disabled={busy} onClick={() => onOpenChange(false)}>{activated ? "Done" : "Close"}</SolidButton>
       {!activated && <SolidButton loading={busy} onClick={() => { setBusy(true); setAttempt((value) => value + 1); }}>
@@ -128,12 +128,12 @@ export function AgentToolActivationDialog({ open, toolId, checksum, toolName, on
     </>}>
     <SolidDialogBody>
       <div className="agent-tool-activation" aria-live="polite" aria-busy={busy}>
-        <p className="agent-tool-activation__intro"><strong>{toolName}</strong> will activate after configuration and initialization both pass.</p>
+        <p className="agent-tool-activation__intro"><strong>{toolName}</strong> is published after configuration and initialization both pass.</p>
         <CheckStep title="Configuration" step={config} number={1} />
         <CheckStep title="Initialization" step={init} number={2} />
         {activated ? <div className="agent-tool-activation__success" role="status"><ShieldCheck size={20} />
-          <div><strong>Tool activated</strong><p>Both checks passed. Restart linked agent processes to apply the change.</p></div>
-        </div> : !busy && <p className="agent-tool-activation__failure" role="alert">{activationError ? `Checks passed, but activation failed: ${activationError}` : "The tool remains inactive. Resolve the reported issue and retry the checks."}</p>}
+          <div><strong>Tool published</strong><p>Both checks passed. Restart linked agent processes to apply the change.</p></div>
+        </div> : !busy && <p className="agent-tool-activation__failure" role="alert">{activationError ? `Checks passed, but publishing failed: ${activationError}` : "The tool is not published. Resolve the reported issue and retry the checks."}</p>}
       </div>
     </SolidDialogBody>
   </SolidDialog>;
