@@ -45,6 +45,8 @@ export class AgentSocket {
      * answers those handshakes, in order, before it answers the new one; such a reply must not ready the new session.
      */
     private staleSessionIds = new Set<string>();
+    /** Sessions cancelled while another one was current. */
+    private remoteCancels = new Set<string>();
     private sessionId: string | null = null;
     private owner: string | null = null;
     private provider: string | null = null;
@@ -243,6 +245,9 @@ export class AgentSocket {
                 if (this.unacknowledgedMessage) this.queue.push(this.unacknowledgedMessage);
                 this.unacknowledgedMessage = null;
                 clearAgentAuth(this.agentUrl);
+            } else if (eventType === "error" && this.isRemoteCancelError(String(payload?.error ?? frame?.error ?? ""))) {
+                // About a session cancelled from elsewhere (it may be gone): the current one is unaffected.
+                return;
             } else if (
                 eventType === "error" &&
                 (payload?.code === "SESSION_NOT_FOUND" ||
@@ -319,6 +324,16 @@ export class AgentSocket {
      * Sends an action, or queues it until the socket and session are ready. Returns false when the action was dropped
      * because the socket was closed or blocked, so the caller can report it instead of showing a message that never left.
      */
+    /**
+     * Cancels the turn of a session other than the current one. Never queued: a queued action is re-addressed to the
+     * current session, which would cancel the wrong turn.
+     */
+    cancelSession(sessionId: string): void {
+        if (this.closedByUser || this.blocked) return;
+        this.remoteCancels.add(sessionId);
+        void this.sendRaw({ action: "cancel", session_id: sessionId }, false);
+    }
+
     send(action: AgentAction): boolean {
         prefillDebug("send", { action: action.action, closed: this.closedByUser, blocked: this.blocked, wsState: this.ws?.readyState, sessionId: this.sessionId, ready: this.sessionReady });
         if (this.closedByUser || this.blocked) return false;
@@ -446,6 +461,10 @@ export class AgentSocket {
             this.ws = null;
         }
         this.setStatus("idle");
+    }
+
+    private isRemoteCancelError(error: string): boolean {
+        return Array.from(this.remoteCancels).some((id) => id !== this.sessionId && error.includes(id));
     }
 
     private flushQueue() {

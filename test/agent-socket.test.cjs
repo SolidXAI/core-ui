@@ -206,3 +206,25 @@ test('newSession reports the messages it discards, and send reports whether it a
     env.client.close();
     assert.equal(env.client.send({ action: 'message', session_id: 'x', content: 'late' }), false);
 });
+
+test('cancelling another session addresses it and leaves the current one alone', async () => {
+    const env = setup();
+    await env.ready();
+    env.client.cancelSession('authoring-session');
+    await env.settle();
+    const sent = env.sockets[0].sent.at(-1);
+    assert.equal(sent.action, 'cancel');
+    assert.equal(sent.session_id, 'authoring-session');
+    // It may be gone by now: that error is not about the session on screen.
+    env.sockets[0].frame({ type: 'error', data: { error: 'Session not found or expired: authoring-session' } });
+    await env.settle();
+    assert.equal(env.client.currentSessionId, 'session-1');
+    assert.equal(env.sockets[0].sent.filter(a => a.action === 'start_session' && a.session_id === undefined).length, 0);
+});
+
+test('a cancel for another session is never queued, so it cannot be re-addressed to the current one', async () => {
+    const env = setup();
+    env.client.cancelSession('authoring-session');
+    await env.ready();
+    assert.equal(env.sockets[0].sent.filter(a => a.action === 'cancel').length, 0);
+});

@@ -229,14 +229,14 @@ export class AgentRuntime {
                 const source = (action.source ?? "composer") as AgentMessageSource;
                 this.publish("onAfterUserMessageSend", { sessionId: action.session_id, source, deliveryStage: "sent" });
                 prefillDebug("messageSent", { source, sessionId: action.session_id });
-                eventBus.emit(SOLID_AGENT_EVENTS.messageSent, { sessionId: action.session_id ?? null, source, agentType: this.agentRuntime, ...this.eventSource });
+                eventBus.emit(SOLID_AGENT_EVENTS.messageSent, { sessionId: action.session_id ?? null, source, content: action.content, agentType: this.agentRuntime, ...this.eventSource });
             }),
             this.socket.onDiscarded((actions) => {
                 for (const action of actions) {
                     if (action.action !== "message") continue;
                     const source = (action.source ?? "composer") as AgentMessageSource;
                     const message = "Your message was discarded because a new chat started before it could be sent.";
-                    this.reportMessageFailed(source, "discarded_by_new_session", message);
+                    this.reportMessageFailed(source, "discarded_by_new_session", message, action.content);
                     this.showSendFailure(message);
                 }
             }),
@@ -284,14 +284,14 @@ export class AgentRuntime {
         } catch (error) {
             // Whatever the cause, the host hears about it; the caller still gets the throw to show next to its own input.
             this.reportMessageFailed(source, error instanceof AgentSendError ? error.code : "send_failed",
-                typeof (error as Error)?.message === "string" && (error as Error).message ? (error as Error).message : "The message could not be sent.");
+                typeof (error as Error)?.message === "string" && (error as Error).message ? (error as Error).message : "The message could not be sent.", text);
             throw error;
         }
     }
 
-    private reportMessageFailed(source: AgentMessageSource, code: AgentMessageFailureCode, message: string) {
+    private reportMessageFailed(source: AgentMessageSource, code: AgentMessageFailureCode, message: string, content?: string) {
         prefillDebug("messageFailed", { source, code, message });
-        eventBus.emit(SOLID_AGENT_EVENTS.messageFailed, { source, code, message, agentType: this.agentRuntime, ...this.eventSource });
+        eventBus.emit(SOLID_AGENT_EVENTS.messageFailed, { source, code, message, content, agentType: this.agentRuntime, ...this.eventSource });
     }
 
     /** Shows a send failure in the chat thread, so a prompt the tester never saw leave is not lost without a trace. */
@@ -421,7 +421,13 @@ export class AgentRuntime {
         this.socket.send({ action: "human_response", session_id: sessionId, request_id: review.requestId, choice, text });
     }
 
-    cancel() {
+    cancel(targetSessionId?: string | null) {
+        // Another session than the one on screen: the thread shown is left as it is.
+        if (targetSessionId && targetSessionId !== this.socket.currentSessionId) {
+            this.publish("onCancelRequested", { sessionId: targetSessionId });
+            this.socket.cancelSession(targetSessionId);
+            return;
+        }
         if (this.frame != null) {
             cancelAnimationFrame(this.frame);
             this.frame = null;
