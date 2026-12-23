@@ -421,12 +421,12 @@ export class AgentRuntime {
         this.socket.send({ action: "human_response", session_id: sessionId, request_id: review.requestId, choice, text });
     }
 
-    cancel(targetSessionId?: string | null) {
+    /** Returns false when the cancel could not be sent (no session, or no connection), so the turn may still be running. */
+    cancel(targetSessionId?: string | null): boolean {
         // Another session than the one on screen: the thread shown is left as it is.
         if (targetSessionId && targetSessionId !== this.socket.currentSessionId) {
             this.publish("onCancelRequested", { sessionId: targetSessionId });
-            this.socket.cancelSession(targetSessionId);
-            return;
+            return this.socket.cancelSession(targetSessionId);
         }
         if (this.frame != null) {
             cancelAnimationFrame(this.frame);
@@ -434,10 +434,10 @@ export class AgentRuntime {
         }
         this.pendingDelta = "";
         const sessionId = this.socket.currentSessionId;
-        if (sessionId) {
-            this.publish("onCancelRequested", { sessionId });
-            this.socket.send({ action: "cancel", session_id: sessionId });
-        }
+        if (!sessionId) return false;
+        this.publish("onCancelRequested", { sessionId });
+        // A session asked for by id is cancelled now or not at all: a queued cancel could reach the chat opened next.
+        return targetSessionId ? this.socket.cancelSession(sessionId) : this.socket.send({ action: "cancel", session_id: sessionId });
     }
 
     newChat(provider?: string, model?: string, opts?: AgentSessionOptions) {

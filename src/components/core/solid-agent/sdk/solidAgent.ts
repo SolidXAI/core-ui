@@ -87,9 +87,10 @@ export const solidAgent = {
     /**
      * Stops the turn the chat is working on, as its Stop button does. Does nothing when no session is open.
      * Pass a `sessionId` (from the `messageSent` event) to stop that session's turn even when another chat is on screen.
+     * Returns false when the request could not be sent (the chat is disconnected, or not open): the turn may still be running.
      */
-    stop(sessionId?: string | null) {
-        getAgentRuntime()?.cancel(sessionId);
+    stop(sessionId?: string | null): boolean {
+        return getAgentRuntime()?.cancel(sessionId) ?? false;
     },
     /** Subscribes to chat events; returns an unsubscribe function. */
     on<E extends SolidAgentEventName>(event: E, handler: (payload: SolidAgentEventPayloads[E]) => void) {

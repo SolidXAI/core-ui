@@ -45,7 +45,7 @@ export class AgentSocket {
      * answers those handshakes, in order, before it answers the new one; such a reply must not ready the new session.
      */
     private staleSessionIds = new Set<string>();
-    /** Sessions cancelled while another one was current. */
+    /** Sessions cancelled by id (see cancelSession), which may not be the current one. */
     private remoteCancels = new Set<string>();
     private sessionId: string | null = null;
     private owner: string | null = null;
@@ -321,19 +321,20 @@ export class AgentSocket {
     }
 
     /**
+     * Cancels the turn of the given session, current or not. Never queued: a queued action is re-addressed to the current
+     * session, which would cancel the wrong turn. Returns false when it could not be sent, so the turn may still be running.
+     */
+    cancelSession(sessionId: string): boolean {
+        if (this.closedByUser || this.blocked || this.ws?.readyState !== WebSocket.OPEN || !readStored(this.agentUrl)) return false;
+        this.remoteCancels.add(sessionId);
+        void this.sendRaw({ action: "cancel", session_id: sessionId }, false);
+        return true;
+    }
+
+    /**
      * Sends an action, or queues it until the socket and session are ready. Returns false when the action was dropped
      * because the socket was closed or blocked, so the caller can report it instead of showing a message that never left.
      */
-    /**
-     * Cancels the turn of a session other than the current one. Never queued: a queued action is re-addressed to the
-     * current session, which would cancel the wrong turn.
-     */
-    cancelSession(sessionId: string): void {
-        if (this.closedByUser || this.blocked) return;
-        this.remoteCancels.add(sessionId);
-        void this.sendRaw({ action: "cancel", session_id: sessionId }, false);
-    }
-
     send(action: AgentAction): boolean {
         prefillDebug("send", { action: action.action, closed: this.closedByUser, blocked: this.blocked, wsState: this.ws?.readyState, sessionId: this.sessionId, ready: this.sessionReady });
         if (this.closedByUser || this.blocked) return false;
