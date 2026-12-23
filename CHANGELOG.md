@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.1.24-beta.14] - 2026-12-23
+
+### Other
+
+- Agent chat: stop a given session, and a sharp live view in the browser pop-up (#343)
+
 ## [0.1.24-beta.13] - 2026-12-22
 
 ### Added
