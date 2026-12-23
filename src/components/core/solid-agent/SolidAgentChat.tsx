@@ -1289,7 +1289,7 @@ export function SolidAgentChat({
             layout,
             connected: agent.connection === "open",
             collapsed,
-            screen: collapsed ? null : <AgentBrowserScreen channel={channel} view={browserView} between={browserBetween} />,
+            screen: collapsed ? null : <AgentBrowserScreen channel={channel} view={browserView} between={browserBetween} sharp={layout === "dialog"} />,
             takeControl: () => channel.requestControl(),
             giveBack: (note) => channel.release(note),
             navigate: (url) => channel.navigate(url),

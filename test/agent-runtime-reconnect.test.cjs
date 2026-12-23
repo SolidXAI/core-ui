@@ -40,6 +40,9 @@ function setup() {
         onSent(fn) { this.sentFn = fn; return () => {}; }
         sentActions = [];
         send(action) { this.sentActions.push(action); return true; }
+        cancelled = [];
+        cancelResult = true;
+        cancelSession(id) { this.cancelled.push(id); return this.cancelResult; }
         newSession() {}
         onDiscarded(fn) { this.discardedFn = fn; return () => {}; }
         accepting = true;
@@ -256,4 +259,24 @@ test('a queued message discarded by a new session is reported and shown in the t
     assert.equal(failed[0].payload.code, 'discarded_by_new_session');
     assert.equal(failed[0].payload.source, 'prefill');
     assert.ok(env.state().items.some(item => item.eventType === 'agent_error' || item.eventData?.error), 'the thread shows the failure');
+});
+
+test('a session cancelled by id is never queued, on screen or not, and the caller hears whether it was sent', () => {
+    const { runtime } = setup();
+    assert.equal(runtime.cancel('session-1'), true);
+    assert.equal(runtime.cancel('other'), true);
+    runtime.socket.cancelResult = false;
+    assert.equal(runtime.cancel('session-1'), false);
+    assert.equal(runtime.cancel('other'), false);
+    assert.deepEqual(runtime.socket.cancelled, ['session-1', 'other', 'session-1', 'other']);
+    assert.equal(runtime.socket.sentActions.length, 0);
+});
+
+test('the chat\'s own Stop still cancels the session on screen, and reports when there is none', () => {
+    const { runtime } = setup();
+    assert.equal(runtime.cancel(), true);
+    assert.equal(runtime.socket.sentActions[0].session_id, 'session-1');
+    runtime.socket.currentSessionId = null;
+    assert.equal(runtime.cancel(), false);
+    assert.equal(runtime.socket.sentActions.length, 1);
 });

@@ -33,9 +33,9 @@ export type SolidAgentEventPayloads = {
         speed?: string | null;
     };
     /** A user message was handed to the socket for `sessionId`, the session it is addressed to. */
-    messageSent: AgentEventSource & { sessionId: string | null; source: AgentMessageSource };
+    messageSent: AgentEventSource & { sessionId: string | null; source: AgentMessageSource; content?: string };
     /** A message (auto-sent prompt or composer) could not be sent, or was thrown away before it went out. */
-    messageFailed: AgentEventSource & { source: AgentMessageSource; code: AgentMessageFailureCode; message: string };
+    messageFailed: AgentEventSource & { source: AgentMessageSource; code: AgentMessageFailureCode; message: string; content?: string };
 };
 
 export type AgentMessageSource = "composer" | "sdk" | "prefill" | "widget";
@@ -91,9 +91,13 @@ export const solidAgent = {
     close() {
         dispatch(agentClosed());
     },
-    /** Stops the turn the chat is working on, as its Stop button does. Does nothing when no session is open. */
-    stop() {
-        getAgentRuntime()?.cancel();
+    /**
+     * Stops the turn the chat is working on, as its Stop button does. Does nothing when no session is open.
+     * Pass a `sessionId` (from the `messageSent` event) to stop that session's turn even when another chat is on screen.
+     * Returns false when the request could not be sent (the chat is disconnected, or not open): the turn may still be running.
+     */
+    stop(sessionId?: string | null): boolean {
+        return getAgentRuntime()?.cancel(sessionId) ?? false;
     },
     /** Subscribes to chat events; returns an unsubscribe function. */
     on<E extends SolidAgentEventName>(event: E, handler: (payload: SolidAgentEventPayloads[E]) => void) {

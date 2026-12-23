@@ -388,3 +388,43 @@ test('newSession reports the messages it discards, and send reports whether it a
     env.client.close();
     assert.equal(env.client.send({ action: 'message', session_id: 'x', content: 'late' }), false);
 });
+
+test('cancelling another session addresses it and leaves the current one alone', async () => {
+    const env = setup();
+    await env.ready();
+    assert.equal(env.client.cancelSession('authoring-session'), true);
+    await env.settle();
+    const sent = env.sockets[0].sent.at(-1);
+    assert.equal(sent.action, 'cancel');
+    assert.equal(sent.session_id, 'authoring-session');
+    // It may be gone by now: that error is not about the session on screen.
+    env.sockets[0].frame({ type: 'error', data: { error: 'Session not found or expired: authoring-session' } });
+    await env.settle();
+    assert.equal(env.client.currentSessionId, 'session-1');
+    assert.equal(env.sockets[0].sent.filter(a => a.action === 'start_session' && a.session_id === undefined).length, 0);
+});
+
+test('a cancel for another session is never queued, so it cannot be re-addressed to the current one', async () => {
+    const env = setup();
+    assert.equal(env.client.cancelSession('authoring-session'), false);
+    await env.ready();
+    assert.equal(env.sockets[0].sent.filter(a => a.action === 'cancel').length, 0);
+});
+
+test('a cancel by session id on a dropped connection says it was not sent, and is not sent after Resume', async () => {
+    const env = setup();
+    await env.ready();
+    env.sockets[0].drop();
+    assert.equal(env.client.cancelSession('session-1'), false);
+    assert.equal(env.client.cancelSession('authoring-session'), false);
+    env.client.reconnect();
+    await env.settle();
+    env.sockets.at(-1).open();
+    env.acknowledge(env.sockets.at(-1));
+    await env.settle();
+    assert.equal(env.sockets.length, 2);
+    assert.equal(env.sockets.flatMap(s => s.sent).filter(a => a.action === 'cancel').length, 0);
+    assert.equal(env.client.cancelSession('session-1'), true);
+    await env.settle();
+    assert.equal(env.sockets[1].sent.at(-1).session_id, 'session-1');
+});
