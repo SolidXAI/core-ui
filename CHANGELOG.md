@@ -4,6 +4,79 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.1.24-beta.15] - 2026-12-23
+
+### Added
+
+- choose Native or CLI provider (ACP) for an agent
+- rebuild the API keys tab as provider cards, with per-model switches and a Default models dialog
+- Providers page with two tabs, ACP providers and API keys; remove the CLI Sign-in tab
+- a Sign-in tab to choose account or API keys for each CLI provider
+- SolidX notebook, tokens and labels; page scrolls; switch and markup fixes
+- enhance UI iusing SolidX components
+- T3-style on/off switch per provider; Install for registry providers
+- Providers page loads at once and follows background checks
+- Providers page uses the SolidX login through core; read-only for non-admins
+- Providers page and clearer provider status in the chat picker
+- show stop-reason and runtime notices and slash-command hints
+- add support for execution modes and adapter controls in AgentModelIndicator and SolidAgentChat components
+
+### Fixed
+
+- no false connection-lost dialog after choosing another provider
+- let a refused chat be left by choosing another provider
+- SolidX with no model cannot be picked in the provider menu
+- show why a chat was refused instead of a lost connection
+- open on SolidX when an agent's own CLI provider is turned off
+- build the provider-models URL from the backend root, not the agent URL
+- removing a provider also clears the default-model slots that used it
+- show the "started a SolidX chat instead" note as a neutral standalone notice
+- start on SolidX when a chat's provider is turned off instead of blocking
+- theme the loading card and restore the agent switcher
+- enhance disabled state handling in AgentContextPill and AgentModelIndicator components
+- disable New chat while the picked provider is off, and start a new chat when its provider is picked again
+- simplify provider status messages and enhance placeholder styling
+- add backoff limit to Models polling and prevent switch flicker on stale polls
+- preserve reasoning and speed when restarting an expired chat session
+- only the reasoning levels a CLI offers, unavailable providers block the chat, steadier model list
+- keep every open approval card across a reconnect
+- review fixes M14-M19 for the chat and the Providers page
+- update code background color for better visibility
+- fetch the model list again until it is complete
+- restart an expired history chat on its own provider and model
+- send only changed settings in update_session
+- drop Antigravity-only effort and speed checks, use the catalog like other providers
+- treat -vl models as vision, drop leftover OpenCode thinking check
+- rank dynamic effort first, hide effort menu when only Off is offered
+- drop hardcoded Cursor fast toggle, use catalog speed tiers only
+- drop the Codex speed toggle and stop showing the previous provider's models after a switch
+- list "Default" effort first and show "Off" only when the provider has an off level
+- remove unused approve_session approval choice
+- hydrate session settings from backend snapshots and preserve resumed threads
+- queue concurrent human_request cards and map canonical ACP tool names
+- close cancelled approvals and reset them between turns
+- preserve exact permission choices and scope auto-approval
+
+### Changed
+
+- remove the Mode menu and CLI controls from the model picker
+- update agent provider input placeholders and helper text
+- generalize agent context pill visibility and reasoning model checks
+
+### Documentation
+
+- say what the Providers page applies to
+
+### Maintenance
+
+- remove the temporary [agent-prefill] debug logs
+
+### Other
+
+- expect the Providers page to open on API keys
+- The Providers page opens on API keys, with ACP providers as the second tab.
+- update agent provider list item hover styles for dark theme support
+
 ## [0.1.24-beta.14] - 2026-12-23
 
 ### Other
