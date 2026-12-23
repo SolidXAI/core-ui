@@ -141,6 +141,13 @@ const TOOL_DISPLAY_NAMES: Record<string, string> = {
     edit_file: "Edit File",
     write_file: "Write File",
     read_file: "Read File",
+    delete_file: "Delete File",
+    move_file: "Move File",
+    search_files: "Search Files",
+    web_search: "Web Search",
+    web_fetch: "Web Fetch",
+    think: "Think",
+    update_plan: "Update Plan",
     list_widgets: "List Widgets",
     list_dir: "List Directory",
     run_command: "Run Command",
@@ -154,10 +161,11 @@ const FILESYSTEM_ACTIONS: Record<string, string> = { read: "Read", write: "Write
 const TOOL_CATEGORIES: Record<string, string[]> = {
     Context: ["introspect_database", "get_metadata", "run_read_only_sql", "get_skill_content", "get_current_solidx_user"],
     Build: ["manage_data_model", "manage_metadata", "content_crud", "metadata_json_patch"],
-    Files: ["filesystem_tool", "view_file", "edit_file", "write_file", "read_file", "list_dir"],
+    Files: ["filesystem_tool", "view_file", "edit_file", "write_file", "read_file", "delete_file", "move_file", "search_files", "list_dir"],
+    Web: ["web_search", "web_fetch"],
     Testing: ["discover_ui_selectors"],
     Deploy: ["run_solidctl"],
-    Terminal: ["bash", "run_command"],
+    Terminal: ["bash", "run_command", "execute"],
 };
 
 /** Category shown as the tool card badge ("Context", "Build", ...). */

@@ -174,6 +174,216 @@ test('Resume bootstraps again when a cached AgentHub worker is unavailable', asy
     assert.equal(env.statuses.at(-1), 'open');
 });
 
+test('a new chat on a turned-off provider starts on SolidX with a notice instead of blocking', async () => {
+    const env = setup();
+    await env.ready();
+    const ws = env.sockets[0];
+    const events = [];
+    env.client.onEvent(frame => events.push(frame));
+    env.client.newSession({ provider: 'codex', model: 'gpt-6-sol', reasoning: 'high' });
+    await env.settle();
+    ws.sent.length = 0;
+
+    ws.frame({ type: 'error', data: { code: 'PROVIDER_UNAVAILABLE', error: 'Codex is turned off on the Providers page' } });
+    await env.settle();
+    assert.notEqual(env.statuses.at(-1), 'blocked');
+    assert.equal(env.sockets.length, 1);
+    assert.equal(ws.readyState, 1);
+    assert.equal(events.length, 0, 'nothing is announced before SolidX has started');
+    assert.deepEqual(ws.sent.map(action => [action.action, action.provider, action.model, action.reasoning]),
+        [['start_session', 'solidx', undefined, undefined]]);
+    assert.equal(env.client.currentProvider, 'solidx');
+
+    ws.frame({ type: 'session_started', session_id: 'native-1', provider: 'solidx' });
+    await env.settle();
+    assert.equal(env.statuses.at(-1), 'open');
+    // A neutral note, not an error frame: the chat did start. It stays out of the collapsed "Worked for" group.
+    assert.deepEqual(events.map(event => event.type), ['session_started', 'Notice']);
+    assert.equal(events[1].data.message, 'Codex is turned off on the Providers page. Started a SolidX chat instead.');
+    assert.equal(events[1].data.standalone, true);
+});
+
+test('when SolidX cannot start either, the chat says why and a retry asks for the original provider again', async () => {
+    const env = setup();
+    env.client.setProvider('solidx');
+    env.switchUser('user-2'); // no saved session: the chat opens on its own, and the agent puts it on its CLI
+    const ws = env.sockets[0];
+    const events = [];
+    env.client.onEvent(frame => events.push(frame));
+    ws.open();
+    await env.settle();
+    ws.frame({ type: 'error', data: { code: 'PROVIDER_UNAVAILABLE', error: 'Claude is turned off on the Providers page' } });
+    await env.settle();
+    ws.frame({ type: 'error', data: { error: 'No SolidX model is set up' } });
+    await env.settle();
+    assert.equal(env.statuses.at(-1), 'blocked');
+    assert.equal(events.some(event => event.type === 'Notice'), false, 'it must not claim that a SolidX chat started');
+    assert.equal(env.client.refusalMessage,
+        'Claude is turned off on the Providers page. A SolidX chat could not start instead. No SolidX model is set up.');
+
+    await env.client.reconnect();
+    await env.settle();
+    const retry = env.sockets.at(-1);
+    assert.notEqual(retry, ws);
+    retry.open();
+    await env.settle();
+    assert.equal(retry.sent[0].action, 'start_session');
+    assert.equal(retry.sent[0].provider_chosen, undefined, 'the agent may pick its CLI again');
+    retry.frame({ type: 'session_started', session_id: 'claude-1', provider: 'claude' });
+    await env.settle();
+    assert.equal(env.statuses.at(-1), 'open');
+    assert.equal(env.client.refusalMessage, null);
+    assert.equal(events.some(event => event.type === 'Notice'), false);
+});
+
+test('a new chat on another provider starts after a refusal, but a lost connection still waits for Resume', async () => {
+    const env = setup();
+    await env.ready();
+    env.client.newSession({ provider: 'solidx' });
+    await env.settle();
+    env.sockets[0].frame({ type: 'error', data: { error: 'No SolidX model is set up' } });
+    await env.settle();
+    assert.equal(env.client.accepting, false);
+
+    env.client.newSession({ provider: 'claude' });
+    await env.settle();
+    assert.equal(env.client.accepting, true);
+    assert.equal(env.client.refusalMessage, null);
+    assert.equal(env.sockets.length, 2);
+    env.sockets[1].open();
+    await env.settle();
+    assert.deepEqual([env.sockets[1].sent[0].action, env.sockets[1].sent[0].provider], ['start_session', 'claude']);
+    env.sockets[1].frame({ type: 'session_started', session_id: 'claude-1', provider: 'claude' });
+    await env.settle();
+    assert.equal(env.statuses.at(-1), 'open');
+
+    env.client.block('connection_lost');
+    env.client.newSession({ provider: 'codex' });
+    await env.settle();
+    assert.equal(env.client.accepting, false);
+    assert.equal(env.sockets.length, 2);
+});
+
+test('a lost connection is not reported as a refusal', async () => {
+    const env = setup();
+    await env.ready();
+    env.client.block('connection_lost');
+    assert.equal(env.client.refusalMessage, null);
+});
+
+test('an expired chat whose provider was turned off restarts on SolidX and does not send the message there', async () => {
+    const env = setup();
+    await env.ready();
+    const ws = env.sockets[0];
+    const events = [];
+    env.client.onEvent(frame => events.push(frame));
+    env.client.resume('old-codex-chat', { provider: 'codex', model: 'gpt-6-sol' });
+    env.client.send({ action: 'message', session_id: 'old-codex-chat', content: 'for codex only' });
+    ws.frame({ type: 'error', data: { code: 'SESSION_EXPIRED', error: 'Session expired' } });
+    await env.settle();
+    assert.equal(ws.sent.at(-1).provider, 'codex');
+
+    ws.frame({ type: 'error', data: { code: 'PROVIDER_UNAVAILABLE', error: 'Codex is turned off on the Providers page.' } });
+    await env.settle();
+    assert.notEqual(env.statuses.at(-1), 'blocked');
+    assert.equal(ws.sent.at(-1).action, 'start_session');
+    assert.equal(ws.sent.at(-1).provider, 'solidx');
+
+    const sentBefore = ws.sent.length;
+    ws.frame({ type: 'session_started', session_id: 'native-2', provider: 'solidx' });
+    await env.settle();
+    assert.equal(ws.sent.length, sentBefore, 'the queued Codex message must not be sent to SolidX');
+    assert.equal(events.at(-1).type, 'Notice');
+    assert.match(events.at(-1).data.message, /Started a SolidX chat instead; your message was not sent\.$/);
+});
+
+test('a chat that opens on its own on a turned-off CLI agent insists on SolidX, so the agent does not put it back on the CLI', async () => {
+  for (const stored of ['solidx', 'codex']) { // the provider the user last used
+    const env = setup();
+    env.client.setProvider(stored);
+    env.switchUser('user-2'); // no saved session: the chat opens with start_session
+    const ws = env.sockets[0];
+    ws.open();
+    await env.settle();
+    assert.equal(ws.sent[0].action, 'start_session');
+    assert.equal(ws.sent[0].provider_chosen, undefined, 'opened on its own: the agent may pick its CLI');
+
+    ws.frame({ type: 'error', data: { code: 'PROVIDER_UNAVAILABLE', error: 'Codex is turned off on the Providers page' } });
+    await env.settle();
+    assert.equal(ws.sent.length, 2);
+    assert.equal(ws.sent[1].provider, 'solidx');
+    assert.equal(ws.sent[1].provider_chosen, true);
+    assert.notEqual(env.statuses.at(-1), 'blocked');
+    ws.frame({ type: 'session_started', session_id: 'native-1', provider: 'solidx' });
+    await env.settle();
+    assert.equal(env.statuses.at(-1), 'open');
+
+    // Expired later: it restarts on SolidX, still insisting; refused again, it blocks and does not loop.
+    ws.frame({ type: 'error', data: { code: 'SESSION_EXPIRED', error: 'Session expired' } });
+    await env.settle();
+    assert.equal(ws.sent.at(-1).provider_chosen, true);
+    const sent = ws.sent.length;
+    ws.frame({ type: 'error', data: { code: 'PROVIDER_UNAVAILABLE', error: 'refused again' } });
+    await env.settle();
+    assert.equal(env.statuses.at(-1), 'blocked');
+    assert.equal(ws.sent.length, sent);
+  }
+});
+
+test('a refused start without the provider code still blocks, and SolidX itself never loops', async () => {
+    const env = setup();
+    await env.ready();
+    env.client.newSession({ provider: 'codex' });
+    await env.settle();
+    env.sockets[0].frame({ type: 'error', data: { error: 'Unknown model' } });
+    await env.settle();
+    assert.equal(env.statuses.at(-1), 'blocked');
+
+    const other = setup();
+    await other.ready();
+    other.client.newSession({ provider: 'solidx' });
+    await other.settle();
+    other.sockets[0].frame({ type: 'error', data: { code: 'PROVIDER_UNAVAILABLE', error: 'unexpected' } });
+    await other.settle();
+    assert.equal(other.statuses.at(-1), 'blocked');
+});
+
+test('reopening an expired session restarts with its saved reasoning and speed, and clears restart options afterwards', async () => {
+    const env = setup();
+    await env.ready();
+    const ws = env.sockets[0];
+    ws.sent.length = 0;
+
+    env.client.resume('expired-session', { provider: 'codex', model: 'gpt-6-sol', reasoning: 'high', speed: 'fast' });
+    await env.settle();
+    assert.equal(ws.sent[0].action, 'resume_session');
+    assert.equal(ws.sent[0].reasoning, undefined);
+    assert.equal(ws.sent[0].speed, undefined);
+
+    ws.frame({ type: 'error', data: { code: 'SESSION_EXPIRED', error: 'Session expired' } });
+    await env.settle();
+    assert.equal(ws.sent[1].action, 'start_session');
+    assert.equal(ws.sent[1].provider, 'codex');
+    assert.equal(ws.sent[1].model, 'gpt-6-sol');
+    assert.equal(ws.sent[1].reasoning, 'high');
+    assert.equal(ws.sent[1].speed, 'fast');
+
+    // A successful session_started (even without reasoning/speed fields) clears restartOptions.
+    ws.frame({ type: 'session_started', session_id: 'fresh-1', provider: 'codex', model: 'gpt-6-sol' });
+    await env.settle();
+    assert.equal(env.client.currentSessionOptions.reasoning, undefined);
+    assert.equal(env.client.currentSessionOptions.speed, undefined);
+
+    // newSession() also clears any stale restartOptions from an unfinished resume.
+    env.client.resume('another-expired', { provider: 'codex', model: 'gpt-6-sol', reasoning: 'high', speed: 'fast' });
+    env.client.newSession({ provider: 'solidx' });
+    await env.settle();
+    const startFrame = ws.sent.at(-1);
+    assert.equal(startFrame.action, 'start_session');
+    assert.equal(startFrame.reasoning, undefined);
+    assert.equal(startFrame.speed, undefined);
+});
+
 test('a late handshake reply for a discarded session cannot ready the new session or take its queued message', async () => {
     const env = setup();
     env.client.connect();
@@ -205,4 +415,44 @@ test('newSession reports the messages it discards, and send reports whether it a
     assert.deepEqual(discarded.map(action => action.content), ['queued']);
     env.client.close();
     assert.equal(env.client.send({ action: 'message', session_id: 'x', content: 'late' }), false);
+});
+
+test('cancelling another session addresses it and leaves the current one alone', async () => {
+    const env = setup();
+    await env.ready();
+    assert.equal(env.client.cancelSession('authoring-session'), true);
+    await env.settle();
+    const sent = env.sockets[0].sent.at(-1);
+    assert.equal(sent.action, 'cancel');
+    assert.equal(sent.session_id, 'authoring-session');
+    // It may be gone by now: that error is not about the session on screen.
+    env.sockets[0].frame({ type: 'error', data: { error: 'Session not found or expired: authoring-session' } });
+    await env.settle();
+    assert.equal(env.client.currentSessionId, 'session-1');
+    assert.equal(env.sockets[0].sent.filter(a => a.action === 'start_session' && a.session_id === undefined).length, 0);
+});
+
+test('a cancel for another session is never queued, so it cannot be re-addressed to the current one', async () => {
+    const env = setup();
+    assert.equal(env.client.cancelSession('authoring-session'), false);
+    await env.ready();
+    assert.equal(env.sockets[0].sent.filter(a => a.action === 'cancel').length, 0);
+});
+
+test('a cancel by session id on a dropped connection says it was not sent, and is not sent after Resume', async () => {
+    const env = setup();
+    await env.ready();
+    env.sockets[0].drop();
+    assert.equal(env.client.cancelSession('session-1'), false);
+    assert.equal(env.client.cancelSession('authoring-session'), false);
+    env.client.reconnect();
+    await env.settle();
+    env.sockets.at(-1).open();
+    env.acknowledge(env.sockets.at(-1));
+    await env.settle();
+    assert.equal(env.sockets.length, 2);
+    assert.equal(env.sockets.flatMap(s => s.sent).filter(a => a.action === 'cancel').length, 0);
+    assert.equal(env.client.cancelSession('session-1'), true);
+    await env.settle();
+    assert.equal(env.sockets[1].sent.at(-1).session_id, 'session-1');
 });

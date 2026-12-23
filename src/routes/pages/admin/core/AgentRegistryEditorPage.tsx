@@ -24,9 +24,11 @@ import { AGENT_HUB_PATH, agentStatusPresentation, assignableRoles, isAdminRole }
 import { ToolGroupConfigurationDialog } from "./agent-hub/ToolGroupConfigurationDialog";
 import { agentGroupProblems, envVarNameFor, SECRETS_LIST_PATH, toolGroupPicker, type ToolGroupRecord, type ToolGroupWithTools } from "./agent-hub/toolsHubData";
 import { AgentProcessesPanel } from "../../../../components/core/extension/solid-core/agentToolRegistry/AgentProcessesPanel";
-import { getModelsDevModels, useModelsDevCatalog } from "../../../../hooks/useModelsDevModels";
+import { useModelsDevCatalog } from "../../../../hooks/useModelsDevModels";
 import { isOtherProvider } from "../../../../components/common/SolidSettings/LlmSettings/AiModelConfigTab";
-import { SolidAutocomplete, SolidButton, SolidCodeEditor, SolidDialog, SolidDialogBody, SolidDropdownMenu, SolidDropdownMenuContent, SolidDropdownMenuItem, SolidDropdownMenuSeparator, SolidDropdownMenuTrigger, SolidIconPicker, SolidInput } from "../../../../components/shad-cn-ui";
+import { PROVIDER_LABELS, buildModelOptions, type AiModelConfig, type AiProviderConfig, type ProviderModelOption } from "./agentModelOptions";
+import { listProviders, providerModels } from "./agent-providers/providersApi";
+import { SolidAutocomplete, SolidButton, SolidCodeEditor, SolidDialog, SolidDialogBody, SolidDropdownMenu, SolidDropdownMenuContent, SolidDropdownMenuItem, SolidDropdownMenuSeparator, SolidDropdownMenuTrigger, SolidIconPicker, SolidInput, SolidSegmentedControl } from "../../../../components/shad-cn-ui";
 import { SolidMaterialSymbol } from "../../../../components/common/SolidMaterialSymbol";
 import { SolidAgentMarkdown } from "../../../../components/core/solid-agent/SolidAgentMarkdown";
 import { AgentEmbeddingPanel } from "../../../../components/core/solid-agent/embed/AgentEmbeddingPanel";
@@ -58,50 +60,6 @@ function generationSettingsFrom(record: Partial<Agent>): GenerationSettings {
   ])) as GenerationSettings;
 }
 
-type ProviderModelOption = { provider: string; providerLabel: string; model: string; value: string; note?: string };
-
-const PROVIDER_LABELS: Record<string, string> = {
-  anthropic: "Anthropic",
-  openai: "OpenAI",
-  openrouter: "OpenRouter",
-};
-const BUILT_IN_PROVIDER_TYPES = ["openai", "anthropic"];
-
-type AiProviderConfig = { type?: string; apiKey?: unknown; region?: string };
-type AiModelConfig = { providerId?: string; model?: string };
-
-/**
- * Build picker options from the AI settings: every provider with an API key, its models from
- * models.dev, plus the models chosen in settings and any already-saved values for this agent.
- */
-function buildModelOptions(
-  providers: Record<string, AiProviderConfig>,
-  settingsModels: Record<string, AiModelConfig | undefined>,
-  catalog: Parameters<typeof getModelsDevModels>[0],
-  savedValues: string[],
-): ProviderModelOption[] {
-  const enabled = Object.entries(providers)
-    .filter(([, entry]) => typeof entry?.apiKey === "string" && entry.apiKey.trim().length > 0);
-  const options: ProviderModelOption[] = [];
-  const seen = new Set<string>();
-  const add = (provider: string, model: string, note?: string) => {
-    const value = `${provider}:${model}`;
-    if (!model || seen.has(value)) return;
-    seen.add(value);
-    options.push({ provider, providerLabel: PROVIDER_LABELS[provider] ?? provider, model, value, note });
-  };
-  for (const [provider, entry] of enabled) {
-    for (const [role, config] of Object.entries(settingsModels)) {
-      if (config?.providerId === provider && config.model) add(provider, config.model, `${role} model in AI settings`);
-    }
-    for (const value of savedValues) {
-      if (value.startsWith(`${provider}:`)) add(provider, value.slice(provider.length + 1), "currently saved");
-    }
-    const type = entry.type && BUILT_IN_PROVIDER_TYPES.includes(entry.type) ? entry.type : undefined;
-    for (const model of getModelsDevModels(catalog, [provider, type])) add(provider, model.id);
-  }
-  return options;
-}
 
 const OTHER_MODEL = "__other_model__";
 const ACTIVATION_WAIT_MS = 10_000;
@@ -170,6 +128,53 @@ function ModelPicker({ value, options, providers, providerConfig, onChange }: {
       {showOther && <SolidInput className="w-full" aria-label="Custom model ID" placeholder="Enter model ID" value={model}
         onChange={(event) => onChange(`${provider}:${event.target.value}`)} />}
       </>}
+    </div>
+  </div>;
+}
+
+type Option = { label: string; value: string };
+
+/**
+ * The CLI (ACP) providers: every one AgentHub knows, and the ones turned on on the Providers page, which an agent can
+ * be set to run on. `null` while loading.
+ */
+function useCliProviders(): { ids: Set<string>; enabled: Option[] } | null {
+  const [providers, setProviders] = React.useState<{ ids: Set<string>; enabled: Option[] } | null>(null);
+  React.useEffect(() => {
+    let live = true;
+    listProviders().then(({ providers: all }) => {
+      const cli = all.filter((provider) => provider.source !== "native" && provider.id !== "solidx");
+      if (live) setProviders({ ids: new Set(cli.map((provider) => provider.id)),
+        enabled: cli.filter((provider) => provider.enabled !== false).map((provider) => ({ label: provider.name, value: provider.id })) });
+    }).catch(() => live && setProviders({ ids: new Set(), enabled: [] }));
+    return () => { live = false; };
+  }, []);
+  return providers;
+}
+
+/** An agent set to a CLI provider keeps it in its reasoning model key, as `<cli>:<model>`; no model is the CLI's default. */
+function CliModelPicker({ value, providers, onChange }: { value: string; providers: Option[]; onChange: (value: string) => void }) {
+  const separator = value.indexOf(":");
+  const provider = separator < 0 ? "" : value.slice(0, separator);
+  const model = separator < 0 ? "" : value.slice(separator + 1);
+  const [models, setModels] = React.useState<Option[]>([]);
+  React.useEffect(() => {
+    setModels([]);
+    if (!provider) return;
+    let live = true;
+    providerModels(provider).then(({ models: found }) => live && setModels(found.map((item) => ({ label: item.name || item.id, value: item.id }))))
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, [provider]);
+  const modelOptions = [{ label: "CLI default", value: "" }, ...models,
+    ...(model && !models.some((option) => option.value === model) ? [{ label: model, value: model }] : [])];
+  return <div className="agent-editor__stack">
+    <div className="agent-editor__field"><span>CLI provider *</span>
+      <SearchableSelect value={provider} options={providers} placeholder="Select CLI provider" onChange={(next) => onChange(next ? `${next}:` : "")} />
+    </div>
+    <div className="agent-editor__field"><span>Model</span>
+      <SearchableSelect value={model} options={modelOptions} placeholder="CLI default" disabled={!provider}
+        onChange={(next) => onChange(`${provider}:${next}`)} />
     </div>
   </div>;
 }
@@ -429,6 +434,8 @@ export function AgentRegistryEditorPage() {
   const [inputs, setInputs] = React.useState<Input[]>([]);
   const [reasoningModelKey, setReasoningModelKey] = React.useState("");
   const [fastModelKey, setFastModelKey] = React.useState("");
+  // Null follows the saved agent; set once the person picks where the agent runs.
+  const [runsOnChoice, setRunsOnChoice] = React.useState<"native" | "cli" | null>(null);
   const [generationSettings, setGenerationSettings] = React.useState<GenerationSettings>(() => generationSettingsFrom({}));
   const [systemPrompt, setSystemPrompt] = React.useState("");
   const [stepLimit, setStepLimit] = React.useState(100);
@@ -504,7 +511,7 @@ export function AgentRegistryEditorPage() {
     baseline.current = JSON.stringify(agentFormFromRecord(record));
     setName(record.name ?? ""); setTitle(record.title ?? ""); setDescription(record.description ?? "");
     setIconName(record.iconName ?? ""); setInputs(parseInputs(record.requiredInputs));
-    setReasoningModelKey(record.reasoningModelKey ?? ""); setFastModelKey(record.fastModelKey ?? "");
+    setReasoningModelKey(record.reasoningModelKey ?? ""); setFastModelKey(record.fastModelKey ?? ""); setRunsOnChoice(null);
     setGenerationSettings(generationSettingsFrom(record));
     setSystemPrompt(record.systemPrompt ?? ""); setStepLimit(record.stepLimit ?? 100);
     setTurnStepLimit(record.turnStepLimit ?? 20); setCostLimit(Number(record.costLimit ?? 3));
@@ -593,6 +600,11 @@ export function AgentRegistryEditorPage() {
   const providerOptions = Object.entries(aiConfig.providers ?? {})
     .filter(([, entry]) => typeof entry?.apiKey === "string" && entry.apiKey.trim().length > 0)
     .map(([provider]) => ({ label: modelsCatalog?.[provider]?.name ?? PROVIDER_LABELS[provider] ?? provider, value: provider }));
+  const cliProviders = useCliProviders();
+  // Native agents call an API-key model; a CLI agent's reasoning model key names its CLI provider instead.
+  const runsOn = runsOnChoice ?? (cliProviders?.ids.has(reasoningModelKey.split(":")[0]) ? "cli" : "native");
+  const isCliAgent = runsOn === "cli";
+  const isValidCliKey = (value: string) => !!cliProviders?.enabled.some((provider) => provider.value === value.split(":")[0]) && value.includes(":");
   const isValidModelKey = (value: string) => {
     const separator = value.indexOf(":");
     return separator > 0 && providerOptions.some((provider) => provider.value === value.slice(0, separator)) &&
@@ -648,8 +660,10 @@ export function AgentRegistryEditorPage() {
     if (!title.trim()) next.title = "Title is required.";
     if (!module) next.module = "Module is required. Select a module before saving this agent.";
     if (!systemPrompt.trim()) next.systemPrompt = "Instructions are required.";
-    if (!isValidModelKey(reasoningModelKey)) next.reasoningModelKey = "Choose an enabled reasoning provider and model.";
-    if (!isValidModelKey(fastModelKey)) next.fastModelKey = "Choose an enabled fast provider and model.";
+    if (isCliAgent ? !isValidCliKey(reasoningModelKey) : !isValidModelKey(reasoningModelKey)) {
+      next.reasoningModelKey = isCliAgent ? "Choose a CLI provider that is turned on." : "Choose an enabled reasoning provider and model.";
+    }
+    if (!isCliAgent && !isValidModelKey(fastModelKey)) next.fastModelKey = "Choose an enabled fast provider and model.";
     for (const [key, label, max] of generationFields) {
       const value = generationSettings[key];
       if (value === null) continue;
@@ -693,7 +707,9 @@ export function AgentRegistryEditorPage() {
     const payload = {
       name: name.trim(), title: title.trim(), description: description.trim(), iconName,
       requiredInputs: JSON.stringify(normalizedInputs),
-      reasoningModelKey, fastModelKey, ...generationSettings, systemPrompt, stepLimit: Number(stepLimit),
+      // A CLI agent has no API-key models: no fast model, and no temperature or effort to set for one.
+      reasoningModelKey, fastModelKey: isCliAgent ? "" : fastModelKey,
+      ...(isCliAgent ? Object.fromEntries(generationFields.map(([field]) => [field, null])) : generationSettings), systemPrompt, stepLimit: Number(stepLimit),
       turnStepLimit: Number(turnStepLimit), costLimit: Number(costLimit), webhookUrl: webhookUrl.trim() || null,
       runner: deployment.runner ?? null, minProcesses: Number(deployment.minProcesses ?? 0),
       maxProcesses: deployment.maxProcesses ?? null, processCpu: deployment.processCpu ?? null,
@@ -884,23 +900,34 @@ export function AgentRegistryEditorPage() {
     onView={(item) => setPreview({ item, kind: "skill" })} onRemove={(skillId) => toggle(setSkillIds, skillId)} onAdd={() => setAdding("skills")}
     editUrlFor={(item) => `${SKILL_EDITOR_PATH}/${item.id}`} createUrl={`${SKILL_EDITOR_PATH}/new`} createLabel="Write a skill" />;
   const modelsSection = <>
-    <SectionHead title="Model" meta="Pick from the providers and models set up in AI settings." />
+    <SectionHead title="Model" meta={isCliAgent ? "Pick from the CLI providers turned on on the Agent Providers page." : "Pick from the providers and models set up in AI settings."} />
+    <section className="agent-hub__card agent-ed__model" aria-label="Runs on">
+      <CardHead title="Runs on" sub="Where new chats with this agent start." />
+      <div className="agent-ed__form">
+        <SolidSegmentedControl value={runsOn} options={[{ label: "Native (API key)", value: "native" }, { label: "CLI provider (ACP)", value: "cli" }]}
+          onChange={(next: "native" | "cli") => { if (next === runsOn) return; setRunsOnChoice(next); setReasoningModelKey(""); markError("reasoningModelKey"); }} />
+        {isCliAgent && <span className="agent-hub__hint">New chats with this agent start on the chosen CLI. Users can switch to any other enabled provider in the chat, SolidX included: it then runs on the models chosen in LLM Engine Setup.</span>}
+      </div>
+    </section>
+    {isCliAgent && cliProviders && !cliProviders.enabled.length && <div className="agent-ed__callout is-warn">No CLI providers are turned on. Turn one on on the Agent Providers page.</div>}
     {settingsError ? <div className="agent-ed__callout is-err" role="alert">AI settings could not be loaded. Refresh the page to try again.</div>
-      : !loadingSettings && !providerOptions.length && <div className="agent-ed__callout is-warn">No enabled providers. Check the AI settings and your permission to view encrypted settings.</div>}
+      : !isCliAgent && !loadingSettings && !providerOptions.length && <div className="agent-ed__callout is-warn">No enabled providers. Check the AI settings and your permission to view encrypted settings.</div>}
     {([["Reasoning model", "Does the work: plans, calls tools, writes answers", <Cpu size={16} key="icon" />, reasoningModelKey, setReasoningModelKey, "reasoningModelKey", "ReasoningModel"],
       ["Fast model", "Small jobs: checks inputs, names sessions, compacts context", <Zap size={16} key="icon" />, fastModelKey, setFastModelKey, "fastModelKey", "FastModel"]] as const).map(([label, hint, icon, value, setter, key, suffix]) =>
       <section className="agent-hub__card agent-ed__model" key={key} aria-label={label}>
         <CardHead icon={icon} title={label} sub={hint} />
         <div className="agent-ed__form">
-        <ModelPicker value={value} options={modelOptions} providers={providerOptions} providerConfig={aiConfig.providers ?? {}} onChange={(next) => { setter(next); markError(key); }} />
+        {isCliAgent && key === "fastModelKey" ? <span className="agent-hub__hint">Not used on the CLI: it runs the whole chat. On SolidX the agent uses the Fast model from LLM Engine Setup.</span> : <>
+        {isCliAgent ? <CliModelPicker value={value} providers={cliProviders?.enabled ?? []} onChange={(next) => { setter(next); markError(key); }} />
+          : <ModelPicker value={value} options={modelOptions} providers={providerOptions} providerConfig={aiConfig.providers ?? {}} onChange={(next) => { setter(next); markError(key); }} />}
         {errors[key] && <span className="agent-ed__error" role="alert">{errors[key]}</span>}
-        <div className="agent-ed__grid agent-ed__grid--3">{generationFields.filter(([field]) => field.endsWith(suffix)).map(([field, fieldLabel, max]) =>
+        {!isCliAgent && <div className="agent-ed__grid agent-ed__grid--3">{generationFields.filter(([field]) => field.endsWith(suffix)).map(([field, fieldLabel, max]) =>
           <EditorField label={fieldLabel} key={field} error={errors[field]}>
             {max === null ? <EditorSelect label={`${label} ${fieldLabel}`} value={String(generationSettings[field] ?? "")}
               onChange={(effort) => { setGenerationSettings((current) => ({ ...current, [field]: effort || null })); markError(field); }}
               options={[{ value: "", label: "Default" }, ...reasoningEfforts.map((effort) => ({ value: effort, label: effort.charAt(0).toUpperCase() + effort.slice(1) }))]} /> : <input className="agent-ed__input" aria-label={`${label} ${fieldLabel}`} type="number" min={0} max={max} step="any" placeholder="Default" value={generationSettings[field] ?? ""}
               onChange={(event) => { setGenerationSettings((current) => ({ ...current, [field]: event.target.value === "" ? null : Number(event.target.value) })); markError(field); }} />}
-          </EditorField>)}</div></div>
+          </EditorField>)}</div>}</>}</div>
       </section>)}
   </>;
   const generalSection = <>

@@ -1,0 +1,137 @@
+/*
+ * The providers page: a list on the left, the chosen provider on the right. Buttons, inputs, switches, tags, messages,
+ * panels and the install dialog are SolidX components, and sizes come from the SolidX tokens (--solid-space-*,
+ * --solid-font-size-*, --solid-control-*: solid-custom.css and stylesheets/_main.scss). This file holds only what
+ * those do not cover.
+ */
+.agent-providers {
+  display: flex; flex-direction: column; gap: var(--solid-space-4);
+  width: 100%; min-width: 0; padding: var(--solid-space-6); box-sizing: border-box; color: var(--foreground);
+  /* The admin layout gives the page a fixed-height slot: the page scrolls itself. */
+  flex: 1; min-height: 0; overflow-y: auto;
+}
+.agent-providers .prov-toolbar { display: flex; justify-content: space-between; align-items: center; gap: var(--solid-space-4); flex-wrap: wrap; border-radius: var(--solid-control-radius); }
+.agent-providers .prov-subtitle { margin: var(--solid-space-1) 0 0; color: var(--muted-foreground); font-size: var(--solid-font-size-body-small); }
+.agent-providers .prov-toolbar-actions { display: flex; align-items: center; }
+.agent-providers .prov-checked { color: var(--muted-foreground); font-size: var(--solid-font-size-caption); }
+.agent-providers .prov-loading { display: flex; justify-content: center; padding: var(--solid-space-4); }
+.agent-providers code { font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--solid-font-size-caption); padding: 1px var(--solid-space-1); border-radius: var(--solid-space-1); background: var(--surface-d); overflow-wrap: anywhere; }
+
+.agent-providers .prov-layout { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: var(--solid-space-4); align-items: start; }
+@media (max-width: 760px) { .agent-providers .prov-layout { grid-template-columns: minmax(0, 1fr); } }
+
+/* The provider list: no SolidX list component, so its rows are styled here. */
+.agent-providers .prov-list ul { list-style: none; margin: 0; padding: 0; }
+.agent-providers .prov-list li { display: flex; align-items: center; gap: var(--solid-control-gap); padding-right: var(--solid-space-2); border-radius: var(--solid-control-radius); }
+.agent-providers .prov-list li:hover { background: var(--sidebar-accent); }
+[data-theme="dark"] .agent-providers .prov-list li:hover { background: color-mix(in srgb, var(--foreground) 8%, transparent); }
+.agent-providers .prov-list li.is-active { background: color-mix(in srgb, var(--primary) 12%, transparent); }
+.agent-providers .prov-pick { display: flex; align-items: center; gap: var(--solid-space-2-5); flex: 1; min-width: 0; padding: var(--solid-space-2) var(--solid-space-2-5); border: 0; background: none; color: inherit; font: inherit; font-size: var(--solid-font-size-body-small); line-height: var(--solid-line-height-ui-control); text-align: left; cursor: pointer; }
+.agent-providers .prov-pick:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; border-radius: var(--solid-control-radius); }
+.agent-providers .prov-name { display: grid; gap: 2px; flex: 1; min-width: 0; font-weight: 600; }
+.agent-providers .prov-name small { margin-left: var(--solid-space-1); font-weight: 400; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.agent-providers .prov-state { font-size: var(--solid-font-size-caption); font-weight: 400; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The status dot beside each provider: the colours of the SolidX tags (success, warn, danger). */
+.agent-providers .prov-dot { width: var(--solid-space-2); height: var(--solid-space-2); flex-shrink: 0; border-radius: 50%; background: var(--muted-foreground); }
+.agent-providers .prov-dot.is-ok { background: #10b981; }
+.agent-providers .prov-dot.is-warn { background: #f59e0b; }
+.agent-providers .prov-dot.is-err { background: #ef4444; }
+.agent-providers .prov-dot.is-busy { background: var(--primary); animation: prov-pulse 1.2s ease-in-out infinite; }
+@keyframes prov-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .agent-providers .prov-dot.is-busy { animation: none; } }
+
+/* "Turned off": SolidTag has no grey tone, so its plain look is kept here. */
+.agent-providers .solid-tag.prov-tag-off { background: var(--muted); border-color: var(--border); color: var(--muted-foreground); }
+.agent-providers .prov-switch { display: inline-flex; flex-shrink: 0; }
+
+/* The chosen provider: its header, facts, settings and models. */
+.agent-providers .prov-detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--solid-space-3); width: 100%; }
+.agent-providers .prov-detail-head h2 { margin: 0; font-size: var(--solid-font-size-body); line-height: var(--solid-line-height-heading); font-weight: 650; }
+.agent-providers .prov-detail-head p { margin: 2px 0 0; color: var(--muted-foreground); font-size: var(--solid-font-size-caption); font-weight: 400; }
+.agent-providers .prov-detail .solid-panel-title { flex: 1; min-width: 0; }
+.agent-providers .prov-detail .solid-panel-content > * + * { margin-top: var(--solid-space-3); }
+.agent-providers .prov-list .solid-panel-content { padding: var(--solid-space-1); }
+.agent-providers .prov-list-head { font-size: var(--solid-font-size-body-small); font-weight: 600; color: var(--muted-foreground); }
+.agent-providers .prov-facts { margin: 0; font-size: var(--solid-font-size-body-small); }
+.agent-providers .prov-facts > div { display: flex; justify-content: space-between; gap: var(--solid-space-3); padding: var(--solid-space-2) 0; border-bottom: 1px solid var(--border); }
+.agent-providers .prov-facts dt { color: var(--muted-foreground); white-space: nowrap; }
+.agent-providers .prov-facts dd { margin: 0; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+/* The Overview / Settings / Models notebook inside the provider's panel. */
+.agent-providers .prov-tab { display: grid; gap: var(--solid-space-3); }  /* the notebook already spaces its content */
+.agent-providers .prov-settings { display: grid; gap: var(--solid-space-3); }
+.agent-providers .prov-field { display: grid; gap: var(--solid-space-1); }
+.agent-providers .prov-settings small { color: var(--muted-foreground); font-size: var(--solid-font-size-caption); font-weight: 400; }
+.agent-providers .prov-mono { width: 100%; font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--solid-font-size-caption); }
+.agent-providers .prov-actions { display: flex; justify-content: flex-end; gap: var(--solid-control-gap); }
+.agent-providers .prov-actions.is-start { justify-content: flex-start; }
+.agent-providers .prov-hint { margin: 0; color: var(--muted-foreground); font-size: var(--solid-font-size-body-small); }
+.agent-providers .prov-command { display: flex; align-items: center; gap: var(--solid-control-gap); }
+.agent-providers .prov-command code { flex: 1; padding: var(--solid-space-1) var(--solid-space-2); }
+.agent-providers .prov-link { display: inline-flex; align-items: center; gap: var(--solid-space-1); color: var(--primary); font-size: var(--solid-font-size-body-small); }
+.agent-providers .prov-models { list-style: none; margin: 0; padding: 0; font-size: var(--solid-font-size-body-small); }
+.agent-providers .prov-models li { display: flex; justify-content: space-between; align-items: center; gap: var(--solid-space-3); padding: var(--solid-space-1) 0; border-bottom: 1px solid var(--border); }
+.agent-providers .prov-models li:last-child { border-bottom: 0; }
+
+/* The install dialog's text (the dialog is portalled outside the page). */
+.prov-dialog-text { display: grid; gap: var(--solid-space-2); }
+.prov-dialog-text p { margin: 0; }
+.prov-dialog-text code { font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--solid-font-size-caption); padding: var(--solid-space-1) var(--solid-space-2); border-radius: var(--solid-space-1); background: var(--muted); overflow-wrap: anywhere; }
+.agent-providers .prov-pages { margin-top: var(--solid-space-3); }
+.agent-providers .prov-page { display: grid; gap: var(--solid-space-3); padding-top: var(--solid-space-3); }
+
+/* The API keys tab (LLM Engine Setup): provider cards, their models, and the default-models dialog. Cards look like the SolidX panel. */
+.agent-providers .llm-view { display: grid; gap: var(--solid-space-3); }
+.agent-providers .llm-toolbar { display: flex; align-items: center; gap: var(--solid-control-gap); flex-wrap: wrap; }
+.agent-providers .llm-search { position: relative; flex: 1; min-width: 200px; max-width: 360px; display: flex; align-items: center; }
+.agent-providers .llm-search svg { position: absolute; left: var(--solid-space-2-5); color: var(--muted-foreground); pointer-events: none; }
+.agent-providers .llm-search .solid-input { width: 100%; padding-left: var(--solid-space-8, 2rem); }
+.agent-providers .llm-toolbar > .solid-btn:first-of-type { margin-left: auto; }
+.agent-providers .llm-heading { margin: var(--solid-space-2) 0 0; font-size: var(--solid-font-size-body-small); font-weight: 600; color: var(--muted-foreground); }
+.agent-providers .llm-cards { display: grid; gap: var(--solid-space-2); }
+.agent-providers .llm-card { border: 1px solid var(--border); border-radius: 10px; background: var(--card, var(--background)); overflow: hidden; }
+.agent-providers .llm-card.is-todo { background: transparent; border-style: dashed; }
+.agent-providers .llm-card-main { display: flex; align-items: center; gap: var(--solid-space-3); padding: var(--solid-space-3) var(--solid-space-3) var(--solid-space-2); flex-wrap: wrap; }
+.agent-providers .llm-card-title { flex: 1; min-width: 160px; display: grid; gap: 2px; }
+.agent-providers .llm-card-title h3 { margin: 0; font-size: var(--solid-font-size-body); font-weight: 650; line-height: var(--solid-line-height-heading); }
+.agent-providers .llm-card-sub { color: var(--muted-foreground); font-size: var(--solid-font-size-caption); overflow-wrap: anywhere; }
+.agent-providers .llm-card-status { display: flex; align-items: center; gap: var(--solid-space-3); flex-wrap: wrap; justify-content: flex-end; }
+.agent-providers .llm-status { display: inline-flex; align-items: center; gap: var(--solid-space-2); font-size: var(--solid-font-size-body-small); }
+.agent-providers .llm-status.is-todo { color: var(--muted-foreground); }
+.agent-providers .llm-status.is-warn { color: #f59e0b; }
+.agent-providers .llm-card-foot { display: flex; align-items: center; gap: var(--solid-space-2); flex-wrap: wrap; padding: var(--solid-space-1-5, 6px) var(--solid-space-3) var(--solid-space-2); border-top: 1px solid var(--border); min-height: 36px; }
+.agent-providers .llm-card-foot .prov-hint { flex: 1; font-size: var(--solid-font-size-caption); }
+.agent-providers .llm-link { margin-right: auto; padding: 0; border: 0; background: none; color: var(--primary); font: inherit; font-size: var(--solid-font-size-body-small); cursor: pointer; }
+.agent-providers .llm-link:hover { text-decoration: underline; }
+.agent-providers .llm-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 2px; }
+.agent-providers .llm-logo { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 36px; height: 36px; border: 1px solid var(--border); border-radius: 8px; font-weight: 650; color: var(--muted-foreground); text-transform: uppercase; }
+.agent-providers .llm-logo-mask { width: 22px; height: 22px; background: currentColor; color: var(--foreground); -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center; -webkit-mask-size: contain; mask-size: contain; }
+.agent-providers .llm-models { display: grid; gap: var(--solid-space-2); padding: var(--solid-space-2) var(--solid-space-3) var(--solid-space-3); border-top: 1px solid var(--border); }
+.agent-providers .llm-models-bar { display: flex; align-items: center; gap: var(--solid-space-2); flex-wrap: wrap; }
+.agent-providers .llm-models-filter { max-width: 220px; }
+.agent-providers .llm-models-count { margin-right: auto; color: var(--muted-foreground); font-size: var(--solid-font-size-caption); font-variant-numeric: tabular-nums; }
+.agent-providers .llm-model-list { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow-y: auto; font-size: var(--solid-font-size-body-small); }
+.agent-providers .llm-model-list li { display: flex; align-items: center; gap: var(--solid-space-2); padding: var(--solid-space-1-5, 6px) 0; border-bottom: 1px solid var(--border); }
+.agent-providers .llm-model-list li:last-child { border-bottom: 0; }
+.agent-providers .llm-model-list li.is-off .llm-model-name { color: var(--muted-foreground); }
+.agent-providers .llm-model-name { flex: 1; min-width: 0; display: grid; }
+.agent-providers .llm-model-name > span { overflow-wrap: anywhere; }
+.agent-providers .llm-model-name small { color: var(--muted-foreground); font-size: var(--solid-font-size-caption); overflow-wrap: anywhere; }
+
+/* The add/edit and default-models dialogs (portalled outside the page, so not scoped to it). */
+.llm-dialog-form { display: grid; gap: var(--solid-space-3); }
+.llm-dialog-form p { margin: 0; }
+.llm-field { display: grid; gap: var(--solid-space-1); }
+.llm-field small, .llm-slot small { color: var(--muted-foreground); font-size: var(--solid-font-size-caption); }
+.llm-dialog-form .llm-error, .llm-field .llm-error { color: var(--solid-danger-color, #ef4444); }
+.llm-other { display: flex; align-items: center; gap: var(--solid-space-1); margin-top: var(--solid-space-1); color: var(--muted-foreground); }
+.llm-other .solid-input { flex: 1; }
+.llm-dialog-footer { display: flex; justify-content: space-between; align-items: center; gap: var(--solid-space-3); width: 100%; }
+.llm-dialog-buttons { display: flex; gap: var(--solid-control-gap); }
+.llm-slot { display: grid; gap: var(--solid-space-3); padding: var(--solid-space-3); border: 1px solid var(--border); border-radius: 10px; }
+.llm-slot-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--solid-space-3); }
+.llm-slot-head h3 { margin: 0; font-size: var(--solid-font-size-body); font-weight: 650; }
+.llm-slot-head p { margin: 2px 0 0; color: var(--muted-foreground); font-size: var(--solid-font-size-caption); }
+.llm-behavior { display: grid; gap: var(--solid-space-2); }
+.llm-behavior-row { display: flex; align-items: center; gap: var(--solid-space-2); }
+.llm-behavior-row .form-field-label { margin: 0; }

@@ -64,7 +64,9 @@ export const AGENT_HUB_SAMPLE_PROMPTS: { label: string; icon: string; prompt: st
 export function shortModelLabel(value: unknown): string {
   if (typeof value !== "string" || !value.trim()) return "";
   const separator = value.indexOf(":");
-  return separator < 0 ? value.trim() : value.slice(separator + 1).trim();
+  if (separator < 0) return value.trim();
+  // A CLI agent on its default model is saved as `<cli>:`, so name the CLI.
+  return value.slice(separator + 1).trim() || value.slice(0, separator).trim();
 }
 
 /** The first sentences of a system prompt, with Markdown formatting removed. */

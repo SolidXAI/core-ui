@@ -29,6 +29,7 @@ function setup() {
     let state = slice.default(undefined, { type: '@@init' });
     const emitted = [];
     let history = { messages: [{ id: 'old-turn' }] }, historyCalls = 0;
+    const resumeCalls = [];
     const browser = { reset() {}, sessionStarted() {}, dispose() {}, handle() { return false; } };
     class Socket {
         currentSessionId = 'session-1';
@@ -39,11 +40,15 @@ function setup() {
         onSent(fn) { this.sentFn = fn; return () => {}; }
         sentActions = [];
         send(action) { this.sentActions.push(action); return true; }
+        cancelled = [];
+        cancelResult = true;
+        cancelSession(id) { this.cancelled.push(id); return this.cancelResult; }
         newSession() {}
         onDiscarded(fn) { this.discardedFn = fn; return () => {}; }
         accepting = true;
         setOnSessionExpired() {}
         connect() {}
+        resume(sessionId, opts) { resumeCalls.push({ sessionId, opts }); }
         close() {}
         status(status) { this.statuses.forEach(fn => fn(status)); }
         block() { this.blocks++; this.status('blocked'); }
@@ -88,6 +93,7 @@ function setup() {
     const runtime = new exports.AgentRuntime('https://runtime.example', dispatch, () => state);
     const settle = async () => { for (let i = 0; i < 3; i++) await new Promise(resolve => setImmediate(resolve)); };
     return { runtime, emitted, state: () => state, historyCalls: () => historyCalls,
+        resumeCalls: () => resumeCalls,
         history: value => { history = value; },
         liveItem: item => { state = { ...state, items: [...state.items, item] }; }, settle };
 }
@@ -160,6 +166,14 @@ test('a queued connection status from a disposed runtime cannot overwrite the ne
     assert.equal(env.state().connection, 'open');
 });
 
+test('AgentRuntime.resume forwards reasoning and speed options to AgentSocket.resume', () => {
+    const env = setup();
+    env.runtime.resume('session-2', 'codex', 'gpt-6-sol', { reasoning: 'high', speed: 'fast' });
+    assert.deepEqual(JSON.parse(JSON.stringify(env.resumeCalls())), [{
+        sessionId: 'session-2',
+        opts: { provider: 'codex', model: 'gpt-6-sol', reasoning: 'high', speed: 'fast' },
+    }]);
+});
 
 test('a pending approval restored by the handshake survives history refresh', async () => {
     const env = setup();
@@ -175,6 +189,24 @@ test('a pending approval restored by the handshake survives history refresh', as
     assert.equal(env.state().connection, 'open');
     assert.equal(env.state().pendingReview.requestId, 7);
     assert.ok(env.state().items.some(item => item.id === 'human-request-7'));
+});
+
+test('every open approval restored by the handshake survives history refresh, not only the first', async () => {
+    const env = setup();
+    const ask = id => ({ request_id: id, kind: 'approval', question: `Allow tool ${id}?`, options: [] });
+    const frame = { status: 'awaiting_approval', pendingRequest: ask(7), pendingRequests: [ask(7), ask(8)] };
+    env.runtime.socket.started(frame);
+    await env.settle();
+    // Arrays from the runtime's context: copied into this one so deepEqual compares content only.
+    const cards = () => Array.from(env.state().items, item => item.id).filter(id => id.startsWith('human-request-')).sort();
+    const before = cards();
+    assert.equal(env.state().pendingReviews.length, 2);
+    env.runtime.socket.block();
+    env.runtime.socket.started(frame);
+    await env.settle();
+    assert.equal(env.state().connection, 'open');
+    assert.deepEqual(Array.from(env.state().pendingReviews, entry => entry.request.requestId), [7, 8]);
+    assert.deepEqual(cards(), before);
 });
 
 test('an auto-sent prompt that cannot be sent is reported to the host and rethrown for the chat to show', async () => {
@@ -227,4 +259,24 @@ test('a queued message discarded by a new session is reported and shown in the t
     assert.equal(failed[0].payload.code, 'discarded_by_new_session');
     assert.equal(failed[0].payload.source, 'prefill');
     assert.ok(env.state().items.some(item => item.eventType === 'agent_error' || item.eventData?.error), 'the thread shows the failure');
+});
+
+test('a session cancelled by id is never queued, on screen or not, and the caller hears whether it was sent', () => {
+    const { runtime } = setup();
+    assert.equal(runtime.cancel('session-1'), true);
+    assert.equal(runtime.cancel('other'), true);
+    runtime.socket.cancelResult = false;
+    assert.equal(runtime.cancel('session-1'), false);
+    assert.equal(runtime.cancel('other'), false);
+    assert.deepEqual(runtime.socket.cancelled, ['session-1', 'other', 'session-1', 'other']);
+    assert.equal(runtime.socket.sentActions.length, 0);
+});
+
+test('the chat\'s own Stop still cancels the session on screen, and reports when there is none', () => {
+    const { runtime } = setup();
+    assert.equal(runtime.cancel(), true);
+    assert.equal(runtime.socket.sentActions[0].session_id, 'session-1');
+    runtime.socket.currentSessionId = null;
+    assert.equal(runtime.cancel(), false);
+    assert.equal(runtime.socket.sentActions.length, 1);
 });

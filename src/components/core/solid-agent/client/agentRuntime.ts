@@ -16,7 +16,7 @@ import {
 } from "../../../../redux/features/agentSlice";
 import { describeToolResult, historyToItems, isSameAssistantContent, normalizeAgentFrame } from "../agentEvents";
 import { parseWidgetListContent } from "../thread/inlineWidget";
-import { humanReviewAllowsChoice, humanReviewId } from "../humanReview";
+import { humanReviewAllowsChoice, humanReviewId, isAcpApproval } from "../humanReview";
 import { SOLID_AGENT_EVENTS, type AgentMessageFailureCode, type AgentMessageSource } from "../sdk/solidAgent";
 import { createMessageContext, mergeMessageContexts } from "./agentMessageContext";
 import { emitBeforeUserMessageSend, type BeforeUserMessageSendContribution } from "./beforeUserMessageSend";
@@ -65,21 +65,16 @@ export function getStoredModel(provider: string): string | null {
     }
 }
 
+// The CLI provider the open chat's agent starts its chats on (set by its admin), if any. Being on it is not the user's
+// own choice, so it must not become the provider other agents' chats start with.
+let agentProvider: string | null = null;
+
 export function setStoredProviderAndModel(provider: string, model?: string) {
     try {
-        localStorage.setItem("solid-agent.provider", provider);
+        if (provider !== agentProvider) localStorage.setItem("solid-agent.provider", provider);
         if (model) localStorage.setItem(`solid-agent.model.${provider}`, model);
     } catch {
         // Storage blocked
-    }
-}
-
-export function getStoredThinking(provider: string): boolean {
-    try {
-        const saved = localStorage.getItem(`solid-agent.thinking.${provider}`);
-        return saved === "true";
-    } catch {
-        return false;
     }
 }
 
@@ -110,10 +105,9 @@ export function getStoredSpeed(provider: string): string | null {
 
 export function setStoredSessionOptions(
     provider: string,
-    opts: { thinking?: boolean; reasoning?: string | null; fast?: boolean; speed?: string | null },
+    opts: { reasoning?: string | null; fast?: boolean; speed?: string | null },
 ) {
     try {
-        if (opts.thinking !== undefined) localStorage.setItem(`solid-agent.thinking.${provider}`, String(opts.thinking));
         if (opts.reasoning !== undefined) {
             opts.reasoning ? localStorage.setItem(`solid-agent.reasoning.${provider}`, opts.reasoning) : localStorage.removeItem(`solid-agent.reasoning.${provider}`);
         }
@@ -148,9 +142,6 @@ export class AgentSendError extends Error {
         this.name = "AgentSendError";
     }
 }
-
-// TEMPORARY (debugging the stuck prefilled prompt): remove with the "[agent-prefill]" logs in SolidAgentChat and agentSocket.
-const prefillDebug = (step: string, detail?: Record<string, unknown>) => console.debug?.("[agent-prefill]", step, detail ?? {});
 
 export class AgentRuntime {
     readonly socket: AgentSocket;
@@ -197,7 +188,6 @@ export class AgentRuntime {
         const initialProvider = getStoredProvider();
         const initialModel = getStoredModel(initialProvider);
         const initialOptions: AgentSessionOptions = {
-            thinking: getStoredThinking(initialProvider),
             reasoning: getStoredReasoning(initialProvider) ?? undefined,
             fast: getStoredFast(initialProvider),
             speed: getStoredSpeed(initialProvider) ?? undefined,
@@ -249,15 +239,14 @@ export class AgentRuntime {
                 if (action.action !== "message") return;
                 const source = (action.source ?? "composer") as AgentMessageSource;
                 this.publish("onAfterUserMessageSend", { sessionId: action.session_id, source, deliveryStage: "sent" });
-                prefillDebug("messageSent", { source, sessionId: action.session_id });
-                eventBus.emit(SOLID_AGENT_EVENTS.messageSent, { sessionId: action.session_id ?? null, source, agentType: this.agentRuntime, ...this.eventSource });
+                eventBus.emit(SOLID_AGENT_EVENTS.messageSent, { sessionId: action.session_id ?? null, source, content: action.content, agentType: this.agentRuntime, ...this.eventSource });
             }),
             this.socket.onDiscarded((actions) => {
                 for (const action of actions) {
                     if (action.action !== "message") continue;
                     const source = (action.source ?? "composer") as AgentMessageSource;
                     const message = "Your message was discarded because a new chat started before it could be sent.";
-                    this.reportMessageFailed(source, "discarded_by_new_session", message);
+                    this.reportMessageFailed(source, "discarded_by_new_session", message, action.content);
                     this.showSendFailure(message);
                 }
             }),
@@ -305,14 +294,13 @@ export class AgentRuntime {
         } catch (error) {
             // Whatever the cause, the host hears about it; the caller still gets the throw to show next to its own input.
             this.reportMessageFailed(source, error instanceof AgentSendError ? error.code : "send_failed",
-                typeof (error as Error)?.message === "string" && (error as Error).message ? (error as Error).message : "The message could not be sent.");
+                typeof (error as Error)?.message === "string" && (error as Error).message ? (error as Error).message : "The message could not be sent.", text);
             throw error;
         }
     }
 
-    private reportMessageFailed(source: AgentMessageSource, code: AgentMessageFailureCode, message: string) {
-        prefillDebug("messageFailed", { source, code, message });
-        eventBus.emit(SOLID_AGENT_EVENTS.messageFailed, { source, code, message, agentType: this.agentRuntime, ...this.eventSource });
+    private reportMessageFailed(source: AgentMessageSource, code: AgentMessageFailureCode, message: string, content?: string) {
+        eventBus.emit(SOLID_AGENT_EVENTS.messageFailed, { source, code, message, content, agentType: this.agentRuntime, ...this.eventSource });
     }
 
     /** Shows a send failure in the chat thread, so a prompt the tester never saw leave is not lost without a trace. */
@@ -332,7 +320,6 @@ export class AgentRuntime {
     ) {
         const content = text;
         if (!content.trim() && !attachments.length) return;
-        prefillDebug("sendMessage:start", { source, sessionId: this.socket.currentSessionId, connection: this.getState()?.connection, pendingReview: !!this.getState()?.pendingReview });
         if (this.disposed) throw new AgentSendError("runtime_closed", "The chat was closed before the message could be sent.");
         if (this.getState()?.connection === "blocked") throw new AgentSendError("connection_blocked", "Resume the connection before sending a message.");
         if (this.getState()?.pendingReview) throw new AgentSendError("review_pending", "Answer the agent’s pending request first.");
@@ -398,7 +385,6 @@ export class AgentRuntime {
             ...(uploaded[index] ? { mediaId: uploaded[index].id } : {}),
         }));
         this.dispatch(agentUserMessageAdded({ text: content, attachments: displayAttachments, messageContext }));
-        prefillDebug("sendMessage:handoff", { source, sessionId: this.socket.currentSessionId });
         this.socket.send({
             action: "message",
             session_id: this.socket.currentSessionId ?? "",
@@ -438,21 +424,32 @@ export class AgentRuntime {
         if (!state || !review || state.reviewSubmitting || !sessionId || state.connection !== "open") {
             throw new Error("The review is not ready to accept a response.");
         }
+        const acp = isAcpApproval(review);
+        if (acp && !humanReviewAllowsChoice(review, choice)) {
+            throw new Error("Choose a permission option on the review card.");
+        }
         this.dispatch(agentEventReceived(normalizeAgentFrame({ type: "human_response_submitting" })));
-        this.socket.send({ action: "human_response", session_id: sessionId, request_id: review.requestId, choice, text });
+        this.socket.send({ action: "human_response", session_id: sessionId, request_id: review.requestId,
+            ...(acp ? { option_id: choice } : { choice }), text });
     }
 
-    cancel() {
+    /** Returns false when the cancel could not be sent (no session, or no connection), so the turn may still be running. */
+    cancel(targetSessionId?: string | null): boolean {
+        // Another session than the one on screen: the thread shown is left as it is.
+        if (targetSessionId && targetSessionId !== this.socket.currentSessionId) {
+            this.publish("onCancelRequested", { sessionId: targetSessionId });
+            return this.socket.cancelSession(targetSessionId);
+        }
         if (this.frame != null) {
             cancelAnimationFrame(this.frame);
             this.frame = null;
         }
         this.pendingDelta = "";
         const sessionId = this.socket.currentSessionId;
-        if (sessionId) {
-            this.publish("onCancelRequested", { sessionId });
-            this.socket.send({ action: "cancel", session_id: sessionId });
-        }
+        if (!sessionId) return false;
+        this.publish("onCancelRequested", { sessionId });
+        // A session asked for by id is cancelled now or not at all: a queued cancel could reach the chat opened next.
+        return targetSessionId ? this.socket.cancelSession(sessionId) : this.socket.send({ action: "cancel", session_id: sessionId });
     }
 
     newChat(provider?: string, model?: string, opts?: AgentSessionOptions) {
@@ -464,6 +461,7 @@ export class AgentRuntime {
         this.responseStarted = false;
         this.publish("onNewChatRequested", { sessionId: this.socket.currentSessionId });
         this.hadPriorSession = false;
+        this.refreshAfterReconnect = false; // a new chat has no history to load again
         this.resetHistoryLoads();
         this.saveSession(null);
         if (provider) setStoredProviderAndModel(provider, model);
@@ -475,14 +473,10 @@ export class AgentRuntime {
 
     updateModel(model: string, provider?: string, opts?: AgentSessionOptions) {
         const activeProvider = provider ?? this.socket.currentProvider ?? getStoredProvider();
-        setStoredProviderAndModel(activeProvider, model);
-        if (opts) setStoredSessionOptions(activeProvider, opts);
         this.socket.updateSession({ provider: activeProvider, model, ...(opts || {}) });
     }
 
     updateSessionOptions(opts: AgentSessionOptions) {
-        const activeProvider = this.socket.currentProvider ?? getStoredProvider();
-        setStoredSessionOptions(activeProvider, opts);
         this.socket.updateSession(opts);
     }
 
@@ -497,13 +491,11 @@ export class AgentRuntime {
         this.resetHistoryLoads();
         this.historySessionId = sessionId;
         this.saveSession(sessionId);
-        if (provider) setStoredProviderAndModel(provider, model);
-        if (provider && opts) setStoredSessionOptions(provider, opts);
         this.browser.reset();
         const shouldBeWorking = isRunning ?? this.getState()?.working ?? false;
         this.dispatch(agentThreadReset({ loadingHistory: true, historySessionId: sessionId, working: shouldBeWorking }));
         this.dispatch(agentHistoryLoadingChanged(true));
-        this.socket.resume(sessionId, { ...(provider ? { provider, model } : {}), ...(opts || {}) });
+        this.socket.resume(sessionId, { provider, model, ...(opts || {}) });
         void this.loadHistory(sessionId, 1);
     }
 
@@ -722,11 +714,25 @@ export class AgentRuntime {
             this.turnCompletionPublished = false;
         } else if (event.eventType === AgentEventTypes.sessionStarted || event.eventType === AgentEventTypes.sessionUpdated) {
             const sessionId = event.frame.session_id ?? event.eventData.session_id ?? null;
-            const provider = event.frame.provider ?? event.eventData.provider ?? this.socket.currentProvider;
-            const model = event.frame.model ?? event.eventData.model ?? this.socket.currentModel;
+            const provider = event.frame.provider ?? event.eventData.provider ?? this.socket.currentProvider ?? undefined;
+            agentProvider = event.frame.agent_provider ?? event.eventData.agent_provider ?? null;
+            const model = event.frame.model ?? event.eventData.model ?? this.socket.currentModel ?? null;
+            const reasoning = event.frame.reasoning ?? event.eventData.reasoning ?? null;
+            const speed = event.frame.speed ?? event.eventData.speed ?? null;
             if (sessionId) this.saveSession(sessionId);
-            if (provider) setStoredProviderAndModel(provider, model ?? undefined);
-            eventBus.emit(SOLID_AGENT_EVENTS.sessionChanged, { sessionId, agentType: this.agentRuntime, ...this.eventSource, provider, model });
+            if (provider) {
+                setStoredProviderAndModel(provider, model ?? undefined);
+                const optsToStore: AgentSessionOptions = {};
+                if (typeof reasoning === "string") optsToStore.reasoning = reasoning;
+                if (typeof speed === "string") {
+                    optsToStore.speed = speed;
+                    optsToStore.fast = speed === "fast";
+                }
+                if (Object.keys(optsToStore).length > 0) setStoredSessionOptions(provider, optsToStore);
+            }
+            eventBus.emit(SOLID_AGENT_EVENTS.sessionChanged, {
+                sessionId, agentType: this.agentRuntime, ...this.eventSource, provider, model, reasoning, speed,
+            });
             const state = this.getState();
             const historyId = event.frame.history_session_id ?? event.eventData.history_session_id ?? sessionId;
             if (historyId !== this.historySessionId) {

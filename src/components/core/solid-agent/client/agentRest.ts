@@ -1,4 +1,5 @@
 import { clearAgentAuth, loadAgentAuth, isExternalAgentAuth, renewExternalAgentAuth } from "./agentAuth";
+import { toHttpBase } from "./agentUrls";
 import type { AgentUploadedAttachment, AgentModelAssignments, AgentProviderInfo, ProviderModelInfo, AgentSessionRuntime } from "../types";
 
 export const HISTORY_PAGE_SIZE = 50;
@@ -13,6 +14,8 @@ export type AgentSessionSummary = {
     title?: string;
     provider?: string;
     model?: string;
+    reasoning?: string | null;
+    speed?: string | null;
     runtime?: AgentSessionRuntime;
 };
 
@@ -39,12 +42,20 @@ export type ProviderModelsResponse = {
     provider: string;
     default_model?: string;
     models: ProviderModelInfo[];
+    /** False while the runtime is still reading each model's own effort and Fast choices: fetch the list again. */
+    complete?: boolean;
 };
 
 export type ProviderAuthResponse = {
     providerId: string;
     authenticated: boolean | null;
     status: "authenticated" | "unauthenticated" | "unknown";
+    /** Why it is not ready, or what to do: often the exact command that signs the CLI in. */
+    message?: string;
+    /** How it is signed in, such as "Claude Team Subscription". */
+    label?: string;
+    /** When the agent checked: its answer may be a few minutes old. */
+    checkedAt?: string;
 };
 
 /** Calls the agent at the `httpUrl` named at sign-in, with `Authorization: Bearer <agentToken>`; null when signed out or on error. */
@@ -209,13 +220,10 @@ export async function fetchProviderAuth(
     providerId: string,
     forceRefresh: boolean = false,
 ): Promise<ProviderAuthResponse> {
-    if (providerId.toLowerCase() === "solidx" || providerId.toLowerCase() === "default") {
-        return { providerId: "solidx", authenticated: true, status: "authenticated" };
-    }
     // CLI auth checks can hang; give up so the composer does not stay locked.
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), PROVIDER_AUTH_TIMEOUT_MS);
-    let data: { id?: string; authenticated?: boolean | null; status?: string } | null;
+    let data: Pick<AgentProviderInfo, "id" | "auth" | "message" | "checked_at"> | null;
     try {
         data = await agentFetch(
             agentUrl,
@@ -226,15 +234,17 @@ export async function fetchProviderAuth(
         clearTimeout(timer);
     }
     if (!data) throw new Error(`Unable to verify ${providerId} authentication`);
-    const authenticated = data.authenticated === true ? true : data.authenticated === false ? false : null;
-    const status = data.status === "authenticated" || data.status === "unauthenticated" || data.status === "unknown"
-        ? data.status
-        : authenticated === true
-        ? "authenticated"
-        : authenticated === false
-        ? "unauthenticated"
-        : "unknown";
-    return { providerId: data.id || providerId, authenticated, status };
+    const signIn = data.auth?.status;
+    const status = signIn === "authenticated" || signIn === "unauthenticated" ? signIn : "unknown";
+    const authenticated = status === "authenticated" ? true : status === "unauthenticated" ? false : null;
+    return {
+        providerId: data.id || providerId,
+        authenticated,
+        status,
+        message: data.message || undefined,
+        label: data.auth?.label || undefined,
+        checkedAt: data.checked_at || undefined,
+    };
 }
 
 /** Return model catalog for a specific provider. */
@@ -242,10 +252,10 @@ export async function fetchProviderModels(agentUrl: string, providerId: string):
     const key = `${agentUrl}::${providerId}`;
     try {
         const auth = await loadAgentAuth(agentUrl);
-        // Only the agent's own process serves this, and its address is known after sign-in.
-        if (!auth) return getCachedProviderModels(agentUrl, providerId);
-        const baseUrl = auth.httpUrl.replace(/\/$/, "");
-        const headers = { Authorization: `Bearer ${auth.agentToken}` };
+        // Not signed in yet: the agent URL still carries ?agentId=, which must not end up before the path.
+        const baseUrl = (auth?.httpUrl || toHttpBase(agentUrl)).replace(/\/$/, "");
+        const headers: Record<string, string> = {};
+        if (auth?.agentToken) headers.Authorization = `Bearer ${auth.agentToken}`;
         const res = await fetch(`${baseUrl}/api/agent/providers/${encodeURIComponent(providerId)}/models`, { headers });
         if (!res.ok) return getCachedProviderModels(agentUrl, providerId);
         const data = (await res.json()) as ProviderModelsResponse;

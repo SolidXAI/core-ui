@@ -56,6 +56,7 @@ const AgentProposalPage = lazy(() => import("./pages/admin/core/agent-hub/AgentP
 const ToolsHubPage = lazy(() => import("./pages/admin/core/agent-hub/ToolsHubPage"));
 const ToolGroupPage = lazy(() => import("./pages/admin/core/agent-hub/ToolGroupPage"));
 const ToolProposalPage = lazy(() => import("./pages/admin/core/agent-hub/ToolProposalPage"));
+const AgentProvidersPage = lazy(() => import("./pages/admin/core/agent-providers/AgentProvidersPage"));
 
 export function getSolidRoutes(options: SolidRoutesOptions = {}): RouteObject[] {
   const {
@@ -121,6 +122,7 @@ export function getSolidRoutes(options: SolidRoutesOptions = {}): RouteObject[] 
     { path: "/admin/core/solid-core/agent-registry/hub", element: <Suspense fallback="Loading agents…"><AgentsHubPage /></Suspense>, handle: { title: "Agents", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/agent-registry/propose/:id", element: <Suspense fallback="Loading…"><AgentProposalPage /></Suspense>, handle: { title: "New agent", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/agent/dashboard", element: <Suspense fallback="Loading agent analytics…"><AgentDashboardPage /></Suspense>, handle: { title: "Agent dashboard", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/agent/providers", element: <Suspense fallback="Loading providers…"><AgentProvidersPage /></Suspense>, handle: { title: "Agent providers", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/agent-session/inbox", element: <AgentJobsInboxPage />, handle: { title: "Jobs inbox", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/agent-registry/editor/compare-config", element: <AgentConfigComparisonPage />, handle: { title: "Compare Agent Config Versions", manageDocumentMeta: true } },
     { path: "/admin/core/settings", element: pick("settings", <SettingsPage />), handle: { title: "Settings", manageDocumentMeta: true } },

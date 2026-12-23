@@ -1,11 +1,37 @@
-import React, { useEffect, useId, useRef } from "react";
+import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import styles from "./SolidAgent.module.css";
 
+/**
+ * Lets the user leave a refused chat by picking another provider: the refusal dialog steps aside while the provider menu
+ * is open and the new chat starts, and comes back if none was picked or the new chat was refused or lost too.
+ *
+ * `isAccepting` reads the socket itself, because `connection` (from the store) reports a change slightly later.
+ * `recovering` outlasts the connection: it ends once the new chat's history has loaded, and shows the dialog until then.
+ */
+export function useChooseAnotherProvider({ menuOpen, switching, connection, recovering, isAccepting }: {
+    menuOpen: boolean;
+    switching: boolean;
+    connection: string;
+    recovering: boolean;
+    isAccepting: () => boolean;
+}) {
+    const [choosing, setChoosing] = useState(false);
+    useEffect(() => {
+        if (!choosing || menuOpen || switching) return;
+        if ((connection === "open" && !recovering) || !isAccepting()) setChoosing(false);
+    }, [choosing, menuOpen, switching, connection, recovering, isAccepting]);
+    return { choosing, startChoosing: useCallback(() => setChoosing(true), []) };
+}
+
 /** A connection blocker belongs to this chat, without a portal or a page-wide focus trap. */
-export function AgentChatSurface({ blocked, resuming, onResume, signIn, children }: {
+export function AgentChatSurface({ blocked, refusal, resuming, onResume, onChooseProvider, signIn, children }: {
     blocked: boolean;
+    /** Why the agent refused to open this chat. Shown instead of the lost-connection text: the connection is fine. */
+    refusal?: string | null;
     resuming: boolean;
     onResume: () => void;
+    /** Opens the provider menu, offered on a refused chat: trying again may only be refused again. */
+    onChooseProvider?: () => void;
     signIn?: React.ReactNode;
     children: React.ReactNode;
 }) {
@@ -39,15 +65,20 @@ export function AgentChatSurface({ blocked, resuming, onResume, signIn, children
             {blocked && <div ref={overlayRef} className={styles.connectionBlockerOverlay}
                 onKeyDown={(event) => { if (event.key === "Escape") event.stopPropagation(); }}>
                 <section className={styles.connectionBlocker} role="dialog" aria-labelledby={titleId} aria-describedby={descriptionId}>
-                    <h2 id={titleId} className={styles.connectionBlockerTitle}>Chat connection lost</h2>
+                    <h2 id={titleId} className={styles.connectionBlockerTitle}>{refusal ? "This chat couldn’t be opened" : "Chat connection lost"}</h2>
                     <p id={descriptionId} className={styles.connectionBlockerDescription}>
-                        This chat interface is unable to reach the agent runtime. This may be because you opened another browser tab with an agent chat instance.
+                        {refusal || "This chat interface is unable to reach the agent runtime. This may be because you opened another browser tab with an agent chat instance."}
                     </p>
-                    <p className={styles.connectionBlockerHint}>If so, and you’d like to continue chatting here, click Resume.</p>
+                    {!refusal && <p className={styles.connectionBlockerHint}>If so, and you’d like to continue chatting here, click Resume.</p>}
                     {signIn}
                     <div className={styles.connectionBlockerActions}>
+                        {refusal && onChooseProvider && (
+                            <button type="button" className={styles.connectionChooseProvider} onClick={onChooseProvider} disabled={resuming}>
+                                Choose another provider
+                            </button>
+                        )}
                         <button ref={resumeRef} type="button" className={styles.connectionResume} onClick={onResume} disabled={resuming}>
-                            {resuming ? "Resuming…" : "Resume"}
+                            {refusal ? (resuming ? "Trying again…" : "Try again") : (resuming ? "Resuming…" : "Resume")}
                         </button>
                     </div>
                 </section>
