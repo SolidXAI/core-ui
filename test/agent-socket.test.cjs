@@ -236,6 +236,34 @@ test('when SolidX cannot start either, the chat says why and a retry asks for th
     assert.equal(events.some(event => event.type === 'Notice'), false);
 });
 
+test('a new chat on another provider starts after a refusal, but a lost connection still waits for Resume', async () => {
+    const env = setup();
+    await env.ready();
+    env.client.newSession({ provider: 'solidx' });
+    await env.settle();
+    env.sockets[0].frame({ type: 'error', data: { error: 'No SolidX model is set up' } });
+    await env.settle();
+    assert.equal(env.client.accepting, false);
+
+    env.client.newSession({ provider: 'claude' });
+    await env.settle();
+    assert.equal(env.client.accepting, true);
+    assert.equal(env.client.refusalMessage, null);
+    assert.equal(env.sockets.length, 2);
+    env.sockets[1].open();
+    await env.settle();
+    assert.deepEqual([env.sockets[1].sent[0].action, env.sockets[1].sent[0].provider], ['start_session', 'claude']);
+    env.sockets[1].frame({ type: 'session_started', session_id: 'claude-1', provider: 'claude' });
+    await env.settle();
+    assert.equal(env.statuses.at(-1), 'open');
+
+    env.client.block('connection_lost');
+    env.client.newSession({ provider: 'codex' });
+    await env.settle();
+    assert.equal(env.client.accepting, false);
+    assert.equal(env.sockets.length, 2);
+});
+
 test('a lost connection is not reported as a refusal', async () => {
     const env = setup();
     await env.ready();

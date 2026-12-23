@@ -36,7 +36,7 @@ import { nextModelList } from "./client/modelList";
 import type { AgentInputContext } from "./useAdminInputContext";
 import { useAgentChat } from "./useAgentChat";
 import { useAgentAuth } from "./useAgentAuth";
-import { AgentChatSurface } from "./AgentChatSurface";
+import { AgentChatSurface, useChooseAnotherProvider } from "./AgentChatSurface";
 import { AgentSignIn } from "./AgentSignIn";
 import { signOutOfAgent } from "./client/agentAuth";
 import { AgentModelIndicator, isVisionModel } from "./AgentModelIndicator";
@@ -303,7 +303,6 @@ export function SolidAgentChat({
     const signedIn = agentAuth.status === "signedIn";
     const [recoveringConnection, setRecoveringConnection] = useState(false);
     const connectionBlocked = agent.connection === "blocked";
-    const showConnectionBlocker = connectionBlocked || recoveringConnection;
     const resumeBusy = recoveringConnection && !connectionBlocked &&
         (agentAuth.status === "checking" || agent.connection === "connecting" || agent.connection === "reconnecting" ||
             agent.connection === "open" && agent.loadingHistory);
@@ -410,6 +409,14 @@ export function SolidAgentChat({
         setModels((prev) => nextModelList(prev, res?.models, sameProvider));
     }, []);
     const [showProviderMenu, setShowProviderMenu] = useState(false);
+    const isAccepting = useCallback(() => !!runtime?.socket.accepting, [runtime]);
+    const { choosing: choosingProvider, startChoosing } = useChooseAnotherProvider({
+        menuOpen: showProviderMenu && providers.length > 1, // with a single provider there is no menu to show
+        switching: isSwitchingProvider,
+        connection: agent.connection,
+        isAccepting,
+    });
+    const showConnectionBlocker = (connectionBlocked || recoveringConnection) && !choosingProvider;
     const providerMenuRef = useRef<HTMLDivElement>(null);
     const headerRef = useRef<HTMLDivElement>(null);
     const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties>({});
@@ -1408,6 +1415,11 @@ export function SolidAgentChat({
     );
 
     const toggleProviderMenu = () => setShowProviderMenu((open) => !open);
+    const chooseAnotherProvider = () => {
+        startChoosing();
+        setShowProviderMenu(true);
+        retryProviders(); // the refused provider may have been turned off since the list was loaded
+    };
     const providerDropdown = showProviderMenu && (
         <AgentProviderDropdown
             providers={providers}
@@ -1483,6 +1495,7 @@ export function SolidAgentChat({
 
     return (
         <AgentChatSurface blocked={showConnectionBlocker} refusal={runtime?.socket.refusalMessage} resuming={resumeBusy || !runtime} onResume={resumeConnection}
+            onChooseProvider={signedIn && providers.length > 1 ? chooseAnotherProvider : undefined}
             signIn={recoveringConnection && !connectionBlocked && agentAuth.status === "signedOut" && !externalEmbed
                 ? <AgentSignIn agentUrl={agentUrl} expired={!!agent.authError} bootstrapError={agentAuth.error} onRetry={agentAuth.retry} />
                 : undefined}>

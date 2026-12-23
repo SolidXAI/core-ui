@@ -40,7 +40,7 @@ function fixtureBundle() {
         const cache = {};
         function require(id) { if (cache[id]) return cache[id].exports; const module = cache[id] = { exports: {} }; modules[id](module, module.exports, require); return module.exports; }
         window.fixture = { React: require(${JSON.stringify(react)}), createRoot: require(${JSON.stringify(dom)}).createRoot,
-            AgentChatSurface: require(${JSON.stringify(component)}).AgentChatSurface };
+            ...require(${JSON.stringify(component)}) };
     })();`;
     return { script, css: css.replace(/:global\(([^)]+)\)/g, '$1') };
 }
@@ -127,5 +127,83 @@ test('the blocker stays inside its chat and leaves the host usable by pointer an
         await expect(refused).not.toContainText('another browser tab');
         await refused.getByRole('button', { name: 'Try again', exact: true }).click();
         await expect(refused.getByRole('button', { name: 'Trying again…', exact: true })).toBeDisabled();
+    } finally { await browser.close(); }
+});
+
+test('a refused chat can be left by picking another provider, and the dialog returns when none is picked', { timeout: 30000 }, async () => {
+    const installedChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+    const browser = await chromium.launch({ headless: true,
+        ...(fs.existsSync(installedChrome) ? { executablePath: installedChrome } : {}) });
+    try {
+        const page = await browser.newPage();
+        const { script, css } = fixtureBundle();
+        await page.setContent('<div id="fixture"></div>');
+        await page.addStyleTag({ content: css + '#fixture { height: 600px; display: flex; flex-direction: column; }' });
+        await page.addScriptTag({ content: script });
+        await page.evaluate(() => {
+            const { React, createRoot, AgentChatSurface, useChooseAnotherProvider } = window.fixture;
+            const h = React.createElement;
+            // Like the real socket: it changes at once, and the store hears of it a little later.
+            const socket = { accepting: false, refusal: 'Codex is turned off.' };
+            const isAccepting = () => socket.accepting;
+            window.dialogs = [];
+            new MutationObserver(() => {
+                const title = document.querySelector('[role=dialog] h2')?.textContent ?? null;
+                if (window.dialogs.at(-1) !== title) window.dialogs.push(title);
+            }).observe(document.getElementById('fixture'), { subtree: true, childList: true, characterData: true });
+            function Fixture() {
+                const [connection, setConnection] = React.useState('blocked');
+                const [recovering, setRecovering] = React.useState(true);
+                const [menuOpen, setMenuOpen] = React.useState(false);
+                const [switching, setSwitching] = React.useState(false);
+                const { choosing, startChoosing } = useChooseAnotherProvider({ menuOpen, switching, connection, isAccepting });
+                React.useEffect(() => { if (connection === 'open') setRecovering(false); }, [connection]);
+                window.connection = (value, refusal = null) => {
+                    socket.accepting = value !== 'blocked';
+                    socket.refusal = refusal;
+                    queueMicrotask(() => setConnection(value));
+                };
+                const pick = async (wait) => {
+                    setMenuOpen(false);
+                    if (wait) { setSwitching(true); await new Promise(resolve => setTimeout(resolve, 50)); }
+                    window.connection('connecting');
+                    setSwitching(false);
+                };
+                return h(AgentChatSurface, {
+                    blocked: (connection === 'blocked' || recovering) && !choosing, refusal: socket.refusal, resuming: false,
+                    onResume() {}, onChooseProvider: () => { startChoosing(); setMenuOpen(true); },
+                }, menuOpen && h('div', { role: 'menu' },
+                    h('button', { onClick: () => pick(true) }, 'Claude'), h('button', { onClick: () => pick(false) }, 'Same provider'),
+                    h('button', { onClick: () => setMenuOpen(false) }, 'Close')));
+            }
+            createRoot(document.getElementById('fixture')).render(h(Fixture));
+        });
+        const dialog = page.getByRole('dialog');
+        const choose = page.getByRole('button', { name: 'Choose another provider' });
+        await choose.click();
+        await expect(dialog).toHaveCount(0);
+        await page.getByRole('button', { name: 'Close' }).click();
+        await expect(dialog).toContainText('Codex is turned off.');
+
+        for (const provider of ['Claude', 'Same provider']) {
+            await choose.click();
+            await page.evaluate(() => { window.dialogs = []; });
+            await page.getByRole('button', { name: provider }).click();
+            await page.waitForTimeout(200);
+            assert.deepEqual(await page.evaluate(() => window.dialogs.filter(Boolean)), [], `${provider}: no dialog while the new chat starts`);
+            // Refused too: the dialog is back with the new reason.
+            await page.evaluate(() => window.connection('blocked', 'No model.'));
+            await expect(dialog).toContainText('No model.');
+        }
+        await choose.click();
+        await page.getByRole('button', { name: 'Claude' }).click();
+        await page.waitForTimeout(100);
+        await page.evaluate(() => window.connection('open'));
+        await page.waitForTimeout(100);
+        await expect(dialog).toHaveCount(0);
+        // Leaving a refusal does not hide a connection lost later.
+        await page.evaluate(() => window.connection('blocked'));
+        await expect(dialog).toContainText('Chat connection lost');
+        await expect(choose).toHaveCount(0);
     } finally { await browser.close(); }
 });

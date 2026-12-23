@@ -427,6 +427,12 @@ export class AgentSocket {
         this.discardQueue();
         this.providerChosen = true;
         this.fallback = null;
+        // The agent refused the last chat, not the connection: a new chat, on another provider perhaps, may start.
+        // Any other block waits for Resume.
+        if (this.blocked && this.refusal) {
+            this.blocked = false;
+            this.refusal = null;
+        }
         const payload: AgentAction = {
             action: "start_session",
             provider: this.provider ?? undefined,

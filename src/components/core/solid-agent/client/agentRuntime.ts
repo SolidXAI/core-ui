@@ -440,6 +440,7 @@ export class AgentRuntime {
         this.responseStarted = false;
         this.publish("onNewChatRequested", { sessionId: this.socket.currentSessionId });
         this.hadPriorSession = false;
+        this.refreshAfterReconnect = false; // a new chat has no history to load again
         this.resetHistoryLoads();
         this.saveSession(null);
         if (provider) setStoredProviderAndModel(provider, model);

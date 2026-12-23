@@ -2907,6 +2907,8 @@
 }
 .connectionBlockerActions {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   justify-content: flex-end;
   margin-top: 20px;
 }
@@ -2927,6 +2929,22 @@
   line-height: 1.4;
   cursor: pointer;
 }
+.connectionChooseProvider {
+  appearance: none;
+  min-height: 38px;
+  padding: 8px 16px;
+  border: 1px solid var(--agent-border, #e2e8f0);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.connectionChooseProvider:focus-visible { outline: 2px solid var(--agent-primary, #722ed1); outline-offset: 3px; }
+.connectionChooseProvider:disabled { opacity: 0.65; cursor: wait; }
 .connectionResume:hover:not(:disabled) { filter: brightness(0.94); }
 .connectionResume:focus-visible { outline: 2px solid var(--agent-primary, #722ed1); outline-offset: 3px; }
 .connectionResume:disabled { opacity: 0.65; cursor: wait; }
