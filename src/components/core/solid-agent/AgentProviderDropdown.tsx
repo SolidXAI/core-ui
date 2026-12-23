@@ -76,6 +76,12 @@ type Props = {
     onRetryAuth: (providerId: string) => void;
 };
 
+/** SolidX with no model set up: the agent refuses every chat started on it, so it cannot be picked (it stays listed,
+ * with its reason). A CLI that is not signed in can still be picked: its chat opens and says so on the first message. */
+export function providerCannotStartChat(provider: AgentProviderInfo): boolean {
+    return provider.id === "solidx" && getProviderAuthStatus(provider) === "unauthenticated";
+}
+
 /** The "Select AI Provider" menu shared by the header and full-screen sidebar new-chat buttons. */
 export function AgentProviderDropdown({ providers, selectedProvider, loading, loadError, style, onSelect, onRetryProviders, onRetryAuth }: Props) {
     return (
@@ -95,12 +101,16 @@ export function AgentProviderDropdown({ providers, selectedProvider, loading, lo
                 </div>
             ) : (
                 <div className={styles.providerList}>
-                    {providers.map((provider) => (
+                    {providers.map((provider) => {
+                        // Not the native disabled attribute: it would also stop the hover tooltip that says why.
+                        const unavailable = providerCannotStartChat(provider);
+                        return (
                         <button
                             key={provider.id}
                             type="button"
-                            className={`${styles.providerItem} ${provider.id === selectedProvider ? styles.providerItemActive : ""}`}
-                            onClick={() => onSelect(provider.id)}
+                            className={`${styles.providerItem} ${provider.id === selectedProvider ? styles.providerItemActive : ""} ${unavailable ? styles.providerItemUnavailable : ""}`}
+                            aria-disabled={unavailable || undefined}
+                            onClick={() => { if (!unavailable) onSelect(provider.id); }}
                         >
                             <div className={styles.providerItemMeta}>
                                 <span className={styles.providerItemName}>{formatProviderName(provider.name)}</span>
@@ -110,7 +120,8 @@ export function AgentProviderDropdown({ providers, selectedProvider, loading, lo
                             </div>
                             <ProviderAuthBadge provider={provider} onRetry={onRetryAuth} />
                         </button>
-                    ))}
+                        );
+                    })}
                 </div>
             )}
         </div>

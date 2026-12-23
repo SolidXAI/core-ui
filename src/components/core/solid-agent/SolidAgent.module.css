@@ -702,6 +702,14 @@
 .providerItem:hover {
   background: color-mix(in srgb, var(--agent-fg) 6%, transparent);
 }
+.providerItemUnavailable,
+.providerItemUnavailable:hover {
+  background: transparent;
+  cursor: not-allowed;
+}
+.providerItemUnavailable .providerItemName {
+  opacity: 0.55;
+}
 .providerItemActive {
   background: color-mix(in srgb, var(--agent-fg) 8%, transparent);
   border-color: var(--agent-border);
