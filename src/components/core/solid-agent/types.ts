@@ -42,16 +42,43 @@ export type AgentModelAssignments = { reasoning: AgentModelAssignment; fast: Age
 /** @deprecated Use AgentRuntimeType. */
 export type AgentType = AgentRuntimeType;
 
-export type AgentProviderAuthStatus = "checking" | "authenticated" | "unauthenticated" | "error";
+/**
+ * The sign-in state the provider menu shows. "unknown": the agent checked but got no clear answer (its `message`
+ * says why); "error": the agent itself could not be asked.
+ */
+export type AgentProviderAuthStatus = "checking" | "authenticated" | "unauthenticated" | "unknown" | "error";
+
+/** A provider's sign-in as the agent reports it; "unknown" means not checked yet, or no clear answer. */
+export interface AgentProviderSignIn {
+    status: "authenticated" | "unauthenticated" | "unknown";
+    label?: string;
+}
 
 export interface AgentProviderInfo {
     id: string;
     name: string;
     installed: boolean;
+    /** From the agent: "ready" (installed and signed in), "warning" (sign-in not checked or unclear), "error" (not installed, or signed out). */
+    status?: "ready" | "warning" | "error";
+    auth?: AgentProviderSignIn;
+    /** Why the provider is not ready, such as the command that signs it in. */
+    message?: string;
+    checked_at?: string;
+    version?: string | null;
+    default_model?: string;
+    /** How the agent reached it: "path", "npx", "override", "native" (SolidX) or "missing". */
+    source?: string;
+    /** The CLI the agent checked (the vendor's own CLI when an adapter sits in front of it). */
+    executable?: string;
+    /** The folder the agent keeps this CLI's login in; empty when the CLI uses the user's own folder. */
+    config_dir?: string;
+    /** False when turned off on the Providers page: listed there, but chats cannot use it. */
+    enabled?: boolean;
+    /** True while AgentHub checks its sign-in in the background: ask again for the answer. */
+    checking?: boolean;
+    /** Kept by the chat UI, not sent by the agent: the sign-in state the provider menu shows. */
     authenticated?: boolean | null;
     authStatus?: AgentProviderAuthStatus;
-    version?: string;
-    default_model?: string;
 }
 
 export interface ReasoningEffortInfo {
@@ -103,7 +130,8 @@ export interface AgentUsageStats {
 }
 
 /** A slash command advertised by the agent in `session_started`. */
-export type AgentCommand = { name: string; description?: string };
+/** A slash command; ``hint`` says what argument it takes, when the agent says so. */
+export type AgentCommand = { name: string; description?: string; hint?: string };
 
 // ── Inbound ───────────────────────────────────────────────────────────────────
 
@@ -181,14 +209,14 @@ export type AgentAttachment = { payload: AgentAttachmentPayload; meta: AgentAtta
 export type AgentUploadedAttachment = { id: number; name: string; mimeType: string; size: number };
 
 export type AgentSessionOptions = {
-    thinking?: boolean;
     fast?: boolean;
     reasoning?: string;
     speed?: string;
 };
 
 export type AgentAction =
-    | ({ action: "start_session"; widget_catalog?: AgentChatWidgetMetadata[]; provider?: string; model?: string; runtime?: AgentRuntimeType } & AgentSessionOptions)
+    // provider_chosen: the user picked this provider (New chat, provider menu); the chat did not open on its own.
+    | ({ action: "start_session"; widget_catalog?: AgentChatWidgetMetadata[]; provider?: string; model?: string; runtime?: AgentRuntimeType; provider_chosen?: boolean } & AgentSessionOptions)
     | ({ action: "resume_session"; session_id: string; widget_catalog?: AgentChatWidgetMetadata[]; provider?: string; model?: string; runtime?: AgentRuntimeType } & AgentSessionOptions)
     | ({ action: "update_session"; session_id: string; provider?: string; model?: string; runtime?: AgentRuntimeType } & AgentSessionOptions)
     | ({
@@ -203,7 +231,7 @@ export type AgentAction =
           provider?: string;
           model?: string;
       } & AgentSessionOptions)
-    | { action: "human_response"; session_id: string; request_id: number; choice: string; text: string }
+    | ({ action: "human_response"; session_id: string; request_id: number; text: string } & ({ choice: string } | { option_id: string }))
     | { action: "cancel"; session_id: string }
     | { action: "end_session"; session_id: string }
     /** `stream` numbers this subscription; the runtime echoes it on the frames it sends for it. */

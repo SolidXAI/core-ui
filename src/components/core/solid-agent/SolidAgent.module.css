@@ -114,8 +114,8 @@
   justify-items: center;
   gap: 10px;
   padding: 24px;
-  background: radial-gradient(ellipse at center, #edf5f0 0%, #f7f9f8 70%);
-  color: #1f302b;
+  background: var(--solid-agent-page);
+  color: var(--solid-agent-fg);
   text-align: center;
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
@@ -126,19 +126,19 @@
   align-items: center;
   gap: 11px;
   padding: 24px 30px;
-  border: 1px solid #e0e9e3;
+  border: 1px solid var(--solid-agent-border);
   border-radius: 16px;
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 12px 34px rgba(28, 55, 43, 0.08);
+  background: var(--solid-agent-bg);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.08);
   text-align: center;
 }
 .embedWaitCard strong { font-size: 13px; font-weight: 650; }
-.embedWaitCard > span:last-child { color: #718078; font-size: 12px; line-height: 1.45; }
+.embedWaitCard > span:last-child { color: var(--solid-agent-muted-fg); font-size: 12px; line-height: 1.45; }
 .embedSpinner {
   width: 32px;
   height: 32px;
-  border: 3px solid #dce9e1;
-  border-top-color: #147a62;
+  border: 3px solid var(--solid-agent-border);
+  border-top-color: var(--solid-agent-primary);
   border-radius: 50%;
   animation: embedSpin 0.8s linear infinite;
 }
@@ -702,6 +702,14 @@
 .providerItem:hover {
   background: color-mix(in srgb, var(--agent-fg) 6%, transparent);
 }
+.providerItemUnavailable,
+.providerItemUnavailable:hover {
+  background: transparent;
+  cursor: not-allowed;
+}
+.providerItemUnavailable .providerItemName {
+  opacity: 0.55;
+}
 .providerItemActive {
   background: color-mix(in srgb, var(--agent-fg) 8%, transparent);
   border-color: var(--agent-border);
@@ -710,9 +718,20 @@
 }
 .providerItemMeta {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
   min-width: 0;
+}
+
+/* How a provider is signed in ("Claude Team Subscription"), under its name. */
+.providerItemDetail {
+  font-size: 10.5px;
+  color: var(--agent-muted, #94a3b8);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .providerItemName {
   font-size: 12px;
@@ -789,10 +808,32 @@
 }
 
 .providerUnauthTooltip {
-  max-width: 250px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 320px;
   font-size: 11px;
   line-height: 1.35;
-  text-align: center;
+  text-align: left;
+}
+
+.providerTooltipHeadline {
+  font-weight: 600;
+}
+
+.providerTooltipLine {
+  overflow-wrap: anywhere;
+}
+
+/* A sign-in command: long paths break anywhere instead of running out of the tooltip. */
+.providerTooltipCode {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 10.5px;
+  word-break: break-all;
+}
+
+.providerTooltipHint {
+  opacity: 0.75;
 }
 
 .providerItemEnd {
@@ -1440,9 +1481,13 @@
   user-select: none;
 }
 .modelInfoSummary::-webkit-details-marker { display: none; }
-.modelInfoSummary:hover, .modelInfo[open] .modelInfoSummary {
+.modelInfo:not(.modelInfoDisabled) .modelInfoSummary:hover, .modelInfo[open] .modelInfoSummary {
   background: var(--agent-tint);
   color: var(--agent-fg);
+}
+.modelInfoDisabled .modelInfoSummary {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 .modelInfoChevron { transition: transform .15s; }
 .modelInfo[open] .modelInfoChevron { transform: rotate(180deg); }
@@ -1483,7 +1528,7 @@
   white-space: nowrap;
   transition: color .15s;
 }
-.modelInfoSummary:hover .modelInfoEffortText,
+.modelInfo:not(.modelInfoDisabled) .modelInfoSummary:hover .modelInfoEffortText,
 .modelInfo[open] .modelInfoSummary .modelInfoEffortText {
   color: var(--agent-fg);
   opacity: 0.85;
@@ -1977,6 +2022,7 @@
 }
 .textarea:focus { border: 0; box-shadow: none; outline: none; }
 .textarea:disabled { cursor: not-allowed; color: var(--agent-muted); }
+.textarea::placeholder { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .composerRow {
   display: flex;
   align-items: center;
@@ -2861,6 +2907,8 @@
 }
 .connectionBlockerActions {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   justify-content: flex-end;
   margin-top: 20px;
 }
@@ -2881,6 +2929,22 @@
   line-height: 1.4;
   cursor: pointer;
 }
+.connectionChooseProvider {
+  appearance: none;
+  min-height: 38px;
+  padding: 8px 16px;
+  border: 1px solid var(--agent-border, #e2e8f0);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.connectionChooseProvider:focus-visible { outline: 2px solid var(--agent-primary, #722ed1); outline-offset: 3px; }
+.connectionChooseProvider:disabled { opacity: 0.65; cursor: wait; }
 .connectionResume:hover:not(:disabled) { filter: brightness(0.94); }
 .connectionResume:focus-visible { outline: 2px solid var(--agent-primary, #722ed1); outline-offset: 3px; }
 .connectionResume:disabled { opacity: 0.65; cursor: wait; }

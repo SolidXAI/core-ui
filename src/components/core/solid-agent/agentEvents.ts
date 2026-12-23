@@ -33,9 +33,28 @@ export type AgentThreadState = {
     turnStreamed: boolean;
     usage: AgentUsageStats | null;
     pendingReview: HumanReview | null;
+    pendingReviews: Array<{ request: HumanReview; at: number }>;
     reviewSubmitting: boolean;
     reviewResuming: boolean;
 };
+
+/** Why a turn that did not end normally stopped, in words for the user (the CLI's own stop reasons). */
+const STOP_REASON_NOTICES: Record<string, string> = {
+    max_tokens: "The answer was cut off: the model reached its output limit.",
+    max_turn_requests: "The answer was cut off: the model reached its limit of steps for one turn.",
+    refusal: "The model declined to answer this request.",
+};
+
+/** A short note in the thread (the same look as "Stopped."), shown once even if the live frame and the stored event both arrive. */
+function pushNotice(state: AgentThreadState, message: string, at: number, standalone = false) {
+    const last = state.items[state.items.length - 1];
+    if (last?.eventType === AgentEventTypes.executionCancelled && last.eventData?.message === message) return;
+    // `standalone` keeps the note out of the collapsed "Worked for" group (see AgentThread), for a note that is not part of any work.
+    state.items.push({
+        id: nextItemId("notice"), at, eventType: AgentEventTypes.executionCancelled,
+        eventData: standalone ? { message, standalone: true } : { message },
+    });
+}
 
 export function createThreadState(): AgentThreadState {
     return {
@@ -55,6 +74,7 @@ export function createThreadState(): AgentThreadState {
         turnStreamed: false,
         usage: null,
         pendingReview: null,
+        pendingReviews: [],
         reviewSubmitting: false,
         reviewResuming: false,
     };
@@ -92,29 +112,106 @@ function endTurn(state: AgentThreadState) {
     stopStreaming(state);
     state.working = false;
     state.thinking = false;
+    state.reviewResuming = false;
 }
 
-function setPendingReview(state: AgentThreadState, data: Record<string, any> | null, at: number) {
-    const requestId = data?.request_id ?? data?.requestId;
-    if (state.pendingReview && state.pendingReview.requestId !== requestId) {
-        const previous = findItem(state, humanReviewId(state.pendingReview.requestId));
-        if (previous) previous.final = true;
+function activatePendingReview(state: AgentThreadState, request: HumanReview, at: number) {
+    const existing = findItem(state, humanReviewId(request.requestId));
+    const item = humanReviewItem(request, existing?.at ?? at, false);
+    if (existing) Object.assign(existing, item);
+    else state.items.push(item);
+    state.pendingReview = request;
+    state.reviewSubmitting = false;
+    endTurn(state);
+}
+
+function advancePendingReview(state: AgentThreadState, resolvedId: number, fallbackAt: number, nextWorking: boolean) {
+    state.pendingReviews = state.pendingReviews.filter((entry) => entry.request.requestId !== resolvedId);
+    if (state.pendingReview?.requestId !== resolvedId) return;
+    const next = state.pendingReviews[0];
+    if (next) {
+        activatePendingReview(state, next.request, next.at || fallbackAt);
+        return;
     }
     state.pendingReview = null;
     state.reviewSubmitting = false;
-    if (!data || !Number.isInteger(requestId) || typeof data.question !== "string" || !isHumanReviewKind(data.kind)) return;
+    state.working = nextWorking;
+    state.reviewResuming = nextWorking;
+}
+
+/**
+ * ``fromSnapshot``: the request comes with the session's own state (session started or updated, after a reconnect).
+ * The server knows best which approval is open: a different card still open here is stale, and is closed.
+ */
+function setPendingReview(state: AgentThreadState, data: Record<string, any> | null, at: number, fromSnapshot = false) {
+    const requestId = data?.request_id ?? data?.requestId;
+    if (!data || !Number.isInteger(requestId) || typeof data.question !== "string" || !isHumanReviewKind(data.kind)) {
+        if (state.pendingReview) {
+            const previous = findItem(state, humanReviewId(state.pendingReview.requestId));
+            if (previous) previous.final = true;
+        }
+        state.pendingReview = null;
+        state.pendingReviews = [];
+        state.reviewSubmitting = false;
+        return;
+    }
     const request: HumanReview = {
         requestId, kind: data.kind, question: data.question, options: data.options,
         context: data.context ?? null, toolName: data.tool_name ?? data.toolName ?? null,
         toolArguments: data.tool_arguments ?? data.toolArguments ?? null,
     };
-    const existing = findItem(state, humanReviewId(requestId));
-    const item = humanReviewItem(request, existing?.at ?? at, false);
-    if (existing) Object.assign(existing, item);
-    else state.items.push(item);
-    state.pendingReview = request;
-    state.reviewResuming = false;
-    endTurn(state);
+    if (fromSnapshot && state.pendingReview && state.pendingReview.requestId !== requestId) {
+        const stale = state.pendingReview.requestId;
+        const previous = findItem(state, humanReviewId(stale));
+        if (previous) previous.final = true;
+        state.pendingReviews = state.pendingReviews.filter((entry) => entry.request.requestId !== stale);
+        state.pendingReview = null;
+    }
+    const queuedIdx = state.pendingReviews.findIndex((entry) => entry.request.requestId === requestId);
+    if (queuedIdx >= 0) state.pendingReviews[queuedIdx] = { request, at: state.pendingReviews[queuedIdx].at };
+    else state.pendingReviews.push({ request, at });
+
+    // Only replace the active card if none is open (or updating the currently open card);
+    // concurrent approvals wait in pendingReviews so earlier cards aren't disabled before being answered.
+    if (!state.pendingReview || state.pendingReview.requestId === requestId) {
+        activatePendingReview(state, request, at);
+    }
+}
+
+/**
+ * A snapshot listing every open review (``pendingRequests``, oldest first) replaces the queue: cards the server no
+ * longer lists are closed, the rest keep their place, and the open card stays open while it is still listed.
+ */
+function setPendingReviewsSnapshot(state: AgentThreadState, list: unknown[], at: number) {
+    const valid = list.filter((data): data is Record<string, any> => {
+        const entry = data as Record<string, any> | null;
+        return !!entry && Number.isInteger(entry.request_id ?? entry.requestId) && typeof entry.question === "string"
+            && isHumanReviewKind(entry.kind);
+    });
+    if (!valid.length) {
+        setPendingReview(state, null, at, true);
+        return;
+    }
+    const listed = new Set(valid.map((data) => data.request_id ?? data.requestId));
+    const known = [...state.pendingReviews.map((entry) => entry.request.requestId),
+        ...(state.pendingReview ? [state.pendingReview.requestId] : [])];
+    for (const requestId of known) {
+        if (listed.has(requestId)) continue;
+        const stale = findItem(state, humanReviewId(requestId));
+        if (stale) stale.final = true;
+    }
+    const keepOpen = state.pendingReview && listed.has(state.pendingReview.requestId) ? state.pendingReview.requestId : null;
+    const previousAt = new Map(state.pendingReviews.map((entry) => [entry.request.requestId, entry.at]));
+    state.pendingReviews = [];
+    state.pendingReview = keepOpen === null ? null : state.pendingReview;
+    for (const data of valid) {
+        const requestId = data.request_id ?? data.requestId;
+        state.pendingReviews.push({ request: { requestId, kind: data.kind, question: data.question, options: data.options,
+            context: data.context ?? null, toolName: data.tool_name ?? data.toolName ?? null,
+            toolArguments: data.tool_arguments ?? data.toolArguments ?? null }, at: previousAt.get(requestId) ?? at });
+    }
+    const open = state.pendingReviews.find((entry) => entry.request.requestId === keepOpen) ?? state.pendingReviews[0];
+    activatePendingReview(state, open.request, open.at);
 }
 
 /**
@@ -223,8 +320,10 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
                 state.working = false;
                 state.thinking = false;
             }
-            if ("pendingRequest" in frame || "pendingRequest" in eventData || "status" in frame || "status" in eventData) {
-                setPendingReview(state, frame.pendingRequest ?? eventData.pendingRequest ?? null, at);
+            if ("pendingRequest" in frame || "pendingRequest" in eventData || "pendingRequests" in frame || "pendingRequests" in eventData || "status" in frame || "status" in eventData) {
+                const allPending = frame.pendingRequests ?? eventData.pendingRequests;
+                if (Array.isArray(allPending)) setPendingReviewsSnapshot(state, allPending, at);
+                else setPendingReview(state, frame.pendingRequest ?? eventData.pendingRequest ?? null, at, true);
                 if (status !== undefined) {
                     state.working = status === "queued" || status === "running";
                     state.reviewResuming = state.working && !state.pendingReview;
@@ -242,20 +341,28 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
             state.reviewSubmitting = true;
             break;
 
+        case "HumanReviewCancelled": {
+            const id = eventData.request_id;
+            if (!Number.isInteger(id)) break;
+            const question = findItem(state, humanReviewId(id));
+            if (question) {
+                question.final = true;
+                question.eventData.hint = "Permission request cancelled.";
+            }
+            advancePendingReview(state, id, at, !replay);
+            if (!state.pendingReview) state.reviewResuming = false;
+            break;
+        }
+
         case "human_response_accepted":
         case "HumanReviewAnswered": {
             const id = eventData.request_id;
             if (!Number.isInteger(id)) break;
             const question = findItem(state, humanReviewId(id));
             if (question) question.final = true;
-            if (state.pendingReview?.requestId === id) {
-                state.pendingReview = null;
-                state.reviewSubmitting = false;
-                state.working = !replay;
-                state.reviewResuming = !replay;
-            }
-            const answer = humanReviewAnswerItem(id, eventData.kind, eventData.choice, eventData.text, at);
+            const answer = humanReviewAnswerItem(id, eventData.kind, eventData.choice, eventData.text, at, eventData.choice_label);
             if (!findItem(state, answer.id)) state.items.push(answer);
+            advancePendingReview(state, id, at, !replay);
             break;
         }
 
@@ -268,9 +375,24 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
             }
             break;
 
+        case "Notice": {
+            // The runtime telling the user something about this chat (for example, that the CLI cannot use the agent's tools).
+            const message = eventData.message ?? frame.message;
+            if (typeof message === "string" && message) pushNotice(state, message, at, (eventData.standalone ?? frame.standalone) === true);
+            break;
+        }
+
+        case "commands_updated": {
+            const cmds = frame.commands ?? eventData.commands;
+            if (Array.isArray(cmds)) state.commands = cmds;
+            break;
+        }
+
         case AgentEventTypes.sessionUpdated: {
             const sessionId = frame.session_id ?? eventData.session_id ?? null;
             if (sessionId) state.sessionId = sessionId;
+            const commands = frame.commands ?? eventData.commands;
+            if (Array.isArray(commands)) state.commands = commands;
             const status = frame.status ?? eventData.status;
             if (status === "running") {
                 state.working = true;
@@ -501,6 +623,8 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
                     compactAt: eventData.compaction_threshold !== undefined ? eventData.compaction_threshold : state.usage?.compactAt ?? null,
                 };
             }
+            const stopNotice = STOP_REASON_NOTICES[eventData.stop_reason ?? frame.stop_reason];
+            if (stopNotice) pushNotice(state, stopNotice, at);
             endTurn(state);
             state.turnStreamed = true;
             break;
@@ -555,6 +679,10 @@ export function historyToItems(rows: any[]): AgentChatItem[] {
     }
     freezeLiveTool(state);
     stopStreaming(state);
+    for (const entry of state.pendingReviews) {
+        const question = findItem(state, humanReviewId(entry.request.requestId));
+        if (question) question.final = true;
+    }
     if (state.pendingReview) {
         const question = findItem(state, humanReviewId(state.pendingReview.requestId));
         if (question) question.final = true;

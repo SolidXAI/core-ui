@@ -7,12 +7,18 @@ export interface ModelsDevModel {
   id: string;
   name: string;
   releaseDate?: string;
+  /** Context window in tokens, when models.dev lists it. */
+  contextWindow?: number;
+  /** Whether the model is a reasoning model, when models.dev says so. */
+  reasoning?: boolean;
 }
 
 interface ModelsDevRawModel {
   id: string;
   name?: string;
   tool_call?: boolean;
+  reasoning?: boolean;
+  limit?: { context?: number };
   release_date?: string;
   modalities?: { input?: string[]; output?: string[] };
 }
@@ -21,6 +27,8 @@ export interface ModelsDevProvider {
   name?: string;
   npm?: string;
   api?: string;
+  /** Where the provider documents its API (and how to get a key). */
+  doc?: string;
   models?: Record<string, ModelsDevRawModel>;
 }
 
@@ -52,7 +60,11 @@ const toModelList = (raw: Record<string, ModelsDevRawModel> | undefined): Models
       m.tool_call !== false &&
       (m.modalities?.input ?? ["text"]).includes("text") &&
       (m.modalities?.output ?? ["text"]).includes("text"))
-    .map((m) => ({ id: m.id, name: m.name || m.id, releaseDate: m.release_date }))
+    .map((m) => ({
+      id: m.id, name: m.name || m.id, releaseDate: m.release_date,
+      contextWindow: typeof m.limit?.context === "number" ? m.limit.context : undefined,
+      reasoning: typeof m.reasoning === "boolean" ? m.reasoning : undefined,
+    }))
     .sort((a, b) => (b.releaseDate ?? "").localeCompare(a.releaseDate ?? "") || a.id.localeCompare(b.id));
 
 /** Common provider names that models.dev lists under a different key. */

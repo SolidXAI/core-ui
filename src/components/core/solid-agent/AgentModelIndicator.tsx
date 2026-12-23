@@ -12,38 +12,29 @@ export type AgentModelIndicatorProps = {
     onModelSelect?: (modelId: string) => void;
     onProviderSelect?: (providerId: string) => void;
     disabled?: boolean;
-    isThinking?: boolean;
     isFast?: boolean;
     selectedReasoning?: string;
     selectedSpeed?: string;
-    onThinkingToggle?: () => void;
     onFastToggle?: () => void;
     onReasoningSelect?: (effortId: string) => void;
     onSpeedSelect?: (speedId: string) => void;
 };
 
-const REASONING_PROVIDERS = new Set(["antigravity", "opencode", "claude", "copilot"]);
-
 const NON_VISION_TOKENS = ["big-pickle", "nemotron", "deepseek-r1", "o1-mini", "cohere-code", "inkling"];
+// "-vl" names a vision-language model, even in a family that is otherwise text-only (nemotron-3.5-super-vl).
+const isNonVisionId = (id: string) => !id.includes("-vl") && NON_VISION_TOKENS.some((tok) => id.includes(tok));
 
 export const isVisionModel = (m?: ProviderModelInfo | string | null): boolean => {
     if (!m) return true;
     if (typeof m === "string") {
-        const lowered = m.toLowerCase();
-        return !NON_VISION_TOKENS.some((tok) => lowered.includes(tok));
+        return !isNonVisionId(m.toLowerCase());
     }
     if (typeof m.supports_vision === "boolean") return m.supports_vision;
     if (typeof m.supports_image === "boolean") return m.supports_image;
     if (typeof m.supports_images === "boolean") return m.supports_images;
     if (typeof m.capabilities?.input?.image === "boolean") return m.capabilities.input.image;
-    const lowered = (m.id || "").toLowerCase();
-    if (NON_VISION_TOKENS.some((tok) => lowered.includes(tok))) {
-        return false;
-    }
-    return true;
+    return !isNonVisionId((m.id || "").toLowerCase());
 };
-const SPEED_PROVIDERS = new Set(["codex", "cursor"]);
-const SPEED_EXCLUDED_PROVIDERS = new Set(["antigravity"]);
 
 /**
  * Strips gateway (~), provider (/), and vendor prefixes for multi-provider agents (e.g. Pi, Droid, OpenRouter).
@@ -79,6 +70,8 @@ export function formatSelectedModelLabel(raw: string): string {
 }
 
 const EFFORT_RANK_ORDER: Record<string, number> = {
+    default: 0, // the CLI's own choice (Claude), listed first
+    dynamic: 0, // the model's own choice (Droid)
     minimal: 10,
     min: 10,
     low: 20,
@@ -115,10 +108,8 @@ export function AgentModelIndicator({
     models = [],
     onModelSelect,
     disabled = false,
-    isThinking = false,
     isFast = false,
     selectedReasoning,
-    onThinkingToggle,
     onFastToggle,
     onReasoningSelect,
     onSpeedSelect,
@@ -140,6 +131,15 @@ export function AgentModelIndicator({
         const available = rightBoundary - (rect.left + 240);
         setCanFitFlyout(available >= 200);
     };
+
+    useEffect(() => {
+        if (!disabled) return;
+        setModelOpen(false);
+        setEffortSubmenuOpen(false);
+        setViewMode("models");
+        setSearchQuery("");
+        if (detailsRef.current) detailsRef.current.open = false;
+    }, [disabled]);
 
     useEffect(() => {
         if (!modelOpen) return;
@@ -168,12 +168,15 @@ export function AgentModelIndicator({
         };
     }, [modelOpen]);
 
+    const isNativeProvider = !activeProvider || activeProvider === "solidx";
     const activeProviderInfo = providers.find((p) => p.id === activeProvider);
-    const activeModelInfo = models.find((m) => m.id === activeModel) || (models.length > 0 ? models[0] : undefined);
+    const activeModelInfo = activeModel
+        ? models.find((m) => m.id === activeModel)
+        : models.find((m) => m.is_default) || models[0];
 
     let rawModelLabel = "Native";
-    if (activeProviderInfo && activeProviderInfo.id !== "solidx") {
-        rawModelLabel = activeModelInfo ? activeModelInfo.name || activeModelInfo.id : activeProviderInfo.name;
+    if (!isNativeProvider) {
+        rawModelLabel = activeModelInfo?.name || activeModelInfo?.id || activeModel || activeProviderInfo?.name || activeProvider;
     } else if (assignments?.reasoning?.model) {
         rawModelLabel = assignments.reasoning.model;
     } else if (activeModel) {
@@ -185,9 +188,7 @@ export function AgentModelIndicator({
     const displayModelLabel = formatSelectedModelLabel(rawModelLabel);
 
     const hasCliModels = models && models.length > 0;
-    const hasAssignments = assignments && (assignments.fast || assignments.reasoning);
-
-    const isNativeProvider = !activeProvider || activeProvider === "solidx";
+    const hasAssignments = isNativeProvider && assignments && (assignments.fast || assignments.reasoning);
 
     const effectiveModelId = activeModel || activeModelInfo?.id || (models.length === 0 ? "auto" : "");
     const isAutoModel =
@@ -226,40 +227,19 @@ export function AgentModelIndicator({
         });
     }, [reasoningEfforts]);
 
+    // Only the levels the CLI lists are offered. "Off" is one of them where the CLI has it (Droid); there is no
+    // separate Thinking switch, which could only send a level the CLI never offered.
     const isOffActive =
-        !isThinking ||
-        !selectedReasoning ||
+        Boolean(providerOffEffort) && Boolean(selectedReasoning) &&
         isOffEffort({ id: selectedReasoning, name: selectedReasoning });
 
-    const isAntigravity = activeProvider === "antigravity";
-    const isGemini = (activeModel || activeModelInfo?.id || "").toLowerCase().includes("gemini");
-
-    const hasReasoningSupport =
-        !isNativeProvider &&
-        !isAutoModel &&
-        (isAntigravity
-            ? isGemini && reasoningEfforts.length > 0
-            : (reasoningEfforts.length > 0 ||
-                Boolean(activeModelInfo?.supports_thinking) ||
-                REASONING_PROVIDERS.has(activeProvider) ||
-                (activeModel?.includes("thinking") ?? false)));
-
-    const visionModels = useMemo(() => {
-        return models.filter((m) => isVisionModel(m));
-    }, [models]);
-
-    const nonVisionModels = useMemo(() => {
-        return models.filter((m) => !isVisionModel(m));
-    }, [models]);
+    const hasReasoningSupport = !isNativeProvider && !isAutoModel && nonOffEfforts.length > 0;
 
     const speedTiers = activeModelInfo?.speed_tiers || [];
     const hasSpeedSupport =
         !isNativeProvider &&
         !isAutoModel &&
-        !SPEED_EXCLUDED_PROVIDERS.has(activeProvider) &&
-        (speedTiers.length > 0 ||
-            Boolean(activeModelInfo?.supports_fast) ||
-            SPEED_PROVIDERS.has(activeProvider));
+        (speedTiers.length > 0 || Boolean(activeModelInfo?.supports_fast));
 
     const sortedModels = useMemo(() => {
         return [...models].sort((a, b) => {
@@ -291,17 +271,27 @@ export function AgentModelIndicator({
             : "";
 
     if (!hasCliModels && !hasAssignments && providers.length <= 1 && !hasReasoningSupport && !hasSpeedSupport) {
-        return null;
+        return !isNativeProvider && activeModel ? (
+            <div className={styles.composerControlsGroup}>
+                <span className={styles.modelInfoModelText} title={rawModelLabel}>{displayModelLabel}</span>
+            </div>
+        ) : null;
     }
 
     return (
         <div className={styles.composerControlsGroup}>
             <details
                 ref={detailsRef}
-                className={`${styles.modelInfo} ${styles.modelInfoInline}`}
-                open={modelOpen}
+                className={`${styles.modelInfo} ${styles.modelInfoInline} ${disabled ? styles.modelInfoDisabled : ""}`}
+                open={disabled ? false : modelOpen}
                 onToggle={(e) => {
-                    const isOpen = (e.target as HTMLDetailsElement).open;
+                    const details = e.target as HTMLDetailsElement;
+                    if (disabled) {
+                        details.open = false;
+                        setModelOpen(false);
+                        return;
+                    }
+                    const isOpen = details.open;
                     setModelOpen(isOpen);
                     if (!isOpen) {
                         setEffortSubmenuOpen(false);
@@ -319,9 +309,14 @@ export function AgentModelIndicator({
                     className={styles.modelInfoSummary}
                     title={rawModelLabel}
                     aria-label={rawModelLabel}
+                    aria-disabled={disabled || undefined}
+                    tabIndex={disabled ? -1 : undefined}
+                    onClick={(e) => {
+                        if (disabled) e.preventDefault();
+                    }}
                 >
                     <span className={styles.modelInfoModelText}>{displayModelLabel}</span>
-                    {hasReasoningSupport && isThinking && !isOffActive && (
+                    {hasReasoningSupport && !isOffActive && (
                         <span className={styles.modelInfoEffortText}>
                             {effortName || "Thinking"}
                         </span>
@@ -348,20 +343,22 @@ export function AgentModelIndicator({
                                 <span className={styles.drilldownTitle}>Reasoning Effort</span>
                             </div>
                             <div className={styles.effortSelectList}>
-                                <button
-                                    type="button"
-                                    className={`${styles.modelSelectItem} ${isOffActive ? styles.modelSelectItemActive : ""}`}
-                                    onClick={() => {
-                                        onReasoningSelect?.(offEffortId);
-                                        setViewMode("models");
-                                        setModelOpen(false);
-                                        if (detailsRef.current) detailsRef.current.open = false;
-                                    }}
-                                    disabled={disabled}
-                                >
-                                    <span>Off</span>
-                                    {isOffActive && <Check size={14} className={styles.modelCheckIcon} />}
-                                </button>
+                                {providerOffEffort && (
+                                    <button
+                                        type="button"
+                                        className={`${styles.modelSelectItem} ${isOffActive ? styles.modelSelectItemActive : ""}`}
+                                        onClick={() => {
+                                            onReasoningSelect?.(offEffortId);
+                                            setViewMode("models");
+                                            setModelOpen(false);
+                                            if (detailsRef.current) detailsRef.current.open = false;
+                                        }}
+                                        disabled={disabled}
+                                    >
+                                        <span>Off</span>
+                                        {isOffActive && <Check size={14} className={styles.modelCheckIcon} />}
+                                    </button>
+                                )}
                                 {nonOffEfforts.map((r) => {
                                     const isSelected = !isOffActive && (selectedReasoning === r.id || (!selectedReasoning && r.id === activeModelInfo?.default_reasoning));
                                     return (
@@ -471,7 +468,6 @@ export function AgentModelIndicator({
                             {hasReasoningSupport && (
                                 <>
                                     <div className={styles.modelMenuDivider} />
-                                    {reasoningEfforts.length > 0 ? (
                                         <div
                                             className={styles.modelSubmenuContainer}
                                             onMouseEnter={() => {
@@ -483,7 +479,7 @@ export function AgentModelIndicator({
                                         >
                                             <button
                                                 type="button"
-                                                className={`${styles.modelSubmenuRow} ${isThinking ? styles.modelSubmenuRowActive : ""}`}
+                                                className={`${styles.modelSubmenuRow} ${!isOffActive ? styles.modelSubmenuRowActive : ""}`}
                                                 onClick={(e) => {
                                                     e.stopPropagation();
                                                     if (canFitFlyout) {
@@ -496,12 +492,12 @@ export function AgentModelIndicator({
                                                 aria-expanded={effortSubmenuOpen}
                                             >
                                                 <div className={styles.modelSubmenuRowLeft}>
-                                                    <Brain size={13} className={isThinking ? styles.modelSubmenuIconActive : ""} />
+                                                    <Brain size={13} className={!isOffActive ? styles.modelSubmenuIconActive : ""} />
                                                     <span>Thinking</span>
                                                 </div>
                                                 <div className={styles.modelSubmenuRowRight}>
                                                     <span className={styles.modelSubmenuValue}>
-                                                        {isThinking && !isOffActive ? (effortName || "On") : "Off"}
+                                                        {!isOffActive ? (effortName || "On") : "Off"}
                                                     </span>
                                                     <ChevronRight size={12} className={styles.modelSubmenuChevron} />
                                                 </div>
@@ -513,20 +509,22 @@ export function AgentModelIndicator({
                                                     <div className={styles.modelSubmenuHeading}>
                                                         <strong>Reasoning Effort</strong>
                                                     </div>
-                                                    <button
-                                                        type="button"
-                                                        className={`${styles.modelSelectItem} ${isOffActive ? styles.modelSelectItemActive : ""}`}
-                                                        onClick={() => {
-                                                            onReasoningSelect?.(offEffortId);
-                                                            setEffortSubmenuOpen(false);
-                                                            setModelOpen(false);
-                                                            if (detailsRef.current) detailsRef.current.open = false;
-                                                        }}
-                                                        disabled={disabled}
-                                                    >
-                                                        <span>Off</span>
-                                                        {isOffActive && <Check size={13} className={styles.modelCheckIcon} />}
-                                                    </button>
+                                                    {providerOffEffort && (
+                                                        <button
+                                                            type="button"
+                                                            className={`${styles.modelSelectItem} ${isOffActive ? styles.modelSelectItemActive : ""}`}
+                                                            onClick={() => {
+                                                                onReasoningSelect?.(offEffortId);
+                                                                setEffortSubmenuOpen(false);
+                                                                setModelOpen(false);
+                                                                if (detailsRef.current) detailsRef.current.open = false;
+                                                            }}
+                                                            disabled={disabled}
+                                                        >
+                                                            <span>Off</span>
+                                                            {isOffActive && <Check size={13} className={styles.modelCheckIcon} />}
+                                                        </button>
+                                                    )}
                                                     {nonOffEfforts.map((r) => {
                                                         const isSelected = !isOffActive && (selectedReasoning === r.id || (!selectedReasoning && r.id === activeModelInfo?.default_reasoning));
                                                         return (
@@ -551,26 +549,6 @@ export function AgentModelIndicator({
                                                 </div>
                                             )}
                                         </div>
-                                    ) : (
-                                        <button
-                                            type="button"
-                                            className={`${styles.modelSelectItem} ${isThinking ? styles.modelSelectItemActive : ""}`}
-                                            onClick={() => {
-                                                onThinkingToggle?.();
-                                                setModelOpen(false);
-                                                if (detailsRef.current) detailsRef.current.open = false;
-                                            }}
-                                            disabled={disabled}
-                                        >
-                                            <div className={styles.modelSubmenuRowLeft}>
-                                                <Brain size={13} className={isThinking ? styles.modelSubmenuIconActive : ""} />
-                                                <span>Thinking</span>
-                                            </div>
-                                            <span className={isThinking ? styles.modelDefaultTagActive : styles.modelSubmenuValue}>
-                                                {isThinking ? "On" : "Off"}
-                                            </span>
-                                        </button>
-                                    )}
                                 </>
                             )}
 
@@ -599,6 +577,7 @@ export function AgentModelIndicator({
                                     </button>
                                 </>
                             )}
+
                         </>
                     )}
                 </div>

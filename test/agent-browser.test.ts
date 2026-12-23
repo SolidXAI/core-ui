@@ -348,3 +348,25 @@ describe("tool files", () => {
         assert.deepEqual(normalizeToolFiles([null, { name: "" }, "x"]), [{ name: "file", mimeType: "" }]);
     });
 });
+
+describe("runtime notices", () => {
+    const notice = (data: Record<string, unknown>) => normalizeAgentFrame({ type: "Notice", data });
+
+    it("shows a notice as the neutral note, and marks a standalone one so the thread keeps it out of the Worked-for group", () => {
+        const state = createThreadState();
+        applyAgentEvent(state, notice({ message: "Claude is turned off. Started a SolidX chat instead.", standalone: true }));
+        applyAgentEvent(state, notice({ message: "The CLI cannot use the agent's tools." }));
+        assert.equal(state.items.length, 2);
+        assert.equal(state.items[0].eventType, "ExecutionCancelled");
+        assert.equal(state.items[0].eventData.message, "Claude is turned off. Started a SolidX chat instead.");
+        assert.equal(state.items[0].eventData.standalone, true);
+        assert.equal(state.items[1].eventData.standalone, undefined, "a runtime notice that is not standalone is unchanged");
+    });
+
+    it("does not show the same notice twice in a row", () => {
+        const state = createThreadState();
+        applyAgentEvent(state, notice({ message: "Same note.", standalone: true }));
+        applyAgentEvent(state, notice({ message: "Same note.", standalone: true }));
+        assert.equal(state.items.length, 1);
+    });
+});

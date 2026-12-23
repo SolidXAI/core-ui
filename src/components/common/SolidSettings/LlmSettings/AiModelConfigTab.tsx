@@ -24,6 +24,8 @@ export interface ProviderEntry {
   apiKey: string;
   baseUrl?: string;
   region?: string;
+  /** Model IDs switched off for this provider on the Providers page: its pickers do not offer them. */
+  disabledModels?: string[];
 }
 
 export interface ModelEntry {
@@ -41,7 +43,7 @@ export interface SolidAiConfig {
 }
 
 
-const PROVIDER_TYPE_OPTIONS = [
+export const PROVIDER_TYPE_OPTIONS = [
   { label: "OpenAI", value: "openai" },
   { label: "Anthropic", value: "anthropic" },
   { label: "OpenAI Compatible", value: "openai-compatible" },
@@ -49,18 +51,18 @@ const PROVIDER_TYPE_OPTIONS = [
   { label: "Amazon Bedrock", value: "bedrock" },
 ];
 
-const COMPATIBLE_TYPES = ["openai-compatible", "anthropic-compatible"];
+export const COMPATIBLE_TYPES = ["openai-compatible", "anthropic-compatible"];
 
 // Native Bedrock (Converse API): authenticated with a Bedrock API key and a region, no base URL.
-const BEDROCK_TYPE = "bedrock";
-const BEDROCK_DEFAULT_NAME = "amazon-bedrock";
+export const BEDROCK_TYPE = "bedrock";
+export const BEDROCK_DEFAULT_NAME = "amazon-bedrock";
 const ADDABLE_TYPES = [...COMPATIBLE_TYPES, BEDROCK_TYPE];
 
-const BUILT_IN_TYPES = ["openai", "anthropic"];
+export const BUILT_IN_TYPES = ["openai", "anthropic"];
 
 // Providers not in the models.dev catalog are keyed as `other(<name>)`; their model ID is always typed in.
 const OTHER_PROVIDER_VALUE = "__other_provider__";
-const toOtherProviderKey = (name: string) => `other(${name.trim()})`;
+export const toOtherProviderKey = (name: string) => `other(${name.trim()})`;
 export const isOtherProvider = (providerId?: string) => !!providerId && /^other\(.+\)$/.test(providerId);
 
 const DEFAULT_BUILT_IN_PROVIDERS: Record<string, ProviderEntry> = {
@@ -80,7 +82,7 @@ const cardStyle: React.CSSProperties = {
   background: "var(--solid-card-bg, var(--solid-surface-bg, transparent))",
 };
 
-function SearchableSettingsSelect({ value, options, placeholder, disabled, onChange }: {
+export function SearchableSettingsSelect({ value, options, placeholder, disabled, onChange }: {
   value: string;
   options: { label: string; value: string }[];
   placeholder: string;
@@ -167,7 +169,8 @@ const ProviderModal = ({ visible, onHide, providers, onProvidersChange, editKey 
     if (!providerType) return;
 
     let key: string;
-    const entry: ProviderEntry = { type: providerType, apiKey: providerApiKey };
+    // Editing keeps the entry's other fields (for example the models switched off on the Providers page).
+    const entry: ProviderEntry = { ...(existingEntry ?? {}), type: providerType, apiKey: providerApiKey };
 
     if (isCompatible) {
       if (!hasValidCompatibleName || !providerBaseUrl.trim()) return;

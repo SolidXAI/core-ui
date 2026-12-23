@@ -40,7 +40,7 @@ function fixtureBundle() {
         const cache = {};
         function require(id) { if (cache[id]) return cache[id].exports; const module = cache[id] = { exports: {} }; modules[id](module, module.exports, require); return module.exports; }
         window.fixture = { React: require(${JSON.stringify(react)}), createRoot: require(${JSON.stringify(dom)}).createRoot,
-            AgentChatSurface: require(${JSON.stringify(component)}).AgentChatSurface };
+            ...require(${JSON.stringify(component)}) };
     })();`;
     return { script, css: css.replace(/:global\(([^)]+)\)/g, '$1') };
 }
@@ -67,14 +67,16 @@ test('the blocker stays inside its chat and leaves the host usable by pointer an
             function Fixture() {
                 const [blocked, setBlocked] = React.useState(false);
                 const [resuming, setResuming] = React.useState(false);
+                const [refusal, setRefusal] = React.useState(null);
                 const [clicks, setClicks] = React.useState(0);
                 return h('div', { id: 'shell' },
                     h('main', { id: 'host' },
                         h('button', { onClick: () => setClicks(n => n + 1) }, `Host action ${clicks}`),
                         h('button', { onClick: () => setBlocked(true) }, 'Disconnect'),
+                        h('button', { onClick: () => { setResuming(false); setRefusal('No SolidX model is set up.'); } }, 'Refuse'),
                         h('button', { onClick: () => { setBlocked(false); setResuming(false); } }, 'Complete resume')),
                     h('aside', { id: 'chat', className: 'root' }, h(AgentChatSurface, {
-                        blocked, resuming, onResume: () => setResuming(true),
+                        blocked, refusal, resuming, onResume: () => setResuming(true),
                     }, h('input', { placeholder: 'Chat composer' }), h('button', {}, 'Send message'))));
             }
             createRoot(document.getElementById('fixture')).render(h(Fixture));
@@ -118,5 +120,95 @@ test('the blocker stays inside its chat and leaves the host usable by pointer an
         assert.equal(await page.locator('.connectionBlockerOverlay').evaluate(node => node.scrollWidth <= node.clientWidth), true);
         await page.getByRole('button', { name: 'Resume', exact: true }).click();
         await expect(page.getByRole('button', { name: 'Resuming…', exact: true })).toBeDisabled();
+        // A refused chat shows the agent's reason, not the lost-connection text.
+        await page.getByRole('button', { name: 'Refuse', exact: true }).click();
+        const refused = page.getByRole('dialog', { name: 'This chat couldn’t be opened' });
+        await expect(refused).toContainText('No SolidX model is set up.');
+        await expect(refused).not.toContainText('another browser tab');
+        await refused.getByRole('button', { name: 'Try again', exact: true }).click();
+        await expect(refused.getByRole('button', { name: 'Trying again…', exact: true })).toBeDisabled();
+    } finally { await browser.close(); }
+});
+
+test('a refused chat can be left by picking another provider, and the dialog returns when none is picked', { timeout: 30000 }, async () => {
+    const installedChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+    const browser = await chromium.launch({ headless: true,
+        ...(fs.existsSync(installedChrome) ? { executablePath: installedChrome } : {}) });
+    try {
+        const page = await browser.newPage();
+        const { script, css } = fixtureBundle();
+        await page.setContent('<div id="fixture"></div>');
+        await page.addStyleTag({ content: css + '#fixture { height: 600px; display: flex; flex-direction: column; }' });
+        await page.addScriptTag({ content: script });
+        await page.evaluate(() => {
+            const { React, createRoot, AgentChatSurface, useChooseAnotherProvider } = window.fixture;
+            const h = React.createElement;
+            // Like the real socket: it changes at once, and the store hears of it a little later.
+            const socket = { accepting: false, refusal: 'Codex is turned off.' };
+            const isAccepting = () => socket.accepting;
+            window.dialogs = [];
+            new MutationObserver(() => {
+                const title = document.querySelector('[role=dialog] h2')?.textContent ?? null;
+                if (window.dialogs.at(-1) !== title) window.dialogs.push(title);
+            }).observe(document.getElementById('fixture'), { subtree: true, childList: true, characterData: true });
+            function Fixture() {
+                const [connection, setConnection] = React.useState('blocked');
+                const [recovering, setRecovering] = React.useState(true);
+                const [menuOpen, setMenuOpen] = React.useState(false);
+                const [switching, setSwitching] = React.useState(false);
+                const { choosing, startChoosing } = useChooseAnotherProvider({ menuOpen, switching, connection, recovering, isAccepting });
+                React.useEffect(() => {
+                    if (connection === 'blocked') setRecovering(true);
+                    // The real chat first loads the new chat's history.
+                    if (connection === 'open') setTimeout(() => setRecovering(false), 50);
+                }, [connection]);
+                window.connection = (value, refusal = null) => {
+                    socket.accepting = value !== 'blocked';
+                    socket.refusal = refusal;
+                    queueMicrotask(() => setConnection(value));
+                };
+                const pick = async (wait) => {
+                    setMenuOpen(false);
+                    if (wait) { setSwitching(true); await new Promise(resolve => setTimeout(resolve, 50)); }
+                    window.connection('connecting');
+                    setSwitching(false);
+                };
+                return h(AgentChatSurface, {
+                    blocked: (connection === 'blocked' || recovering) && !choosing, refusal: socket.refusal, resuming: false,
+                    onResume() {}, onChooseProvider: () => { startChoosing(); setMenuOpen(true); },
+                }, menuOpen && h('div', { role: 'menu' },
+                    h('button', { onClick: () => pick(true) }, 'Claude'), h('button', { onClick: () => pick(false) }, 'Same provider'),
+                    h('button', { onClick: () => setMenuOpen(false) }, 'Close')));
+            }
+            createRoot(document.getElementById('fixture')).render(h(Fixture));
+        });
+        const dialog = page.getByRole('dialog');
+        const choose = page.getByRole('button', { name: 'Choose another provider' });
+        await choose.click();
+        await expect(dialog).toHaveCount(0);
+        await page.getByRole('button', { name: 'Close' }).click();
+        await expect(dialog).toContainText('Codex is turned off.');
+
+        for (const provider of ['Claude', 'Same provider']) {
+            await choose.click();
+            await page.evaluate(() => { window.dialogs = []; });
+            await page.getByRole('button', { name: provider }).click();
+            await page.waitForTimeout(200);
+            assert.deepEqual(await page.evaluate(() => window.dialogs.filter(Boolean)), [], `${provider}: no dialog while the new chat starts`);
+            // Refused too: the dialog is back with the new reason.
+            await page.evaluate(() => window.connection('blocked', 'No model.'));
+            await expect(dialog).toContainText('No model.');
+        }
+        await choose.click();
+        await page.getByRole('button', { name: 'Claude' }).click();
+        await page.waitForTimeout(100);
+        await page.evaluate(() => { window.dialogs = []; window.connection('open'); });
+        await page.waitForTimeout(200);
+        assert.deepEqual(await page.evaluate(() => window.dialogs.filter(Boolean)), [], 'no dialog while the new chat loads its history');
+        await expect(dialog).toHaveCount(0);
+        // Leaving a refusal does not hide a connection lost later.
+        await page.evaluate(() => window.connection('blocked'));
+        await expect(dialog).toContainText('Chat connection lost');
+        await expect(choose).toHaveCount(0);
     } finally { await browser.close(); }
 });

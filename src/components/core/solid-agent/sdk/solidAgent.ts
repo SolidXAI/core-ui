@@ -24,7 +24,14 @@ export type SolidAgentEventName = keyof typeof SOLID_AGENT_EVENTS;
 export type SolidAgentEventPayloads = {
     turnComplete: AgentEventSource & { sessionId: string | null; content?: string };
     widgetAction: AgentEventSource & { widgetId: string; widget: string; value: unknown };
-    sessionChanged: AgentEventSource & { sessionId: string | null; agentType?: AgentRuntimeType; provider?: string; model?: string | null };
+    sessionChanged: AgentEventSource & {
+        sessionId: string | null;
+        agentType?: AgentRuntimeType;
+        provider?: string;
+        model?: string | null;
+        reasoning?: string | null;
+        speed?: string | null;
+    };
     /** A user message was handed to the socket for `sessionId`, the session it is addressed to. */
     messageSent: AgentEventSource & { sessionId: string | null; source: AgentMessageSource; content?: string };
     /** A message (auto-sent prompt or composer) could not be sent, or was thrown away before it went out. */
