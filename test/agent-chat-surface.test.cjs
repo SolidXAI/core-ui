@@ -68,15 +68,17 @@ test('the blocker stays inside its chat and leaves the host usable by pointer an
                 const [blocked, setBlocked] = React.useState(false);
                 const [resuming, setResuming] = React.useState(false);
                 const [refusal, setRefusal] = React.useState(null);
+                const [replaced, setReplaced] = React.useState(false);
                 const [clicks, setClicks] = React.useState(0);
                 return h('div', { id: 'shell' },
                     h('main', { id: 'host' },
                         h('button', { onClick: () => setClicks(n => n + 1) }, `Host action ${clicks}`),
                         h('button', { onClick: () => setBlocked(true) }, 'Disconnect'),
+                        h('button', { onClick: () => { setReplaced(true); setBlocked(true); } }, 'Take over'),
                         h('button', { onClick: () => { setResuming(false); setRefusal('No SolidX model is set up.'); } }, 'Refuse'),
-                        h('button', { onClick: () => { setBlocked(false); setResuming(false); } }, 'Complete resume')),
+                        h('button', { onClick: () => { setBlocked(false); setResuming(false); setReplaced(false); } }, 'Complete resume')),
                     h('aside', { id: 'chat', className: 'root' }, h(AgentChatSurface, {
-                        blocked, refusal, resuming, onResume: () => setResuming(true),
+                        blocked, refusal, replaced, resuming, onResume: () => setResuming(true),
                     }, h('input', { placeholder: 'Chat composer' }), h('button', {}, 'Send message'))));
             }
             createRoot(document.getElementById('fixture')).render(h(Fixture));
@@ -86,6 +88,9 @@ test('the blocker stays inside its chat and leaves the host usable by pointer an
         await page.getByRole('button', { name: 'Disconnect', exact: true }).evaluate(button => button.click());
         const dialog = page.getByRole('dialog', { name: 'Chat connection lost' });
         await expect(dialog).toBeVisible();
+        // A lost connection does not blame another tab: only a takeover says so.
+        await expect(dialog).toContainText('lost its connection to the agent runtime');
+        await expect(dialog).not.toContainText('another browser tab');
         if (process.env.AGENT_CHAT_SCREENSHOT) await page.screenshot({ path: process.env.AGENT_CHAT_SCREENSHOT });
         await page.keyboard.press('Escape');
         await expect(dialog).toBeVisible();
@@ -112,6 +117,11 @@ test('the blocker stays inside its chat and leaves the host usable by pointer an
         await expect(page.getByRole('button', { name: 'Complete resume', exact: true })).toBeFocused();
         await expect(page.getByPlaceholder('Chat composer')).toHaveValue('Keep this draft');
         assert.equal(await page.locator('.chatSurfaceContent').evaluate(node => node.inert), false);
+        // A takeover by another tab says so.
+        await page.getByRole('button', { name: 'Take over', exact: true }).click();
+        await expect(dialog).toContainText('opened in another browser tab');
+        await page.getByRole('button', { name: 'Complete resume', exact: true }).click();
+        await expect(dialog).toHaveCount(0);
         // A narrow and short chat must scroll its blocker, with no spill into the host.
         await page.locator('#chat').evaluate(node => { node.style.width = '280px'; node.style.height = '250px'; });
         await page.getByRole('button', { name: 'Disconnect', exact: true }).click();

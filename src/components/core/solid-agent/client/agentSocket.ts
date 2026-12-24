@@ -38,6 +38,8 @@ function sessionOwner(auth: AgentAuth) {
 export class AgentSocket {
     private ws: WebSocket | null = null;
     private blocked = false;
+    /** Why the chat is blocked: "session_replaced" when another tab took the chat over, else a lost connection. */
+    private blockReason: string | null = null;
     private resuming = false;
     private needsFreshAuth = false;
     private timer: ReturnType<typeof setTimeout> | null = null;
@@ -119,6 +121,11 @@ export class AgentSocket {
     /** Why the agent refused to open this chat; null when the chat is blocked for another reason, such as a lost connection. */
     get refusalMessage() {
         return this.refusal;
+    }
+
+    /** Whether the chat is blocked because another tab opened it (close code 4009 or session_replaced), not a lost connection. */
+    get replacedByAnotherTab() {
+        return this.blocked && this.blockReason === "session_replaced";
     }
 
     get currentProvider() {
@@ -637,6 +644,7 @@ export class AgentSocket {
         // No message content or credentials: make recurring failures diagnosable in the console.
         console.warn("[agent-chat] connection blocked", { reason, ...(closeCode !== undefined ? { closeCode } : {}) });
         this.blocked = true;
+        this.blockReason = reason;
         this.refusal = refusal ?? null;
         this.resuming = false;
         this.sessionReady = false;
