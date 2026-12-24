@@ -1,9 +1,9 @@
 import React from "react";
-import { Archive, Check, ChevronLeft, Cpu, Ellipsis, FlaskConical, History, ListChecks, Pencil, RefreshCw, Rocket, Trash2, Zap } from "lucide-react";
+import { Archive, Check, ChevronLeft, Cpu, Ellipsis, FlaskConical, History, ListChecks, Pencil, RefreshCw, Rocket, Trash2, TriangleAlert, Zap } from "lucide-react";
 import { useDispatch } from "react-redux";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { createSolidEntityApi } from "../../../../redux/api/solidEntityApi";
-import { solidDelete, solidPatch, solidPost } from "../../../../http/solidHttp";
+import { solidDelete, solidPatch, solidPost, solidPut } from "../../../../http/solidHttp";
 import { useGetSolidSettingsQuery } from "../../../../redux/api/solidSettingsApi";
 import { hasAnyRole } from "../../../../helpers/rolesHelper";
 import { useSession } from "../../../../hooks/useSession";
@@ -17,12 +17,13 @@ import { AgentOldDataCleanupDialog } from "./AgentOldDataCleanupDialog";
 import { AgentHubTagsField, agentHubTagsFrom, agentHubTagsPayload, type AgentHubTag } from "./AgentHubTagsField";
 import { AgentHubModuleField, agentHubModuleFrom, agentHubModulePayload, type AgentHubModule } from "./AgentHubModuleField";
 import { AccessPanel, AddItemsDialog, ChannelsPanel, EditorField, EditorSwitch, GroupProblemNotices, InputsPanel, InstructionsPanel, itemLabel, KnowledgePanel, MemoryPanel, ResourcePanel, resourceTypeLabel, SecretsPanel, SectionHead } from "./agent-hub/AgentEditorParts";
-import { BackLink, CardHead, EditorModal, EditorSelect, EditorTabs, EmptyState, SaveBar, SkeletonRows, Spinner } from "./agent-hub/EditorKit";
+import { BackLink, CardHead, EditorModal, EditorSelect, EditorTabs, EmptyState, InfoTip, RemovableIcon, SkeletonRows, Spinner, useLeaveGuard } from "./agent-hub/EditorKit";
 import { AgentSessionsTable } from "./agent-hub/AgentSessionsTable";
 import { AgentTestDock } from "./agent-hub/AgentTestDock";
 import { AGENT_HUB_PATH, agentStatusPresentation, assignableRoles, isAdminRole } from "./agent-hub/agentHubData";
 import { ToolGroupConfigurationDialog } from "./agent-hub/ToolGroupConfigurationDialog";
-import { agentGroupProblems, envVarNameFor, SECRETS_LIST_PATH, toolGroupPicker, type ToolGroupRecord, type ToolGroupWithTools } from "./agent-hub/toolsHubData";
+import { LinkedSecretsNote } from "./agent-hub/agentSecretLinks";
+import { agentGroupProblems, envVarNameFor, groupSecretsToLink, SECRETS_LIST_PATH, toolGroupPicker, toolProposalPath, toolStatusPresentation, type ToolGroupRecord, type ToolGroupWithTools } from "./agent-hub/toolsHubData";
 import { AgentProcessesPanel } from "../../../../components/core/extension/solid-core/agentToolRegistry/AgentProcessesPanel";
 import { useModelsDevCatalog } from "../../../../hooks/useModelsDevModels";
 import { isOtherProvider } from "../../../../components/common/SolidSettings/LlmSettings/AiModelConfigTab";
@@ -94,28 +95,31 @@ function SearchableSelect({ value, options, placeholder, disabled, onChange }: {
   />;
 }
 
-function ModelPicker({ value, options, providers, providerConfig, onChange }: {
+function ModelPicker({ value, options, providers, providerConfig, invalid, onChange }: {
   value: string;
   options: ProviderModelOption[];
   providers: { label: string; value: string }[];
   providerConfig: Record<string, AiProviderConfig>;
+  invalid: boolean;
   onChange: (value: string) => void;
 }) {
   const separator = value.indexOf(":");
   const provider = separator < 0 ? "" : value.slice(0, separator);
   const model = separator < 0 ? "" : value.slice(separator + 1);
   const availableModels = options.filter((option) => option.provider === provider);
+  const providerInvalid = invalid && !providers.some((option) => option.value === provider);
+  const modelInvalid = invalid && (!model || !providerInvalid);
   const [otherSelected, setOtherSelected] = React.useState(false);
   const showOther = !!provider && (otherSelected || (!!model && !availableModels.some((option) => option.model === model)));
 
   return <div className="agent-editor__stack">
-    <div className="agent-editor__field"><span>Provider *</span>
+    <div className={`agent-editor__field${providerInvalid ? " is-invalid" : ""}`}><span>Provider *</span>
       <SearchableSelect value={provider} options={providers} placeholder="Select provider"
         onChange={(next) => { setOtherSelected(false); onChange(`${next}:`); }} />
       {providerConfig[provider]?.type === "bedrock" && providerConfig[provider]?.region &&
         <small><em>Region: {providerConfig[provider].region}</em></small>}
     </div>
-    <div className="agent-editor__field"><span>Model *</span>
+    <div className={`agent-editor__field${modelInvalid ? " is-invalid" : ""}`}><span>Model *</span>
       {isOtherProvider(provider) ? <SolidInput className="w-full" aria-label="Model ID" placeholder="Enter model ID" value={model}
         onChange={(event) => onChange(`${provider}:${event.target.value}`)} /> : <>
       <SearchableSelect value={showOther ? OTHER_MODEL : model}
@@ -153,7 +157,7 @@ function useCliProviders(): { ids: Set<string>; enabled: Option[] } | null {
 }
 
 /** An agent set to a CLI provider keeps it in its reasoning model key, as `<cli>:<model>`; no model is the CLI's default. */
-function CliModelPicker({ value, providers, onChange }: { value: string; providers: Option[]; onChange: (value: string) => void }) {
+function CliModelPicker({ value, providers, invalid, onChange }: { value: string; providers: Option[]; invalid: boolean; onChange: (value: string) => void }) {
   const separator = value.indexOf(":");
   const provider = separator < 0 ? "" : value.slice(0, separator);
   const model = separator < 0 ? "" : value.slice(separator + 1);
@@ -169,7 +173,7 @@ function CliModelPicker({ value, providers, onChange }: { value: string; provide
   const modelOptions = [{ label: "CLI default", value: "" }, ...models,
     ...(model && !models.some((option) => option.value === model) ? [{ label: model, value: model }] : [])];
   return <div className="agent-editor__stack">
-    <div className="agent-editor__field"><span>CLI provider *</span>
+    <div className={`agent-editor__field${invalid ? " is-invalid" : ""}`}><span>CLI provider *</span>
       <SearchableSelect value={provider} options={providers} placeholder="Select CLI provider" onChange={(next) => onChange(next ? `${next}:` : "")} />
     </div>
     <div className="agent-editor__field"><span>Model</span>
@@ -370,9 +374,8 @@ export function AgentRegistryEditorPage() {
   // No `fields`: the API leaves out populated relations when a query also picks fields.
   const toolGroups = toolGroupApi.useGetSolidEntitiesQuery("offset=0&limit=1000&populate[0]=tools", FRESH);
   const roles = useCatalog(roleApi, "offset=0&limit=1000&populate[0]=module");
-  const secrets = useCatalog(secretApi, "offset=0&limit=1000&fields[0]=id&fields[1]=key&fields[2]=displayName&fields[3]=description");
+  const secrets = useCatalog(secretApi, "offset=0&limit=1000&fields[0]=id&fields[1]=key&fields[2]=displayName&fields[3]=description&fields[4]=status");
   const [createAgent] = entityApi.useCreateSolidEntityMutation();
-  const [updateAgent] = entityApi.useUpdateSolidEntityMutation();
   const [createSkillLink] = agentSkillApi.useCreateSolidEntityMutation();
   const [deleteSkillLink] = agentSkillApi.useDeleteSolidEntityMutation();
   const [updateSkillLink] = agentSkillApi.useUpdateSolidEntityMutation();
@@ -452,6 +455,8 @@ export function AgentRegistryEditorPage() {
   const [secretIds, setSecretIds] = React.useState<number[]>([]);
   const [alwaysIncludeValues, setAlwaysIncludeValues] = React.useState<Record<number, boolean>>({});
   const [requiresApprovalValues, setRequiresApprovalValues] = React.useState<Record<number, boolean>>({});
+  /** Secrets that came along with tools added since the last save. */
+  const [autoLinkedSecretIds, setAutoLinkedSecretIds] = React.useState<number[]>([]);
   const [secretEnvVarNames, setSecretEnvVarNames] = React.useState<Record<number, string>>({});
   const [configuringGroup, setConfiguringGroup] = React.useState<ToolGroupRecord | null>(null);
   const [adding, setAdding] = React.useState<"tools" | "skills" | "roles" | "secrets" | null>(null);
@@ -506,8 +511,13 @@ export function AgentRegistryEditorPage() {
     stepLimit: Number(stepLimit), turnStepLimit: Number(turnStepLimit), costLimit: Number(costLimit), webhookUrl: webhookUrl.trim(), tags, moduleId: module?.id ?? null, skillIds, toolIds, roleIds, secretIds,
     alwaysIncludeValues, requiresApprovalValues, secretEnvVarNames });
 
+  // Fills the form from the saved agent, but only once a save is done and all three requests have answered. Until then
+  // they hold a mix of old and new, for example the tools as they were before the save.
+  const loaded = React.useRef<{ response: unknown; resetKey: number } | null>(null);
   React.useEffect(() => {
-    if (!record) return;
+    if (!record || saving || isFetching) return;
+    if (loaded.current?.response === response && loaded.current?.resetKey === resetKey) return;
+    loaded.current = { response, resetKey };
     baseline.current = JSON.stringify(agentFormFromRecord(record));
     setName(record.name ?? ""); setTitle(record.title ?? ""); setDescription(record.description ?? "");
     setIconName(record.iconName ?? ""); setInputs(parseInputs(record.requiredInputs));
@@ -523,11 +533,12 @@ export function AgentRegistryEditorPage() {
     setSkillIds(items(record.agentSkills).map((link) => link.agentSkillRegistry?.id).filter(Boolean));
     setToolIds(items(record.agentTools).map((link) => link.agentToolRegistry?.id).filter(Boolean));
     setRoleIds(items(record.agentRoles).map((link) => link.roleMetadata?.id).filter(Boolean));
+    setAutoLinkedSecretIds([]);
     setSecretIds(items(record.agentSecrets).map((link) => link.secret?.id).filter(Boolean));
     setAlwaysIncludeValues(Object.fromEntries(items(record.agentSkills).map((link) => [link.agentSkillRegistry?.id, link.alwaysInclude !== false]).filter(([key]) => key)));
     setRequiresApprovalValues(Object.fromEntries(items(record.agentTools).map((link) => [link.agentToolRegistry?.id, link.requiresApproval === true]).filter(([key]) => key)));
     setSecretEnvVarNames(Object.fromEntries(items(record.agentSecrets).map((link) => [link.secret?.id, link.envVarName ?? link.secret?.key ?? link.secret?.name ?? ""]).filter(([key]) => key)));
-  }, [record?.id, response, resetKey]);
+  }, [record?.id, response, resetKey, saving, isFetching]);
 
   const adminRoleId = roles.records.find(isAdminRole)?.id;
   React.useEffect(() => {
@@ -552,25 +563,7 @@ export function AgentRegistryEditorPage() {
   const requestRefresh = () => isDirty ? askToDiscard("Discard and refresh", () => { void refetch(); discardChanges(); }) : void refetch();
   const requestBack = () => hasUnsavedWork ? askToDiscard("Discard and leave", () => navigate(AGENT_HUB_PATH)) : navigate(AGENT_HUB_PATH);
 
-  // Links elsewhere in the app and closing the tab would drop unsaved work without a word.
-  const leaving = React.useRef(false);
-  React.useEffect(() => {
-    if (!hasUnsavedWork) return;
-    leaving.current = false;
-    const onUnload = (event: BeforeUnloadEvent) => { if (!leaving.current) event.preventDefault(); };
-    const onClick = (event: MouseEvent) => {
-      const link = (event.target as Element | null)?.closest?.("a[href], .solid-admin-crumb-link") as HTMLElement | null;
-      if (leaving.current || !link || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      // Breadcrumbs navigate from a button, so only real links have an address to check.
-      if (link instanceof HTMLAnchorElement && ((link.target && link.target !== "_self") || link.hasAttribute("download") || link.origin !== window.location.origin || link.pathname === window.location.pathname)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      askToDiscard("Discard and leave", () => { leaving.current = true; link.click(); });
-    };
-    window.addEventListener("beforeunload", onUnload);
-    document.addEventListener("click", onClick, true);
-    return () => { window.removeEventListener("beforeunload", onUnload); document.removeEventListener("click", onClick, true); };
-  }, [hasUnsavedWork]);
+  useLeaveGuard(hasUnsavedWork, (leave) => askToDiscard("Discard and leave", leave));
   const openAgentTest = () => {
     setTestAgentWindowMode("docked");
     setTestAgentOpen(true);
@@ -723,7 +716,8 @@ export function AgentRegistryEditorPage() {
     let activationAttempted = false;
     setSaving(true);
     try {
-      const result = record?.id ? await updateAgent({ id: record.id, data: payload }).unwrap() : await createAgent(payload).unwrap();
+      // Not the entity API's update: that reloads the agent at once, before the links below are saved.
+      const result = record?.id ? await solidPut(`/agent-registry/${record.id}`, payload) : await createAgent(payload).unwrap();
       scalarSaved = true;
       const savedId = Number(record?.id ?? recordFrom(result)?.id);
       if (!savedId) throw new Error("Agent saved, but its ID was not returned.");
@@ -738,8 +732,6 @@ export function AgentRegistryEditorPage() {
       if (nextStatus === "active") {
         activationAttempted = true;
         await solidPost(`/agent-registry/${savedId}/activate`, versionDetails);
-        // Activation bypasses the entity API, so mark the agent lists (the chat's agent switcher included) stale.
-        dispatch(entityApi.util.invalidateTags([{ type: "agentRegistry", id: "LIST" }]));
       }
       if (nextStatus === "active") {
         sessionStorage.removeItem(activationWaitKey(savedId));
@@ -750,6 +742,8 @@ export function AgentRegistryEditorPage() {
         : !record?.id ? { summary: "Agent created", detail: "It is a draft. Publish it to make it available." }
         : { summary: "Changes saved", detail: agentStatus === "active" ? "The agent is a draft again. Publish it to make it available." : "Publish to make them available." }) }));
       setAuditVersion((version) => version + 1);
+      // What is on screen is what was saved, so nothing counts as unsaved while the agent loads again.
+      baseline.current = currentForm();
       if (record?.id) refetch();
       else navigate(`/admin/core/solid-core/agent-registry/editor/${savedId}`, { replace: true });
       return true;
@@ -759,6 +753,8 @@ export function AgentRegistryEditorPage() {
       else if (newlyCreatedId) navigate(`/admin/core/solid-core/agent-registry/editor/${newlyCreatedId}`, { replace: true });
       return false;
     } finally {
+      // The agent lists, such as the chat's agent switcher, are not told about these changes otherwise.
+      if (scalarSaved) dispatch(entityApi.util.invalidateTags([{ type: "agentRegistry", id: "LIST" }]));
       setSaving(false);
     }
   };
@@ -873,6 +869,26 @@ export function AgentRegistryEditorPage() {
   const linkedRoles = linked(roleIds, roles.records, items(record?.agentRoles).map((link) => link.roleMetadata).filter(Boolean));
   const linkedSecrets = linked(secretIds, secrets.records, items(record?.agentSecrets).map((link) => link.secret).filter(Boolean));
   const groupProblems = agentGroupProblems(items(toolGroups.data?.records) as ToolGroupWithTools[], toolIds, linkedSecrets.map((secret) => String(secret.key ?? "")));
+  /** Tools this agent could not use if it were published now, and why. */
+  const unusableTools = linkedTools.flatMap((tool) => {
+    if (tool.status && tool.status !== "active") return [{ tool, reason: toolStatusPresentation(tool.status).label }];
+    return groupProblems.some((problem) => problem.needsSetup && problem.toolIds.includes(tool.id)) ? [{ tool, reason: "Needs setup" }] : [];
+  });
+  /** Adds the secrets that the groups of these tools use to the form, so nobody has to link them by hand. */
+  const linkSecretsOfTools = (ids: number[], groups: any = toolGroups.data, options: Item[] = secrets.records) => {
+    const added = groupSecretsToLink(items(groups?.records) as ToolGroupWithTools[], ids, options, secretIds.map((secretId) => ({ id: secretId, envVarName: secretEnvVarNames[secretId] ?? "" })));
+    if (!added.length) return;
+    addAll(setSecretIds, added.map((secret) => secret.id));
+    addAll(setAutoLinkedSecretIds, added.map((secret) => secret.id));
+    setSecretEnvVarNames((current) => ({ ...current, ...Object.fromEntries(added.map((secret) => [secret.id, secret.envVarName])) }));
+    markError("secrets");
+  };
+  const onGroupConfigured = async (group: ToolGroupRecord) => {
+    // The secret may have been created just now, so both lists are loaded again first.
+    const [groups, options] = await Promise.all([toolGroups.refetch(), secrets.refetch()]);
+    const tools = (items(groups.data?.records) as ToolGroupWithTools[]).find((item) => item.id === group.id)?.tools ?? [];
+    linkSecretsOfTools(tools.map((tool) => tool.id).filter((toolId) => toolIds.includes(toolId)), groups.data, items(options.data?.records) as Item[]);
+  };
   const linkSecretsByKey = (keys: string[]) => {
     const found = secrets.records.filter((secret) => secret.key && keys.includes(secret.key));
     addAll(setSecretIds, found.map((secret) => secret.id));
@@ -888,7 +904,17 @@ export function AgentRegistryEditorPage() {
     onSwitch={(item, on) => setRequiresApprovalValues((current) => ({ ...current, [item.id]: on }))}
     onView={(item) => setPreview({ item, kind: "tool" })} onRemove={(toolId) => toggle(setToolIds, toolId)} onAdd={() => setAdding("tools")}
     editUrlFor={(item) => `${TOOL_EDITOR_PATH}/${item.id}`} createUrl={`${TOOL_EDITOR_PATH}/new`} createLabel="Build a tool"
-    notice={!secrets.isLoading && <GroupProblemNotices problems={groupProblems} availableSecretKeys={secrets.records.map((secret) => String(secret.key ?? ""))} onLink={linkSecretsByKey} onConfigure={setConfiguringGroup} manageUrl={SECRETS_LIST_PATH} />}
+    notice={!secrets.isLoading &&
+      <>
+        <LinkedSecretsNote
+          secretKeys={linkedSecrets.filter((secret) => autoLinkedSecretIds.includes(secret.id)).map((secret) => String(secret.key ?? ""))}
+          onView={() => openTab("settings.secrets")} onDismiss={() => setAutoLinkedSecretIds([])}
+        />
+        <GroupProblemNotices
+          problems={groupProblems} availableSecretKeys={secrets.records.map((secret) => String(secret.key ?? ""))}
+          onLink={linkSecretsByKey} onConfigure={setConfiguringGroup} manageUrl={SECRETS_LIST_PATH}
+        />
+      </>}
     warningFor={(item) => {
       const problem = groupProblems.find((entry) => entry.toolIds.includes(item.id));
       return problem && (problem.missingSecrets.length ? "Missing secret" : "Needs setup");
@@ -918,8 +944,11 @@ export function AgentRegistryEditorPage() {
         <CardHead icon={icon} title={label} sub={hint} />
         <div className="agent-ed__form">
         {isCliAgent && key === "fastModelKey" ? <span className="agent-hub__hint">Not used on the CLI: it runs the whole chat. On SolidX the agent uses the Fast model from LLM Engine Setup.</span> : <>
-        {isCliAgent ? <CliModelPicker value={value} providers={cliProviders?.enabled ?? []} onChange={(next) => { setter(next); markError(key); }} />
-          : <ModelPicker value={value} options={modelOptions} providers={providerOptions} providerConfig={aiConfig.providers ?? {}} onChange={(next) => { setter(next); markError(key); }} />}
+        {isCliAgent ? <CliModelPicker value={value} invalid={Boolean(errors[key])} providers={cliProviders?.enabled ?? []} onChange={(next) => { setter(next); markError(key); }} />
+          : <ModelPicker
+            value={value} invalid={Boolean(errors[key])} options={modelOptions} providers={providerOptions}
+            providerConfig={aiConfig.providers ?? {}} onChange={(next) => { setter(next); markError(key); }}
+          />}
         {errors[key] && <span className="agent-ed__error" role="alert">{errors[key]}</span>}
         {!isCliAgent && <div className="agent-ed__grid agent-ed__grid--3">{generationFields.filter(([field]) => field.endsWith(suffix)).map(([field, fieldLabel, max]) =>
           <EditorField label={fieldLabel} key={field} error={errors[field]}>
@@ -935,7 +964,12 @@ export function AgentRegistryEditorPage() {
     <div className="agent-hub__card">
       <CardHead title="Profile" sub="What people see in the agent list and the chat picker." />
       <div className="agent-ed__form">
-        <div className="agent-ed__icon-picker"><span className="agent-ed__avatar" aria-hidden="true"><SolidMaterialSymbol name={iconName.trim() || "smart_toy"} size={22} /></span><SolidIconPicker value={iconName} onChange={setIconName} /></div>
+        <div className="agent-ed__icon-picker">
+          <RemovableIcon label="Remove icon" onRemove={iconName.trim() ? () => setIconName("") : undefined}>
+            <span className="agent-ed__avatar" aria-hidden="true"><SolidMaterialSymbol name={iconName.trim() || "smart_toy"} size={22} /></span>
+          </RemovableIcon>
+          <SolidIconPicker removable={false} value={iconName} onChange={setIconName} />
+        </div>
         <div className="agent-ed__grid">
           <EditorField label="Title" required hint="The name people see." error={errors.title}><input className="agent-ed__input" value={title} aria-invalid={Boolean(errors.title)} onChange={(event) => { setTitle(event.target.value); markError("title"); }} /></EditorField>
           <EditorField label="Name" required hint="The unique id used by code and integrations." error={errors.name}><input className="agent-ed__input agent-ed__input--mono" value={name} aria-invalid={Boolean(errors.name)} onChange={(event) => { setName(event.target.value); markError("name"); }} /></EditorField>
@@ -1044,12 +1078,15 @@ export function AgentRegistryEditorPage() {
   const addDialogs = {
     tools: { title: `Add tools to ${displayTitle}`, meta: "Pick a whole tool group or single tools.", noun: "tool", mono: true, options: tools.records, linkedIds: toolIds,
       ...(toolGroups.data ? toolGroupPicker(items(toolGroups.data.records) as ToolGroupWithTools[]) : { groupOf: typeOf }),
-      createUrl: `${TOOL_EDITOR_PATH}/new`, onRefresh: () => { void tools.refetch(); void toolGroups.refetch(); }, onConfirm: (ids: number[]) => addAll(setToolIds, ids) },
+      createUrl: `${TOOL_EDITOR_PATH}/new`,
+      onRefresh: () => { void tools.refetch(); void toolGroups.refetch(); },
+      onConfirm: (ids: number[]) => { addAll(setToolIds, ids); linkSecretsOfTools(ids); } },
     skills: { title: `Add skills to ${displayTitle}`, meta: "Pick the know-how this agent can load.", noun: "skill", options: skills.records, linkedIds: skillIds, groupOf: typeOf,
       createUrl: `${SKILL_EDITOR_PATH}/new`, onRefresh: () => void skills.refetch(), onConfirm: (ids: number[]) => addAll(setSkillIds, ids) },
     roles: { title: "Add roles", meta: `Everyone in these roles can use ${displayTitle}.`, noun: "role", options: assignableRoles(roles.records), linkedIds: roleIds, groupOf: (item: Item) => item.module?.displayName ?? "Default",
       onRefresh: () => void roles.refetch(), onConfirm: (ids: number[]) => addAll(setRoleIds, ids) },
-    secrets: { title: "Link secrets", meta: "The agent's tools receive these as environment variables.", noun: "secret", options: secrets.records, linkedIds: secretIds, groupOf: () => "",
+    secrets: { title: "Link secrets", meta: "The agent's tools receive these as environment variables.", noun: "secret", verb: "Link" as const, codeOf: (item: Item) => String(item.key ?? ""),
+      options: [...secrets.records].sort((a, b) => itemLabel(a).localeCompare(itemLabel(b))), linkedIds: secretIds, groupOf: () => "",
       createUrl: "/admin/core/solid-core/secret/form/new", onRefresh: () => void secrets.refetch(), onConfirm: (ids: number[]) => {
         addAll(setSecretIds, ids);
         setSecretEnvVarNames((current) => ({ ...current, ...Object.fromEntries(secrets.records.filter((secret) => ids.includes(secret.id)).map((secret) => [secret.id, String(secret.key ?? secret.name ?? secret.displayName ?? "")])) }));
@@ -1061,9 +1098,6 @@ export function AgentRegistryEditorPage() {
   const content = <div className="agent-ed__body" key={activeArea.value}>
     <div className={`agent-ed__pane${activeSection.wide ? " agent-ed__pane--wide" : ""}`} role="tabpanel" aria-label={activeSection.label}>
       <div className="agent-ed__content" key={activeSection.value}>{activeSection.content()}</div>
-      {!record?.id ? <SaveBar text="This agent is not created yet" detail="It needs a title, name, module, instructions and models." saveLabel="Create agent" saving={saving} disabled={saveDisabled} onSave={() => void save()} />
-        : isDirty && <SaveBar text="Unsaved changes" detail={agentStatus === "active" ? "Saving moves this live agent back to draft until you publish it." : undefined} saveLabel="Save changes" saving={saving && !activating} disabled={saveDisabled || activating} onSave={() => void save()}
-          onDiscard={() => askToDiscard("Discard changes", discardChanges)} />}
     </div>
   </div>;
   return <main className="agent-editor agent-hub"><div className="agent-ed__main">
@@ -1077,8 +1111,23 @@ export function AgentRegistryEditorPage() {
       tabs={visibleAreas.map((area) => ({ value: area.value, label: area.label, problem: area.value !== activeArea.value && area.sections.some(hasProblem) }))} />
     <div className="agent-ed__actions">
       {auditVersion > 0 && !isDirty && !saving && !isFetching && <span className="agent-ed__saved" role="status"><Check size={13} aria-hidden="true" />Saved</span>}
+      {isDirty && !saving && <><span className="agent-ed__saved" role="status">Unsaved changes</span>
+        {agentStatus === "active" && <InfoTip label="saving a live agent">Saving moves this live agent back to draft until you publish it.</InfoTip>}</>}
       {record?.id && !showTestChat && <button type="button" className="agent-hub__btn agent-hub__btn--sm" onClick={() => { if (activeArea.value !== "build") openTab("build.instructions"); openAgentTest(); }}><FlaskConical size={13} />Test</button>}
-      {record?.id && (agentStatus !== "active" || isDirty) && <button type="button" className="agent-hub__btn agent-hub__btn--primary agent-hub__btn--sm" disabled={publishDisabled} title="Save and publish a new version" onClick={openActivateDialog}><Rocket size={13} />Publish</button>}
+      {isDirty && !saving && <button type="button" className="agent-hub__btn agent-hub__btn--ghost agent-hub__btn--sm" onClick={() => askToDiscard("Discard changes", discardChanges)}>Discard</button>}
+      {(id === "new" || record?.id) &&
+        <button
+          type="button" className="agent-hub__btn agent-hub__btn--primary agent-hub__btn--sm"
+          title={id === "new" || isDirty ? "Save (Ctrl or Cmd + S)" : "Nothing to save"}
+        disabled={saveDisabled || saving || activating || (id !== "new" && !isDirty)} aria-busy={saving && !activating} onClick={() => void save()}>{saving && !activating && <Spinner />}Save</button>}
+      {record?.id && (agentStatus !== "active" || isDirty) &&
+        <button
+          type="button" className={`agent-hub__btn agent-hub__btn--sm${isDirty ? "" : " agent-hub__btn--primary"}`}
+          disabled={publishDisabled} title="Save and publish a new version" onClick={openActivateDialog}
+        >
+          <Rocket size={13} />
+          Publish
+        </button>}
       {record?.id && <SolidDropdownMenu>
         <SolidDropdownMenuTrigger asChild><button type="button" className="agent-ed__icon-btn" aria-label="More actions"><Ellipsis size={16} /></button></SolidDropdownMenuTrigger>
         <SolidDropdownMenuContent align="end" className="agent-hub agent-ed__menu">
@@ -1103,7 +1152,7 @@ export function AgentRegistryEditorPage() {
       live={agentStatus === "active"} visible={showTestChat} maximized={testAgentWindowMode === "maximized"} publishDisabled={publishDisabled} onPublish={openActivateDialog}
       onMaximizedChange={(maximized) => { const mode = maximized ? "maximized" : "docked"; setTestAgentWindowMode(mode); writeTestAgentPrefs(record.id, { mode }); }}
       onClose={() => { setTestAgentOpen(false); writeTestAgentPrefs(record.id, { open: false }); }} />}
-    {configuringGroup && <ToolGroupConfigurationDialog group={configuringGroup} onClose={() => setConfiguringGroup(null)} onSaved={() => void toolGroups.refetch()} />}
+    {configuringGroup && <ToolGroupConfigurationDialog group={configuringGroup} onClose={() => setConfiguringGroup(null)} onSaved={() => void onGroupConfigured(configuringGroup)} />}
     {addDialog && <AddItemsDialog {...addDialog} onClose={() => setAdding(null)} />}
     {preview && <ResourcePreviewDialog item={preview.item} kind={preview.kind} onClose={() => setPreview(null)} />}
     {record?.id && isAdmin && <AgentOldDataCleanupDialog agentId={record.id} open={oldDataDialogOpen}
@@ -1123,8 +1172,17 @@ export function AgentRegistryEditorPage() {
         const saved = await save("active", includeVersionDetails ? { name: versionName.trim(), description: versionDescription.trim() } : {});
         setActivating(false);
         if (saved) setActivateDialogOpen(false);
-      }}>{activating || saving ? <Spinner /> : <Rocket size={14} />}{activationWaiting ? `Publish in ${activationRemainingSeconds}s` : "Publish"}</button></>}>
+      }}>{activating || saving ? <Spinner /> : <Rocket size={14} />}{activating ? "Publishing…" : activationWaiting ? `Publish in ${activationRemainingSeconds}s` : unusableTools.length ? "Publish anyway" : "Publish"}</button></>}>
       <p className="agent-ed__modal-text">This saves the agent as a new version and makes it available to people who have access.{isDirty ? " Your unsaved changes are included." : ""}{activationWaiting ? " The last save is still settling, so publishing opens in a few seconds." : ""}</p>
+      {unusableTools.length > 0 && <section className="agent-ed__publish-issues" aria-label="Tools that will not work">
+        <div className="agent-ed__publish-issues-head"><TriangleAlert size={14} aria-hidden="true" />
+          {unusableTools.length === 1 ? "1 tool will not work yet" : `${unusableTools.length} tools will not work yet`}</div>
+        <ul>{unusableTools.map(({ tool, reason }) => <li key={tool.id}>
+          <span className="agent-ed__mono-name" title={itemLabel(tool)}>{itemLabel(tool)}</span>
+          <span className="agent-hub__tag">{reason}</span>
+          <a className="agent-hub__btn agent-hub__btn--sm" href={toolProposalPath(tool.id)} target="_blank" rel="noopener noreferrer">Open tool</a>
+        </li>)}</ul>
+      </section>}
       <div className="agent-ed__setting agent-ed__setting--boxed"><div className="agent-ed__row-copy"><span className="agent-ed__setting-title">Name this version</span><span className="agent-hub__hint">Optional. Makes it easier to find later.</span></div>
         <EditorSwitch checked={includeVersionDetails} label="Name this version" onChange={setIncludeVersionDetails} /></div>
       {includeVersionDetails && <div className="agent-ed__modal-fields">

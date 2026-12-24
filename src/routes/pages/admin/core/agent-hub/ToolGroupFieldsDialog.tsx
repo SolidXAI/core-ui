@@ -6,10 +6,14 @@ import { errorMessage } from "../AgentToolActivationDialog";
 import { EditorModal, Spinner } from "./EditorKit";
 import { SchemaFieldsEditor } from "./SchemaFieldsEditor";
 import { valuesLostBySchemaChange } from "./toolGroupConfiguration";
-import { configurationFields, configurationValues, groupLabel, type ToolGroupRecord } from "./toolsHubData";
+import { configurationFields, configurationValues, groupLabel, recordFrom, type ConfigurationField, type ToolGroupRecord } from "./toolsHubData";
 
 /** Changes which settings a tool group asks for. Their values are filled in with ToolGroupConfigurationDialog. */
-export function ToolGroupFieldsDialog({ group, onClose, onSaved }: { group: ToolGroupRecord; onClose: () => void; onSaved: () => void }) {
+export function ToolGroupFieldsDialog({ group, onClose, onSaved, onApply }: {
+  group: ToolGroupRecord; onClose: () => void; onSaved?: () => void;
+  /** For a group that does not exist yet: takes the fields instead of saving them. */
+  onApply?: (fields: ConfigurationField[]) => void;
+}) {
   const dispatch = useDispatch();
   // The editor keeps the fields it opened with, even if the group is loaded again behind it.
   const [{ original, values }] = React.useState(() => ({ original: configurationFields(group), values: configurationValues(group) }));
@@ -26,11 +30,13 @@ export function ToolGroupFieldsDialog({ group, onClose, onSaved }: { group: Tool
   const save = async () => {
     if (saving) return;
     if (!isValid) { setShowErrors(true); return; }
+    if (onApply) { onApply(fields); onClose(); return; }
     setSaving(true);
     try {
-      await solidPatch(`/agent-tool-group/${group.id}`, { configurationSchema: JSON.stringify(fields) });
-      dispatch(showToast({ severity: "success", summary: "Fields saved", detail: "Restart running agents that use these tools to apply the change." }));
-      onSaved();
+      const updated = recordFrom(await solidPatch(`/agent-tool-group/${group.id}`, { configurationSchema: JSON.stringify(fields) }));
+      dispatch(showToast({ severity: "success", summary: "Fields saved", detail: updated?.configured === false ? "Now check the values and save them, so the tools can be published."
+        : "Restart running agents that use these tools to apply the change." }));
+      onSaved?.();
       onClose();
     } catch (error) {
       dispatch(showToast({ severity: "error", summary: "Fields not saved", detail: errorMessage(error) }));
@@ -38,7 +44,7 @@ export function ToolGroupFieldsDialog({ group, onClose, onSaved }: { group: Tool
     }
   };
 
-  return <EditorModal open title={`${groupLabel(group)} fields`} width="60rem" onClose={close}
+  return <EditorModal open title={`${groupLabel(group)} fields`} width="52rem" onClose={close}
     footer={leaving ? <><span className="agent-hub__meta tool-fields__leaving" role="alert">Discard your changes?</span>
       <button type="button" className="agent-hub__btn agent-hub__btn--ghost" onClick={() => setLeaving(false)}>Keep editing</button>
       <button type="button" className="agent-hub__btn agent-hub__btn--danger" onClick={onClose}>Discard changes</button></>

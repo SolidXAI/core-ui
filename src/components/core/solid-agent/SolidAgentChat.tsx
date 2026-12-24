@@ -40,7 +40,7 @@ import { useAgentChat } from "./useAgentChat";
 import { useAgentAuth } from "./useAgentAuth";
 import { AgentChatSurface, useChooseAnotherProvider } from "./AgentChatSurface";
 import { AgentSignIn } from "./AgentSignIn";
-import { signOutOfAgent } from "./client/agentAuth";
+import { clearAgentAuth, signOutOfAgent } from "./client/agentAuth";
 import { AgentModelIndicator, isVisionModel } from "./AgentModelIndicator";
 import { AgentContextPill } from "./AgentContextPill";
 import type { AgentModelAssignments } from "./types";
@@ -853,6 +853,7 @@ export function SolidAgentChat({
             setSelectedReasoning(nextReasoning ?? "");
             setIsFast(nextFast);
             setSelectedSpeed(nextSpeed ?? "standard");
+            await connectToLatestVersionIfStale();
             runtime?.newChat(providerId, targetModel, {
                 reasoning: nextReasoning,
                 fast: nextFast,
@@ -871,6 +872,16 @@ export function SolidAgentChat({
         }
     };
 
+    // Dropping the old login signs in again: the new token connects to a process on the latest version, and the
+    // current session is resumed there.
+    const connectToLatestVersion = () => clearAgentAuth(agentUrl);
+
+    // Checked again here because the message above the chat can be up to 30 seconds behind a publish.
+    const connectToLatestVersionIfStale = async () => {
+        const status = await fetchAgentConfigVersionStatus(agentUrl).catch(() => null);
+        if (status?.stale ?? staleAgentConfig) connectToLatestVersion();
+    };
+
     const handleStartNewChat = async () => {
         // The picked provider is turned off or not installed: no new chat on it (the server would refuse it). Pick
         // another provider from the menu next to New chat.
@@ -878,6 +889,7 @@ export function SolidAgentChat({
         setIsStartingNewChat(true);
         startingNewChatRef.current = true;
         try {
+            await connectToLatestVersionIfStale();
             runtime.newChat(selectedProvider, selectedModel, {
                 reasoning: selectedReasoning,
                 fast: isFast,
@@ -1803,7 +1815,9 @@ export function SolidAgentChat({
                 )}
                 {staleAgentConfig && (
                     <div className={styles.banner} role="status">
-                        This session is using an older agent configuration. Ask an administrator to restart the agent, then sign in again to load the latest version.
+                        <span>A new version of this agent is available.</span>
+                        <button type="button" className={styles.historyRetry} disabled={agent.working || !!review}
+                            onClick={connectToLatestVersion}>Click here to use it</button>
                     </div>
                 )}
                 {agent.historyLoadFailed && agent.connection === "open" && (

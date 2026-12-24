@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import qs from "qs";
-import { agentGroupProblems, checksumOf, envVarNameFor, groupImages, toolsToAdd, groupNameFrom, groupSetup, groupToolPath, groupSource, hubGroupsQuery, looseToolsQuery, recordFrom, sortedByName, toolGroupIdFromPath, toolGroupPicker, toolIdFromProposalPath } from "../src/routes/pages/admin/core/agent-hub/toolsHubData.ts";
+import { agentGroupProblems, checksumOf, envVarNameFor, groupImages, toolsToAdd, groupNameFrom, groupSecretsToLink, groupSetup, groupToolPath, groupSource, hubGroupsQuery, looseToolsQuery, missingSettings, recordFrom, sortedByName, toolGroupIdFromPath, toolAgentsQuery, toolDeleteSummary, toolGroupPicker, toolIdFromProposalPath } from "../src/routes/pages/admin/core/agent-hub/toolsHubData.ts";
 
 describe("tools hub data helpers", () => {
     it("calls a group curated when all its tools are built in", () => {
@@ -19,6 +19,22 @@ describe("tools hub data helpers", () => {
         const links = [{ agentRegistry: { id: 5 }, agentToolRegistry: { id: 1 } }, { agentRegistry: { id: 6 }, agentToolRegistry: { id: 2 } }, { agentRegistry: null }];
         assert.deepEqual(toolsToAdd(tools, links, 5).map((tool) => tool.id), [2]);
         assert.deepEqual(toolsToAdd(tools, links, 7).map((tool) => tool.id), [1, 2]);
+    });
+
+    it("asks for the agents of every tool being deleted", () => {
+        assert.deepEqual(qs.parse(toolAgentsQuery([4, 9])).filters, { agentToolRegistry: { id: { $in: ["4", "9"] } } });
+    });
+
+    it("names the tools and affected agents before a delete", () => {
+        const one = toolDeleteSummary([{ id: 1, name: "jira_search" }], [{ id: 5, name: "helper", title: "Helper", status: "active" }]);
+        assert.deepEqual(one, { title: "Delete tool?", tools: "jira_search", agentsIntro: "1 agent will lose this tool, and live ones go back to draft:", agents: "Helper" });
+        const agents = Array.from({ length: 10 }, (_, id) => ({ id, name: `a${id}`, status: "draft" }));
+        const many = toolDeleteSummary([{ id: 1, name: "x" }, { id: 2 }], agents);
+        assert.equal(many.title, "Delete 2 tools?");
+        assert.equal(many.tools, "x, tool #2");
+        assert.equal(many.agentsIntro, "10 agents will lose these tools:");
+        assert.equal(many.agents, "a0, a1, a2, a3, a4, a5, a6, a7 and 2 more");
+        assert.equal(toolDeleteSummary([{ id: 1, name: "x" }], []).agents, "");
     });
 
     it("hashes code like the API does", async () => {
@@ -49,13 +65,22 @@ describe("tools hub data helpers", () => {
         assert.deepEqual(filters("built-in", "mail", 0).slice(1), [{ type: { $eq: "solidx" } }, { $or: [{ name: { $containsi: "mail" } }, { description: { $containsi: "mail" } }] }]);
     });
 
-    it("reads the setup state from parsed or text configuration", () => {
+    it("takes the setup state from the API's flag", () => {
+        const schema = [{ name: "api_key", required: true }];
+        assert.equal(groupSetup({ configured: true }), "none");
+        assert.equal(groupSetup({ configurationSchema: "not json", configured: true }), "none");
+        assert.equal(groupSetup({ configurationSchema: schema, configured: false }), "needs-setup");
+        assert.equal(groupSetup({ configurationSchema: JSON.stringify(schema), configured: true }), "configured");
+    });
+
+    it("finds missing settings in parsed or text configuration", () => {
         const schema = [{ name: "api_key", required: true }, { name: "region", required: true, defaultValue: "eu" }];
-        assert.equal(groupSetup({}), "none");
-        assert.equal(groupSetup({ configurationSchema: "not json" }), "none");
-        assert.equal(groupSetup({ configurationSchema: schema }), "needs-setup");
-        assert.equal(groupSetup({ configurationSchema: JSON.stringify(schema), configurationValues: "{\"api_key\":\"x\"}" }), "configured");
-        for (const api_key of ["", "  ", [], null]) assert.equal(groupSetup({ configurationSchema: schema, configurationValues: { api_key } }), "needs-setup");
+        const missing = (group: Parameters<typeof missingSettings>[0]) => missingSettings(group).map((field) => field.name);
+        assert.deepEqual(missing({}), []);
+        assert.deepEqual(missing({ configurationSchema: "not json" }), []);
+        assert.deepEqual(missing({ configurationSchema: schema }), ["api_key"]);
+        assert.deepEqual(missing({ configurationSchema: JSON.stringify(schema), configurationValues: "{\"api_key\":\"x\"}" }), []);
+        for (const api_key of ["", "  ", [], null]) assert.deepEqual(missing({ configurationSchema: schema, configurationValues: { api_key } }), ["api_key"]);
     });
 
     it("does not require a setting the form hides", () => {
@@ -63,13 +88,13 @@ describe("tools hub data helpers", () => {
             { name: "authType", type: "selectionStatic", defaultValue: "basic" },
             { name: "email", required: true, visibleWhen: { authType: "basic" } },
         ];
-        assert.equal(groupSetup({ configurationSchema: schema }), "needs-setup");
-        assert.equal(groupSetup({ configurationSchema: schema, configurationValues: { authType: "oauth" } }), "configured");
+        assert.equal(missingSettings({ configurationSchema: schema }).length, 1);
+        assert.equal(missingSettings({ configurationSchema: schema, configurationValues: { authType: "oauth" } }).length, 0);
     });
 
     it("finds the group secrets an agent cannot use yet", () => {
         const jira = {
-            id: 5, name: "jira", tools: [{ id: 51 }, { id: 52 }],
+            id: 5, name: "jira", configured: true, tools: [{ id: 51 }, { id: 52 }],
             configurationSchema: JSON.stringify([{ name: "token", type: "secret", required: true }, { name: "note", type: "shortText" }]),
             configurationValues: JSON.stringify({ token: "$JIRA_TOKEN", note: "$5 plan" }),
         };
@@ -78,7 +103,7 @@ describe("tools hub data helpers", () => {
         assert.deepEqual(summary([jira], [52, 99], []), [{ toolIds: [52], missingSecrets: ["JIRA_TOKEN"], needsSetup: false }]);
         assert.deepEqual(summary([jira], [52], ["JIRA_TOKEN"]), []);
         assert.deepEqual(summary([jira], [99], []), []);
-        assert.deepEqual(summary([{ ...jira, configurationValues: null }], [51], []), [{ toolIds: [51], missingSecrets: [], needsSetup: true }]);
+        assert.deepEqual(summary([{ ...jira, configured: false, configurationValues: null }], [51], []), [{ toolIds: [51], missingSecrets: [], needsSetup: true }]);
     });
 
     it("turns a secret key into a valid variable name", () => {
@@ -117,5 +142,18 @@ describe("tool group helpers", () => {
         const picker = toolGroupPicker([{ id: 4, name: "jira", title: "Jira", configurationSchema: '[{"name":"url","required":true}]', tools: [{ id: 1 }] }]);
         assert.deepEqual([1, 2].map((id) => picker.groupOf({ id })), ["4", "none"]);
         assert.deepEqual([picker.groupInfo("4").label, picker.groupInfo("4").tag, picker.groupInfo("none").label], ["Jira", "Needs setup", "Not in a group"]);
+    });
+
+    it("links the secrets of added tools once, under a free name", () => {
+        const schema = [{ name: "token", type: "secret" }];
+        const groups = [
+            { id: 1, name: "jira", configurationSchema: schema, configurationValues: { token: "$JIRA-KEY" }, tools: [{ id: 10 }] },
+            { id: 2, name: "slack", configurationSchema: schema, configurationValues: { token: "$SLACK" }, tools: [{ id: 20 }] },
+        ];
+        const secrets = [{ id: 1, key: "JIRA-KEY", status: "active" }, { id: 2, key: "SLACK", status: "inactive" }, { id: 3, key: "OTHER", status: "active" }];
+        assert.deepEqual(groupSecretsToLink(groups, [10], secrets, []), [{ id: 1, key: "JIRA-KEY", envVarName: "JIRA_KEY" }]);
+        assert.deepEqual(groupSecretsToLink(groups, [10], secrets, [{ id: 3, envVarName: "JIRA_KEY" }]), [{ id: 1, key: "JIRA-KEY", envVarName: "JIRA_KEY_2" }]);
+        assert.deepEqual(groupSecretsToLink(groups, [10], secrets, [{ id: 1, envVarName: "X" }]), []);
+        assert.deepEqual(groupSecretsToLink(groups, [20], secrets, []), []);
     });
 });

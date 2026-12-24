@@ -1,13 +1,16 @@
 import React from "react";
 import qs from "qs";
+import { useDispatch } from "react-redux";
 import { useNavigate, useSearchParams } from "react-router";
 import { Plus, Search, Sparkles, Wrench } from "lucide-react";
 import { createSolidEntityApi } from "../../../../../redux/api/solidEntityApi";
+import { solidPatch } from "../../../../../http/solidHttp";
 import { SolidMaterialSymbol } from "../../../../../components/common/SolidMaterialSymbol";
+import { AgentToolActivationDialog } from "../AgentToolActivationDialog";
 import { EmptyState, Segmented } from "./EditorKit";
 import { SetupPill, ToolGroupConfigurationDialog } from "./ToolGroupConfigurationDialog";
 import { ToolGroupIcon } from "./ToolGroupIcon";
-import { sourceLabel, ToolGroupPanel, ToolsPanel } from "./ToolGroupPanel";
+import { sourceLabel, ToolGroupPanel, ToolsPanel, type FailedPublish, type ToolProgress } from "./ToolGroupPanel";
 import {
   countLabel, groupLabel, hubGroupsQuery, HUB_CONFIGURED, HUB_PAGE_SIZE, HUB_TEAM, looseToolsQuery, recordFrom,
   sortedByName, TOOL_GROUP_NEW_PATH, TOOL_SOURCE_TABS, toolProposalPath, TOOLS_HUB_SAMPLE_PROMPTS,
@@ -18,6 +21,7 @@ import "./agentHub.css";
 import "./agentEditor.css";
 import "./toolsHub.css";
 
+const agentToolApi = createSolidEntityApi("agentTool");
 const toolApi = createSolidEntityApi("agentToolRegistry");
 const groupApi = createSolidEntityApi("agentToolGroup");
 const categoryApi = createSolidEntityApi("agentToolCategory");
@@ -120,7 +124,25 @@ export default function ToolsHubPage() {
   const openedGroup = groupApi.useGetSolidEntityByIdQuery({ id: Number(openKey), qs: GROUP_QUERY }, { ...FRESH, skip: !Number(openKey) || !groups.data || Boolean(listedGroup) });
   const openGroup = listedGroup ?? (Number(openKey) ? recordFrom(openedGroup.currentData) as ToolGroupWithTools | undefined : undefined);
   const [configuring, setConfiguring] = React.useState<ToolGroupRecord | null>(null);
-  const refreshGroups = () => { void groups.refetch(); if (openGroup && !listedGroup) void openedGroup.refetch(); };
+  const dispatch = useDispatch();
+  const [toolProgress, setToolProgress] = React.useState<ToolProgress>({});
+  const reportProgress = (toolId: number, next: ToolProgress[number]) => setToolProgress((current) => ({ ...current, [toolId]: next }));
+  // Several tools can fail at once. Their dialogs open one after another.
+  const [failedPublishes, setFailedPublishes] = React.useState<FailedPublish[]>([]);
+  const failedPublish = failedPublishes[0];
+  const mounted = React.useRef(true);
+  React.useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const showFailedPublish = (failed: FailedPublish) => {
+    if (mounted.current) setFailedPublishes((current) => [...current.filter((item) => item.toolId !== failed.toolId), failed]);
+    return mounted.current;
+  };
+  const closeFailedPublish = () => {
+    setFailedPublishes((current) => current.slice(1));
+    void refreshGroups();
+    // Publishing moves live agents back to draft, which the open panel shows.
+    dispatch(agentToolApi.util.invalidateTags([{ type: "agentTool", id: "LIST" }]));
+  };
+  const refreshGroups = () => Promise.all([groups.refetch(), ...(openGroup && !listedGroup ? [openedGroup.refetch()] : [])]);
 
   const draftWithAi = () => {
     const text = prompt.trim();
@@ -200,9 +222,20 @@ export default function ToolsHubPage() {
         </>}
     </div></div>
 
-    {openGroup && <ToolGroupPanel key={openGroup.id} group={openGroup} onConfigure={() => setConfiguring(openGroup)} onChanged={refreshGroups} onClose={() => updateParams({ group: null })} />}
+    {openGroup &&
+      <ToolGroupPanel
+        key={openGroup.id} group={openGroup} progress={toolProgress} onProgress={reportProgress}
+        onPublishFailed={showFailedPublish} onConfigure={() => setConfiguring(openGroup)} onChanged={refreshGroups}
+        onClose={() => updateParams({ group: null })}
+      />}
     {openKey === BUILT_IN && builtInTools.data && <ToolsPanel icon={<span className="agent-hub__icon-tile agent-hub__icon-tile--lg" aria-hidden="true"><SolidMaterialSymbol name="inventory_2" size={22} /></span>} title="Built-in tools" meta="Curated"
       description="Tools that come with SolidX and have no group yet." tools={builtInTools.data.records as ToolRecord[]} summary={String(builtInTools.data.records.length)} toolPath={(tool) => toolProposalPath(tool.id)} onClose={() => updateParams({ group: null })} />}
-    {configuring && <ToolGroupConfigurationDialog group={configuring} onClose={() => setConfiguring(null)} onSaved={refreshGroups} />}
+    {configuring && <ToolGroupConfigurationDialog group={configuring} onClose={() => setConfiguring(null)} onSaved={() => void refreshGroups()} />}
+    {failedPublish && !configuring && <AgentToolActivationDialog key={failedPublish.toolId} open {...failedPublish}
+      onOpenChange={(open) => { if (!open) closeFailedPublish(); }} onFailed={(reason) => reportProgress(failedPublish.toolId, { error: reason })}
+      onActivated={async () => {
+        await solidPatch(`/agent-tool-registry/${failedPublish.toolId}`, { status: "active", checksum: failedPublish.checksum });
+        reportProgress(failedPublish.toolId, undefined);
+      }} />}
   </main>;
 }

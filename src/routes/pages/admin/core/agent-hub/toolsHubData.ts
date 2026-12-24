@@ -2,7 +2,6 @@
 import qs from "qs";
 
 export const TOOLS_HUB_PATH = "/admin/core/solid-core/agent-tool-group/hub";
-export const TOOL_CATEGORIES_LIST_PATH = "/admin/core/solid-core/agent-tool-category/list";
 export const SECRETS_LIST_PATH = "/admin/core/solid-core/secret/list";
 export const toolEditorPath = (id: number | string) => `/admin/core/solid-core/agent-tool-registry/editor/${id}`;
 
@@ -34,7 +33,10 @@ export const groupNameFrom = (title: string) => title.trim().toLowerCase().repla
 export type NamedRecord = { id: number; name?: string };
 export type ToolGroupRecord = NamedRecord & {
   title?: string; description?: string | null; iconName?: string | null;
-  configurationSchema?: unknown; configurationValues?: unknown; categories?: NamedRecord[]; proposalSessionId?: string | null;
+  configurationSchema?: unknown; configurationValues?: unknown;
+  /** Set by the API whenever the settings or their values are saved. */
+  configured?: boolean | null;
+  categories?: NamedRecord[]; proposalSessionId?: string | null;
   /** Uploaded files by field, sent when a query asks for them with `populateMedia`. */
   _media?: { image?: { id: number; _full_url?: string }[] };
 };
@@ -128,13 +130,10 @@ export function missingSettings(group: Pick<ToolGroupRecord, "configurationSchem
   });
 }
 
-/**
- * Compares the group's schema with its saved values, so it is never stored and cannot go out of date. "configured" means every
- * required setting that applies has a value or a default. It does not say the values work. "none" means the group has no settings.
- */
-export function groupSetup(group: Pick<ToolGroupRecord, "configurationSchema" | "configurationValues">): "none" | "configured" | "needs-setup" {
+/** The API's `configured` flag, which also decides whether tools can be published. "none" means the group has no settings. */
+export function groupSetup(group: Pick<ToolGroupRecord, "configurationSchema" | "configured">): "none" | "configured" | "needs-setup" {
   if (!configurationFields(group).length) return "none";
-  return missingSettings(group).length ? "needs-setup" : "configured";
+  return group.configured ? "configured" : "needs-setup";
 }
 
 /** Keys of the Secrets a group's saved settings refer to: a `secret` setting holds "$" plus the key. */
@@ -175,6 +174,25 @@ export function agentGroupProblems(groups: ToolGroupWithTools[], toolIds: number
 
 /** A valid environment variable name for a secret key, e.g. "jira-token" becomes "jira_token". */
 export const envVarNameFor = (secretKey: string) => secretKey.replace(/[^A-Za-z0-9_]/g, "_").replace(/^(?=\d)/, "_");
+
+export type SecretRecord = { id: number; key?: string; status?: string };
+export type SecretLink = { id: number; key: string; envVarName: string };
+
+/**
+ * The secrets to link along with tools added to an agent: those the tools' groups use and the agent does not have yet.
+ * Missing and inactive ones are left out, because an agent cannot start with those.
+ */
+export function groupSecretsToLink(groups: ToolGroupWithTools[], toolIds: number[], secrets: SecretRecord[], linked: { id: number; envVarName: string }[]): SecretLink[] {
+  const keys = new Set(groups.filter((group) => (group.tools ?? []).some((tool) => toolIds.includes(tool.id))).flatMap(groupSecretKeys));
+  const usedNames = new Set(linked.map((link) => link.envVarName));
+  return secrets.filter((secret) => secret.key && keys.has(secret.key) && secret.status === "active" && !linked.some((link) => link.id === secret.id)).map((secret) => {
+    const base = envVarNameFor(secret.key!);
+    let envVarName = base;
+    for (let count = 2; usedNames.has(envVarName); count += 1) envVarName = `${base}_${count}`;
+    usedNames.add(envVarName);
+    return { id: secret.id, key: secret.key!, envVarName };
+  });
+}
 
 const byText = (left?: string | null, right?: string | null) => String(left ?? "").localeCompare(String(right ?? ""));
 
@@ -219,6 +237,26 @@ export const toolsToAdd = (tools: ToolRecord[], links: ToolLink[], agentId: numb
 /** The agents behind a list of agent tool links. An agent has one link per tool; it is listed once. */
 export const agentsFromLinks = (links: { agentRegistry?: LinkedAgent | null }[] = []): LinkedAgent[] =>
   Array.from(new Map(links.flatMap((link) => link.agentRegistry ? [[link.agentRegistry.id, link.agentRegistry] as const] : [])).values());
+
+/** The links between these tools and the agents that use them. */
+export const toolAgentsQuery = (toolIds: number[]): string => qs.stringify({
+  offset: 0, limit: 1000, filters: { agentToolRegistry: { id: { $in: toolIds } } }, populate: ["agentRegistry"],
+}, { encodeValuesOnly: true });
+
+/** Names in one sentence, cut short when there are many. */
+const nameList = (names: string[], max = 8) => names.length > max ? `${names.slice(0, max).join(", ")} and ${names.length - max} more` : names.join(", ");
+
+/** What the confirmation says before tools are deleted. `agents` is empty when no agent uses them. */
+export function toolDeleteSummary(tools: NamedRecord[], agents: LinkedAgent[]) {
+  const many = tools.length > 1;
+  const hasLive = agents.some((agent) => agent.status === "active");
+  return {
+    title: many ? `Delete ${tools.length} tools?` : "Delete tool?",
+    tools: nameList(tools.map((tool) => tool.name?.trim() || `tool #${tool.id}`)),
+    agentsIntro: `${countLabel(agents.length, "agent")} will lose ${many ? "these tools" : "this tool"}${hasLive ? ", and live ones go back to draft" : ""}:`,
+    agents: nameList(agents.map((agent) => agent.title?.trim() || agent.name || `agent #${agent.id}`)),
+  };
+}
 
 /** The checksum the API compares before it checks or publishes a tool. */
 export async function checksumOf(source: string): Promise<string> {

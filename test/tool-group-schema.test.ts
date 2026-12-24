@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 
 // The app's bundler adds file extensions; plain Node needs them added here.
-registerHooks({ resolve: (name, context, next) => next(["./toolsHubData", "./toolGroupConfiguration"].includes(name) ? `${name}.ts` : name, context) });
-const { emptyRow, fieldFrom, fieldTypeLabel, keyFromLabel, rowErrors, rowFrom, withoutRow, withType } = await import("../src/routes/pages/admin/core/agent-hub/toolGroupSchema.ts");
+registerHooks({ resolve: (name, context, next) => next(name.startsWith("./tool") ? `${name}.ts` : name, context) });
+const { canBeReadOnly, emptyRow, fieldFrom, fieldTypeLabel, keyFromLabel, rowErrors, rowFrom, withoutOption, withoutRow, withOption, withReadOnly, withType } = await import("../src/routes/pages/admin/core/agent-hub/toolGroupSchema.ts");
 
 const fields = [
     { name: "baseUrl", displayName: "Jira URL", type: "shortText", required: true, placeholder: "https://acme.test", regexPattern: "^https://" },
@@ -37,23 +37,35 @@ describe("tool group field editor", () => {
         assert.deepEqual(errorsOf(rows).map((errors) => Boolean(errors.displayName)), [true, true, true, true, true, false]);
     });
 
-    it("checks choices", () => {
-        const choice = rowFrom(fields[1]);
-        const withChoices = (...choices: [string, string][]) => ({ ...choice, choices: choices.map(([value, label], id) => ({ id, value, label, isNew: false })) });
-        assert.deepEqual(fieldFrom(withChoices(["basic", "Basic"], ["oauth", "oauth"], [" ", ""])).selectionStaticValues, ["basic:Basic", "oauth"]);
-        for (const row of [withChoices(), withChoices(["", "Basic"]), withChoices(["a:b", "x"]), withChoices(["a", "A"], ["a", "B"])]) assert.ok(errorsOf([row])[0].choices);
-        assert.ok(errorsOf([withChoices(["oauth", ""])])[0].defaultValue);
+    it("adds options one by one", () => {
+        const empty = rowFrom({ name: "style", displayName: "Style", type: "selectionStatic" });
+        assert.ok(errorsOf([empty])[0].options);
+        const row = [" Plain ", "plain", "", ":", "Rich, long", "OAuth: v2"].reduce(withOption, empty);
+        assert.deepEqual(fieldFrom(row).selectionStaticValues, ["Plain", "Rich, long", "OAuth v2:OAuth: v2"]);
+        assert.deepEqual(errorsOf([row]), [{}]);
     });
 
-    it("checks defaults", () => {
-        const size = rowFrom(fields[3]);
-        assert.ok(errorsOf([{ ...size, defaultInput: "500" }])[0].defaultValue);
-        assert.equal(fieldFrom({ ...size, defaultInput: "20" }).defaultValue, 20);
-        assert.equal("defaultValue" in fieldFrom({ ...size, defaultInput: "" }), false);
-        const onOff = rowFrom({ name: "debug", displayName: "Debug", type: "boolean" });
-        assert.equal("defaultValue" in fieldFrom({ ...onOff, defaultInput: false }), false);
-        assert.equal(fieldFrom({ ...onOff, defaultInput: true }).defaultValue, true);
-        assert.equal(fieldFrom({ ...rowFrom({ ...onOff.field, defaultValue: true }), defaultInput: false }).defaultValue, false);
+    it("removes an option, also from the default", () => {
+        const row = withoutOption(rowFrom(fields[1]), 0);
+        assert.deepEqual([row.field.selectionStaticValues, "defaultValue" in fieldFrom(row)], [["oauth:OAuth"], false]);
+        assert.equal(fieldFrom(withoutOption(rowFrom(fields[1]), 1)).defaultValue, "basic");
+        const several = rowFrom({ ...fields[1], isMultiSelect: true, defaultValue: ["basic", "oauth"] });
+        assert.deepEqual(fieldFrom(withoutOption(several, 0)).defaultValue, ["oauth"]);
+        assert.ok(errorsOf([withoutOption(withoutOption(several, 0), 0)])[0].options);
+    });
+
+    it("wants a valid value for a read-only field", () => {
+        const url = withReadOnly(rowFrom(fields[0]), true);
+        assert.equal(url.field.required, undefined);
+        assert.ok(errorsOf([url])[0].fixedValue);
+        assert.ok(errorsOf([{ ...url, fixedInput: "  " }])[0].fixedValue);
+        assert.equal(fieldFrom({ ...url, fixedInput: "v2" }).defaultValue, "v2");
+        const size = withReadOnly(rowFrom(fields[3]), true);
+        assert.ok(errorsOf([{ ...size, fixedInput: "500" }])[0].fixedValue);
+        assert.equal(fieldFrom({ ...size, fixedInput: "20" }).defaultValue, 20);
+        const onOff = withReadOnly(rowFrom({ name: "debug", displayName: "Debug", type: "boolean" }), true);
+        assert.deepEqual([fieldFrom(onOff).defaultValue, errorsOf([onOff])[0]], [false, {}]);
+        assert.deepEqual(["shortText", "secret", "selectionStatic"].map((type) => canBeReadOnly({ name: "a", type })), [true, false, false]);
     });
 
     it("drops the rules of the old type", () => {

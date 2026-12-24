@@ -12,6 +12,7 @@ import { useSearchParams } from "../../hooks/useSearchParams";
 import { env } from "../../adapters/env";
 import { normalizeAssetUrl } from "../../helpers/assetUrl";
 import { getMenuContextForActiveRoute, resolveRetainedModelViewRoute } from "../../helpers/modelViewPersistence";
+import { firstMenuPath } from "../../helpers/menuLandingPath";
 import type { MenuItemIconSource } from "../../helpers/menuItemIcons";
 import { SolidMenuItemIcon } from "./SolidMenuItemIcon";
 
@@ -440,19 +441,35 @@ const AppSidebar = () => {
                             )}
                         </button>
 
-                        {workspaceOpen && !isSidebarContentCollapsed && (
-                            <div className="solid-workspace-menu">
-                                {workspaces.map((workspace) => (
-                                    <button
-                                        type="button"
-                                        key={workspace.key || workspace.title}
-                                        className={`solid-workspace-item ${workspace.key === selectedWorkspace?.key ? "is-active" : ""}`}
-                                        onClick={() => selectWorkspace(workspace)}
-                                    >
-                                        <WorkspaceIcon workspace={workspace} className="solid-workspace-item-avatar" />
-                                        <span className="solid-workspace-item-label">{workspace.title}</span>
-                                    </button>
-                                ))}
+                        {/* Stays mounted while closed: an editor with unsaved changes asks first, then clicks the same link again. */}
+                        {!isSidebarContentCollapsed && (
+                            <div className="solid-workspace-menu" style={workspaceOpen ? undefined : { display: "none" }}>
+                                {workspaces.map((workspace) => {
+                                    const isSelected = workspace.key === selectedWorkspace?.key;
+                                    const landingPath = isSelected ? undefined : firstMenuPath(workspace.children);
+                                    const itemKey = workspace.key || workspace.title;
+                                    const className = `solid-workspace-item ${isSelected ? "is-active" : ""}`;
+                                    const content = (
+                                        <>
+                                            <WorkspaceIcon workspace={workspace} className="solid-workspace-item-avatar" />
+                                            <span className="solid-workspace-item-label">{workspace.title}</span>
+                                        </>
+                                    );
+                                    return landingPath ? (
+                                        <SolidLink
+                                            key={itemKey}
+                                            href={resolveRetainedModelViewRoute(landingPath)}
+                                            className={className}
+                                            onClick={() => selectWorkspace(workspace)}
+                                        >
+                                            {content}
+                                        </SolidLink>
+                                    ) : (
+                                        <button type="button" key={itemKey} className={className} onClick={() => selectWorkspace(workspace)}>
+                                            {content}
+                                        </button>
+                                    );
+                                })}
                             </div>
                         )}
                     </div>

@@ -1,3 +1,4 @@
+import { SolidDeleteDialog } from "../common/SolidDeleteDialog";
 import { useSession } from '../../../hooks/useSession'
 import { getFormViewPermissionNames, permissionExpression } from "../../../helpers/permissions";
 import { createSolidEntityApi } from "../../../redux/api/solidEntityApi";
@@ -50,7 +51,7 @@ import { normalizeSolidFormActionPath } from "../../../helpers/routePaths";
 import { showToast } from "../../../redux/features/toastSlice";
 import { closePopup, openPopup, PopupEvent } from "../../../redux/features/popupSlice";
 import { useDispatch } from "react-redux";
-import { SolidButton, SolidConfirmDialog } from "../../shad-cn-ui";
+import { SolidButton } from "../../shad-cn-ui";
 import {
     SolidDialog,
     SolidDialogBody,
@@ -2121,7 +2122,9 @@ const SolidFormView = (params: SolidFormViewProps) => {
                     </div>
                 }
 
-                <SolidConfirmDialog
+                <SolidDeleteDialog
+                    modelName={params.modelName}
+                    records={[solidFormViewData?.data]}
                     open={isDeleteDialogVisible}
                     onCancel={onDeleteClose}
                     onConfirm={() => handleDeleteEntity()}

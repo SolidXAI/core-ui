@@ -1,7 +1,7 @@
 import React from "react";
 import { useDispatch } from "react-redux";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { CalendarClock, ChevronRight, FlaskConical, MessagesSquare, Pencil, Plus, Rocket, X } from "lucide-react";
+import { CalendarClock, ChevronRight, FlaskConical, MessagesSquare, PencilLine, Plus, Rocket, X } from "lucide-react";
 import { createSolidEntityApi } from "../../../../../redux/api/solidEntityApi";
 import { solidPatch, solidPost } from "../../../../../http/solidHttp";
 import { showToast } from "../../../../../redux/features/toastSlice";
@@ -13,12 +13,13 @@ import { AgentHubModuleField, agentHubModuleFrom, agentHubModulePayload } from "
 import { AgentHubTagsField, agentHubTagsFrom, agentHubTagsPayload } from "../AgentHubTagsField";
 import { SolidIconPicker, SolidTabGroup } from "../../../../../components/shad-cn-ui";
 import { AddItemsDialog, EditorField, itemLabel, PromptEditor, resourceTypeLabel, type EditorItem, type PromptReference } from "./AgentEditorParts";
-import { EditorModal, SidePanel, Spinner } from "./EditorKit";
+import { PageTopBar, RemovableIcon, BlueprintSection, EditorModal, SidePanel, SkeletonLines, Spinner, WorkingStatus } from "./EditorKit";
 import { toolGroupPicker, type ToolGroupWithTools } from "./toolsHubData";
 import {
-  AGENT_HUB_PATH, agentEditorPath, agentProposalPath, agentStatusPresentation, assignableRoles, isAdminRole, proposalIdFromPath, shortModelLabel,
+  AGENT_HUB_PATH, agentEditorPath, agentProposalPath, agentStatusPresentation, assignableRoles, isAdminRole, proposalIdFromPath, relativeTime, shortModelLabel,
   summarizeSystemPrompt,
 } from "./agentHubData";
+import { LinkedSecretsNote, linkGroupSecrets } from "./agentSecretLinks";
 import { FRESH } from "./freshOnOpen";
 import "./agentHub.css";
 
@@ -67,45 +68,12 @@ function recordFrom(value: any): any {
   return undefined;
 }
 
-function relativeTime(value: string | undefined): string {
-  const time = value ? Date.parse(value) : NaN;
-  if (!Number.isFinite(time)) return "just now";
-  const seconds = Math.max(0, Math.round((Date.now() - time) / 1000));
-  if (seconds < 45) return "just now";
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours} h ago`;
-  return new Date(time).toLocaleDateString();
-}
-
 function errorMessage(error: any): string {
   const value = error?.response?.data?.message ?? error?.data?.message ?? error?.message;
   return Array.isArray(value) ? value.join("; ") : typeof value === "string" ? value : "Something went wrong.";
 }
 
 const linkName = (item?: Named) => item?.name ?? item?.displayName ?? (item ? `#${item.id}` : "");
-
-function SkeletonLines({ count = 2 }: { count?: number }) {
-  return <div style={{ display: "flex", flexDirection: "column", gap: 8 }} aria-hidden="true">
-    {Array.from({ length: count }, (_, index) => <span key={index} className="agent-proposal__skeleton" style={{ width: `${82 - index * 22}%` }} />)}
-  </div>;
-}
-
-function BlueprintSection({ label, count, action, disabled, children }: {
-  label: string; count?: number; action?: { label: string; onClick?: () => void; title?: string }; disabled?: boolean; children: React.ReactNode;
-}) {
-  return <div className={`agent-proposal__section${disabled ? " agent-proposal__section--disabled" : ""}`}>
-    <div className="agent-proposal__section-head">
-      <span className="agent-hub__label">{label}</span>
-      {action && <button type="button" className="agent-hub__btn agent-hub__btn--ghost agent-hub__btn--xs" disabled={disabled || !action.onClick} title={action.title} onClick={action.onClick}>
-        <Pencil size={13} aria-hidden="true" />{action.label}
-      </button>}
-      {count !== undefined && <span className="agent-hub__hint">{count}</span>}
-    </div>
-    {children}
-  </div>;
-}
 
 function LinkChip({ icon, name, mono = false, title, tag, busy, onRemove }: {
   icon: string; name: string; mono?: boolean; title?: string; tag?: string; busy: boolean; onRemove?: () => void;
@@ -220,7 +188,12 @@ function IdentitySidePanel(props: PanelProps) {
   return <><SidePanel title="Identity" meta="How people see and find this agent" onClose={panel.close}
     footer={panel.footer("Models and limits can be changed after you publish the agent.", !form.title.trim() || !form.name.trim() || !form.module || creatingTag, submit)}>
     <div className="agent-ed__form">
-      <div className="agent-ed__icon-picker"><span className="agent-ed__avatar" aria-hidden="true"><SolidMaterialSymbol name={form.iconName.trim() || "smart_toy"} size={22} /></span><SolidIconPicker value={form.iconName} onChange={(iconName: string) => set({ iconName })} /></div>
+      <div className="agent-ed__icon-picker">
+        <RemovableIcon label="Remove icon" onRemove={form.iconName.trim() ? () => set({ iconName: "" }) : undefined}>
+          <span className="agent-ed__avatar" aria-hidden="true"><SolidMaterialSymbol name={form.iconName.trim() || "smart_toy"} size={22} /></span>
+        </RemovableIcon>
+        <SolidIconPicker removable={false} value={form.iconName} onChange={(iconName: string) => set({ iconName })} />
+      </div>
       <EditorField label="Title" required hint="The name people see."><input className="agent-ed__input" data-autofocus value={form.title} aria-invalid={!form.title.trim()} onChange={(event) => set({ title: event.target.value })} /></EditorField>
       <EditorField label="Name" required hint="The unique id used by code and integrations."><input className="agent-ed__input agent-ed__input--mono" value={form.name} aria-invalid={!form.name.trim()} onChange={(event) => set({ name: event.target.value })} /></EditorField>
       <EditorField label="Description" hint="One or two sentences on what the agent is for."><textarea className="agent-ed__input" rows={3} value={form.description} onChange={(event) => set({ description: event.target.value })} /></EditorField>
@@ -377,6 +350,8 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
   const [adding, setAdding] = React.useState<LinkKind | null>(null);
   const [busyLinks, setBusyLinks] = React.useState<string[]>([]);
   const [linking, setLinking] = React.useState(false);
+  /** Keys of the secrets that came along with tools added here. */
+  const [linkedSecretKeys, setLinkedSecretKeys] = React.useState<string[]>([]);
   const toolLibrary = toolApi.useGetSolidEntitiesQuery(TOOL_LIBRARY_QUERY, { skip: adding !== "tools", ...FRESH });
   const toolGroups = toolGroupApi.useGetSolidEntitiesQuery(TOOL_GROUPS_QUERY, { skip: adding !== "tools", ...FRESH });
   const skillLibrary = skillApi.useGetSolidEntitiesQuery(LIBRARY_QUERY, { skip: adding !== "skills", ...FRESH });
@@ -469,6 +444,14 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
         await linkKinds[kind].create(id).unwrap();
         lastChangeAt.current = Date.now();
       }
+      if (kind === "tools") {
+        const added = await linkGroupSecrets(agentId as number, ids).catch((error) => {
+          dispatch(showToast({ severity: "warn", summary: "Tools added without their secrets", detail: `${errorMessage(error)} Link them in the builder, under Secrets.` }));
+          return [];
+        });
+        if (added.length) lastChangeAt.current = Date.now();
+        setLinkedSecretKeys((current) => Array.from(new Set([...current, ...added.map((secret) => secret.key)])));
+      }
     } catch (error) {
       dispatch(showToast({ severity: "error", summary: `Some ${kind} were not added`, detail: errorMessage(error) }));
     } finally {
@@ -519,17 +502,22 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
 
   return (
     <main className="agent-hub agent-proposal">
-      <header className="agent-proposal__top">
+      <PageTopBar>
         <nav className="agent-proposal__crumbs" aria-label="Breadcrumb">
           <Link to={AGENT_HUB_PATH}>Agents</Link>
           <ChevronRight size={13} aria-hidden="true" />
           <b>{title || "New agent"}</b>
           {agent && <span className={`agent-hub__pill agent-hub__pill--${status.tone}`} style={{ marginLeft: 6 }}>{status.label}</span>}
         </nav>
-        <button type="button" className="agent-hub__btn agent-hub__btn--ghost agent-hub__btn--sm" style={{ marginLeft: "auto" }} onClick={() => navigate(agentEditorPath("new"))}>
-          Start blank instead
+        {working && <WorkingStatus />}
+        <button
+          type="button" className="agent-hub__btn agent-hub__btn--accent agent-hub__btn--sm"
+          style={{ marginLeft: working ? undefined : "auto" }} title="Create the agent yourself, without Solid Native"
+          onClick={() => navigate(agentEditorPath("new"))}
+        >
+          <PencilLine size={13} aria-hidden="true" />Start blank instead
         </button>
-      </header>
+      </PageTopBar>
 
       <div className="agent-proposal__body">
         <section className="agent-proposal__chat" aria-label="Solid Native conversation">
@@ -565,9 +553,9 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
           {alreadyCreated && <div className="agent-proposal__notice" role="status">
             This agent has already been created. <Link to={agentEditorPath(agentId as number)}>Open it in the editor</Link>
           </div>}
-          {isNew && turnEndedWithoutDraft && !working && <div className="agent-proposal__notice" role="status">
+          {isNew && turnEndedWithoutDraft && !working && <div className="agent-ed__callout is-warn" role="status"><span className="agent-ed__row-copy">
             Solid Native has not created the draft yet. Reply in the chat to answer its questions or ask it to create the draft.
-          </div>}
+          </span></div>}
 
           <div className="agent-hub__card agent-proposal__bp-card">
             <BlueprintSection label="Identity" action={{ label: "Edit", onClick: editable ? () => setPanel("identity") : undefined }}>
@@ -598,6 +586,7 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
                   onClick={() => setPanel("proposal-tools")}>View {toolLinks.length - LINK_PREVIEW_LIMIT} more</button>}
                 {editable && <button type="button" className="agent-hub__chip agent-proposal__chip-add" aria-haspopup="dialog" disabled={linking} onClick={() => setAdding("tools")}><Plus size={13} />Add tool</button>}
               </div> : <SkeletonLines count={1} />}
+              {agent && <LinkedSecretsNote secretKeys={linkedSecretKeys} onDismiss={() => setLinkedSecretKeys([])} />}
             </BlueprintSection>
 
             <BlueprintSection label="Skills" count={agent ? skillLinks.length : undefined}>

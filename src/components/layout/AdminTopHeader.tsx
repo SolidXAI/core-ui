@@ -160,6 +160,8 @@ export const AdminTopHeader = () => {
             </span>
           ))}
         </nav>
+        {/* A page can show its own breadcrumb and actions here, instead of adding a second row. */}
+        <div className="solid-admin-header-slot" />
 
         {/* <div className="solid-admin-header-actions">
           {isAdmin && isDev && !isStudioMode && (

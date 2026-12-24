@@ -48,6 +48,7 @@ function setup({ hub = false, available = true } = {}) {
     const ready = async () => { client.connect(); sockets.at(-1).open(); acknowledge(sockets.at(-1)); await settle(); };
     return { client, sockets, statuses, timers, ready, acknowledge, settle,
         authChanged: () => authListener(), authClears: () => authClears,
+        clearAuth() { url = null; authListener(); },
         newAuth() { url = 'wss://new-worker.example/ws/agent'; authListener(); },
         switchUser(id) { userId = id; authListener(); } };
 }
@@ -116,6 +117,31 @@ test('an unresponsive handshake times out into the blocker', () => {
     for (const callback of [...env.timers]) callback();
     assert.equal(env.statuses.at(-1), 'blocked');
     assert.equal(env.timers.size, 0);
+});
+
+test('dropping the login of a healthy chat resumes the same session on the new worker', async () => {
+    const env = setup();
+    await env.ready();
+    env.clearAuth();
+    assert.equal(env.sockets[0].readyState, 3);
+    env.newAuth();
+    env.sockets[1].open();
+    await env.settle();
+    assert.equal(env.sockets[1].sent[0].action, 'resume_session');
+    assert.equal(env.sockets[1].sent[0].session_id, 'session-1');
+});
+
+test('a new chat after dropping the login starts only on the new worker', async () => {
+    const env = setup();
+    await env.ready();
+    env.clearAuth();
+    env.client.newSession({ provider: 'solidx' });
+    assert.equal(env.sockets.length, 1);
+    env.newAuth();
+    env.sockets[1].open();
+    await env.settle();
+    assert.deepEqual(env.sockets[0].sent.map(frame => frame.action), ['resume_session']);
+    assert.deepEqual(env.sockets[1].sent.map(frame => frame.action), ['start_session']);
 });
 
 test('worker migration defers credential refresh until Resume and accepts a fresh bootstrap', async () => {

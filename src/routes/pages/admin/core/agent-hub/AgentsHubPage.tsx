@@ -154,7 +154,7 @@ export default function AgentsHubPage() {
             <h1 className="agent-hub-page__title">Agents</h1>
             <p className="agent-hub__meta">Your agents, and a fast way to make a new one.</p>
           </div>
-          <button type="button" className="agent-hub__btn agent-hub__btn--primary agent-hub__btn--sm" onClick={() => navigate(agentEditorPath("new"))}>
+          <button type="button" className="agent-hub__btn agent-hub__btn--primary agent-hub__btn--sm" onClick={() => navigate(AGENT_PROPOSAL_NEW_PATH)}>
             <Plus size={14} aria-hidden="true" />New agent
           </button>
         </div>

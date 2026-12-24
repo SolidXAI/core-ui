@@ -1,4 +1,5 @@
 /** Pure helpers behind the tool group configuration form. */
+import { isPastedSecret } from "./toolGroupSecrets";
 import { isBlank, isFieldVisible, type ConfigurationField } from "./toolsHubData";
 
 /** What the inputs hold: text for most types, a boolean for a switch, a list for several choices. */
@@ -34,6 +35,11 @@ export const draftFrom = (fields: ConfigurationField[], values: Record<string, u
 
 export function readInput(field: ConfigurationField, input: unknown): { value?: unknown; error?: string } {
   if (field.type === "boolean") return { value: input === true };
+  if (isPastedSecret(input)) {
+    const pasted = input.pasted.trim();
+    if (!pasted) return input.keep ? { value: input.keep } : {};
+    return matchesPattern(field, pasted) ? { value: { ...input, pasted } } : { error: field.regexPatternNotMatchingErrorMsg || "This does not have the expected format." };
+  }
   if (Array.isArray(input)) return input.length ? { value: input } : {};
   const text = String(input ?? "").trim();
   if (!text) return {};
@@ -99,14 +105,42 @@ export function describeSetting(field: ConfigurationField, values: Record<string
   return { text, state: saved ? "set" : "default" };
 }
 
-/** Labels of the settings whose saved value is removed when the schema changes. The API applies the same rule when it saves. */
-export function valuesLostBySchemaChange(current: ConfigurationField[], next: ConfigurationField[], values: Record<string, unknown>): string[] {
-  return current.filter((field) => {
+const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Whether the new schema sets a read-only value that was not there before. It replaces the one people filled in. */
+function isNewlyFixed(field: ConfigurationField, changed: ConfigurationField): boolean {
+  if (!changed.readonly || isBlank(changed.defaultValue)) return false;
+  return !field.readonly || !isSame(field.defaultValue, changed.defaultValue);
+}
+
+/** Whether a saved value can stay after its field changed. The API applies the same rule when it saves. */
+function stillFits(value: unknown, field: ConfigurationField, changed: ConfigurationField | undefined): boolean {
+  if (!changed || changed.type !== field.type) return false;
+  if (isNewlyFixed(field, changed)) return isSame(value, changed.defaultValue);
+  if (changed.type !== "selectionStatic") return true;
+  const offered = selectionOptions(changed).map((option) => option.value);
+  return [value].flat().every((item) => offered.includes(String(item)));
+}
+
+/** The fields that have a value, split by whether that value still fits the changed schema. */
+function sortBySchemaChange(current: ConfigurationField[], next: ConfigurationField[], values: Record<string, unknown>) {
+  const kept: ConfigurationField[] = [];
+  const lost: ConfigurationField[] = [];
+  for (const field of current) {
     const value = values[field.name];
-    if (isBlank(value)) return false;
+    if (isBlank(value)) continue;
     const changed = next.find((item) => item.name === field.name);
-    if (!changed || changed.type !== field.type) return true;
-    const offered = selectionOptions(changed).map((option) => option.value);
-    return changed.type === "selectionStatic" && ![value].flat().every((item) => offered.includes(String(item)));
-  }).map((field) => field.displayName || field.name);
+    (stillFits(value, field, changed) ? kept : lost).push(field);
+  }
+  return { kept, lost };
+}
+
+/** The values that still fit after the schema changed, for a group that is not saved yet. */
+export function valuesKeptBySchemaChange(current: ConfigurationField[], next: ConfigurationField[], values: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(sortBySchemaChange(current, next, values).kept.map((field) => [field.name, values[field.name]]));
+}
+
+/** Labels of the settings whose saved value is removed when the schema changes. */
+export function valuesLostBySchemaChange(current: ConfigurationField[], next: ConfigurationField[], values: Record<string, unknown>): string[] {
+  return sortBySchemaChange(current, next, values).lost.map((field) => field.displayName || field.name);
 }

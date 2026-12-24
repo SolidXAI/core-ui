@@ -5,24 +5,19 @@ import { isBlank, type ConfigurationField } from "./toolsHubData";
 /** The types offered for a field. */
 export const FIELD_TYPES: { value: string; label: string }[] = [
   { value: "shortText", label: "Text" }, { value: "decimal", label: "Number" }, { value: "boolean", label: "On or off" },
-  { value: "selectionStatic", label: "Choice" }, { value: "secret", label: "Secret" },
+  { value: "selectionStatic", label: "Dropdown" }, { value: "secret", label: "Secret" },
 ];
 /** Types a field can already have, for example when an agent made it. It keeps its type until somebody picks another. */
 const OTHER_TYPES: Record<string, string> = { longText: "Long text", email: "Email", int: "Whole number", date: "Date", datetime: "Date and time", json: "JSON" };
 export const fieldTypeLabel = (type = "shortText") => FIELD_TYPES.find((item) => item.value === type)?.label ?? OTHER_TYPES[type] ?? type;
 
-/** One choice of a `selectionStatic` field. */
-export type Choice = { id: number; value: string; label: string; isNew: boolean };
-/** A field while it is edited. `defaultInput` holds what was typed as the default, once somebody changes it. */
-export type FieldRow = { id: number; field: ConfigurationField; defaultInput?: unknown; choices: Choice[]; isNew: boolean };
-export type FieldErrors = Partial<Record<"displayName" | "choices" | "defaultValue", string>>;
+/** A field while it is edited. `fixedInput` holds what was typed as its read-only value, once somebody changes it. */
+export type FieldRow = { id: number; field: ConfigurationField; fixedInput?: unknown; isNew: boolean };
+export type FieldErrors = Partial<Record<"displayName" | "options" | "fixedValue", string>>;
 
 let nextId = 1;
-export const newChoice = (): Choice => ({ id: nextId++, value: "", label: "", isNew: true });
-export const rowFrom = (field: ConfigurationField, isNew = false): FieldRow => ({
-  id: nextId++, field, isNew, choices: selectionOptions(field).map((option) => ({ ...option, id: nextId++, isNew: false })),
-});
-export const emptyRow = () => rowFrom({ name: "", displayName: "", type: "shortText" }, true);
+export const rowFrom = (field: ConfigurationField, isNew = false): FieldRow => ({ id: nextId++, field, isNew });
+export const emptyRow = () => rowFrom({ name: "", displayName: "", type: "shortText", required: true }, true);
 
 /** The key tools read a setting by, made from its name when it is added: "API token" becomes "apiToken". It then stays, as tools rely on it. */
 export const keyFromLabel = (label: string) => (label.match(/[A-Za-z0-9]+/g) ?? [])
@@ -30,27 +25,48 @@ export const keyFromLabel = (label: string) => (label.match(/[A-Za-z0-9]+/g) ?? 
 
 /** Another type needs other rules, so those of the old type go. */
 export function withType(row: FieldRow, type: string): FieldRow {
-  const { defaultValue, selectionStaticValues, isMultiSelect, min, max, placeholder, regexPattern, regexPatternNotMatchingErrorMsg, ...field } = row.field;
-  return { id: row.id, isNew: row.isNew, field: { ...field, type }, choices: type === "selectionStatic" ? [newChoice(), newChoice()] : [] };
+  const { defaultValue, selectionStaticValues, isMultiSelect, min, max, placeholder, regexPattern, regexPatternNotMatchingErrorMsg, readonly, ...field } = row.field;
+  return { id: row.id, isNew: row.isNew, field: { ...field, type } };
 }
 
-/** The rules a default must follow. The format is only checked on what people fill in. */
-const defaultRules = (field: ConfigurationField): ConfigurationField => ({ ...field, regexPattern: undefined });
-/** What the input for the default shows. */
-export const defaultInputOf = (row: FieldRow) => row.defaultInput !== undefined ? row.defaultInput : toInput(row.field, row.field.defaultValue);
+/** A secret is always chosen with the values, and a dropdown with a fixed choice is a text. */
+export const canBeReadOnly = (field: ConfigurationField) => !["secret", "selectionStatic"].includes(field.type ?? "shortText");
+/** People cannot fill in a read-only field, so it is never required. */
+export function withReadOnly(row: FieldRow, readonly: boolean): FieldRow {
+  const field = { ...row.field, readonly: readonly || undefined, ...(readonly && { required: undefined }) };
+  // A switch always has a value, so what it shows is what is saved.
+  return { ...row, field, ...(readonly && field.type === "boolean" && isBlank(field.defaultValue) && { fixedInput: false }) };
+}
+
+/** Adds what was typed as an option. Tools get the same text; only a colon is left out, as it separates value and label in the schema. */
+export function withOption(row: FieldRow, typed: string): FieldRow {
+  const label = typed.trim();
+  const value = label.replace(/:/g, "").trim();
+  const isTaken = selectionOptions(row.field).some((option) => option.value === value || option.label.toLowerCase() === label.toLowerCase());
+  if (!value || isTaken) return row;
+  return { ...row, field: { ...row.field, selectionStaticValues: [...(row.field.selectionStaticValues ?? []), value === label ? value : `${value}:${label}`] } };
+}
+
+/** Removes an option, also from the default. */
+export function withoutOption(row: FieldRow, index: number): FieldRow {
+  const removed = selectionOptions(row.field)[index]?.value;
+  const { defaultValue, ...field } = row.field;
+  const left = Array.isArray(defaultValue) ? defaultValue.filter((value) => String(value) !== removed) : String(defaultValue) === removed ? undefined : defaultValue;
+  const hasDefault = !isBlank(left) && !(Array.isArray(left) && !left.length);
+  return { ...row, field: { ...field, ...(hasDefault && { defaultValue: left }), selectionStaticValues: (field.selectionStaticValues ?? []).filter((_, i) => i !== index) } };
+}
+
+/** The rules a fixed value must follow. The format is only checked on what people fill in. */
+const fixedRules = (field: ConfigurationField): ConfigurationField => ({ ...field, regexPattern: undefined });
+/** What the input for the read-only value shows. */
+export const fixedInputOf = (row: FieldRow) => row.fixedInput !== undefined ? row.fixedInput : toInput(row.field, row.field.defaultValue);
 
 /** The field a row stands for, as it is saved. */
 export function fieldFrom(row: FieldRow): ConfigurationField {
-  const { defaultValue, selectionStaticValues, ...rest } = row.field;
+  const { defaultValue, ...rest } = row.field;
   const field: ConfigurationField = { ...rest, name: rest.name.trim(), displayName: rest.displayName?.trim() };
-  if (field.type === "selectionStatic") {
-    field.selectionStaticValues = row.choices.map(({ value, label }) => ({ value: value.trim(), label: label.trim() })).filter(({ value, label }) => value || label)
-      .map(({ value, label }) => !label || label === value ? value : `${value}:${label}`);
-  }
-  const value = row.defaultInput === undefined ? defaultValue : readInput(defaultRules(field), row.defaultInput).value;
-  // A switch that is off is the same as no default.
-  const isUnchangedOff = value === false && defaultValue === undefined;
-  if (!isBlank(value) && !isUnchangedOff && field.type !== "secret") field.defaultValue = value;
+  const value = field.readonly && row.fixedInput !== undefined ? readInput(fixedRules(field), row.fixedInput).value : defaultValue;
+  if (!isBlank(value)) field.defaultValue = value;
   return field;
 }
 
@@ -63,19 +79,13 @@ export function rowErrors(rows: FieldRow[]): Map<number, FieldErrors> {
     const errors: FieldErrors = {};
     const isTaken = fields.some((other, i) => i !== index && (other.name === field.name || other.displayName?.toLowerCase() === field.displayName?.toLowerCase()));
     if (!field.displayName) errors.displayName = "Give the field a name.";
-    else if (!field.name) errors.displayName = "Use at least one letter from A to Z.";
+    else if (!field.name) errors.displayName = "Use at least one letter from A to Z in the name.";
     else if (isTaken) errors.displayName = "Another field already has this name.";
-    if (field.type === "selectionStatic") {
-      const used = row.choices.filter((choice) => choice.value.trim() || choice.label.trim());
-      const values = used.map((choice) => choice.value.trim());
-      if (!used.length) errors.choices = "Add at least one choice.";
-      else if (values.some((value) => !value)) errors.choices = "Give every choice a value.";
-      else if (values.some((value) => value.includes(":"))) errors.choices = "A value cannot contain a colon.";
-      else if (new Set(values).size !== values.length) errors.choices = "Two choices have the same value.";
-      else if (![field.defaultValue ?? []].flat().every((value) => values.includes(String(value)))) errors.defaultValue = "The default is no longer one of the choices.";
-    } else if (row.defaultInput !== undefined) {
-      const { error } = readInput(defaultRules(field), row.defaultInput);
-      if (error) errors.defaultValue = error;
+    if (field.type === "selectionStatic" && !selectionOptions(field).length) errors.options = "Add at least one option. Type it and press Enter.";
+    if (field.readonly && canBeReadOnly(field)) {
+      const problem = row.fixedInput === undefined ? undefined : readInput(fixedRules(field), row.fixedInput).error;
+      if (problem) errors.fixedValue = problem;
+      else if (isBlank(field.defaultValue)) errors.fixedValue = "Set the value. People cannot fill in a read-only field.";
     }
     if (Object.keys(errors).length) result.set(row.id, errors);
   });

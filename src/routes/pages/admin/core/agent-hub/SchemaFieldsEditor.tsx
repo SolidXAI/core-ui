@@ -1,121 +1,135 @@
 import React from "react";
-import { ArrowDown, ArrowUp, Plus, SlidersHorizontal, Trash2, X } from "lucide-react";
-import { EditorField, EditorSwitch } from "./AgentEditorParts";
-import { EditorSelect, EmptyState } from "./EditorKit";
-import { draftFrom, readDraft } from "./toolGroupConfiguration";
-import { Setting } from "./ToolGroupConfigurationDialog";
+import { Plus, X } from "lucide-react";
+import { EditorSelect } from "./EditorKit";
+import { describeSetting, selectionOptions } from "./toolGroupConfiguration";
 import {
-  defaultInputOf, emptyRow, fieldFrom, fieldTypeLabel, FIELD_TYPES, keyFromLabel, newChoice, rowErrors, rowFrom, withoutRow, withType, type Choice, type FieldErrors, type FieldRow,
+  canBeReadOnly, emptyRow, fieldFrom, fieldTypeLabel, FIELD_TYPES, fixedInputOf, keyFromLabel, rowErrors, rowFrom, withoutOption, withoutRow, withOption, withReadOnly, withType,
+  type FieldErrors, type FieldRow,
 } from "./toolGroupSchema";
 import type { ConfigurationField } from "./toolsHubData";
 import "./toolsHub.css";
 
+const INPUT_TYPES: Record<string, string> = { int: "number", decimal: "number", email: "email", date: "date", datetime: "datetime-local" };
 
-/** The form as people will see it. It can be tried out; nothing typed here is saved. */
-function Preview({ fields }: { fields: ConfigurationField[] }) {
-  const [typed, setTyped] = React.useState<Record<string, unknown>>({});
-  // A field that changes its type starts over.
-  const typedKey = (field: ConfigurationField) => `${field.name}:${field.type}:${Boolean(field.isMultiSelect)}`;
-  const draft = { ...draftFrom(fields, {}), ...Object.fromEntries(fields.filter((field) => typedKey(field) in typed).map((field) => [field.name, typed[typedKey(field)]])) };
-  const { shown } = readDraft(fields, draft, {});
-  return <aside className="tool-fields__preview" aria-label="Preview">
-    <span className="agent-hub__label">Preview</span>
-    {shown.length ? <div className="tool-fields__form">{shown.map((field) => <Setting key={typedKey(field)} field={field} value={draft[field.name]} disabled={false} onChange={(value) => setTyped((current) => ({ ...current, [typedKey(field)]: value }))} />)}</div>
-      : <p className="agent-hub__hint">The form shows up here as you add fields.</p>}
-  </aside>;
-}
+type CellProps = { row: FieldRow; label: string; error?: string; describedBy?: string; onChange: (row: FieldRow) => void };
 
-/** The choices of a field: what people see, and what tools get for it. */
-function Choices({ row, error, onChange }: { row: FieldRow; error?: string; onChange: (choices: Choice[]) => void }) {
-  const { choices } = row;
-  const update = (id: number, changes: Partial<Choice>) => onChange(choices.map((choice) => choice.id === id ? { ...choice, ...changes } : choice));
-  // Until somebody types a value of its own, a new choice takes it from its label.
-  const setLabel = (choice: Choice, label: string) => update(choice.id, { label, ...(choice.isNew && choice.value === keyFromLabel(choice.label) && { value: keyFromLabel(label) }) });
-  return <div className="agent-ed__field" role="group" aria-label="Choices">
-    <span className="agent-ed__label">Choices<b aria-hidden="true"> *</b></span>
-    <div className="tool-fields__choices">
-      <div className="tool-fields__choice" aria-hidden="true"><span className="agent-hub__hint">People see</span><span className="agent-hub__hint">Tools get</span></div>
-      {choices.map((choice, index) => <div className="tool-fields__choice" key={choice.id}>
-        <input className="agent-ed__input" value={choice.label} placeholder={index ? "OAuth" : "Basic"} aria-label={`Choice ${index + 1}, what people see`} aria-invalid={Boolean(error)} onChange={(event) => setLabel(choice, event.target.value)} />
-        <input className="agent-ed__input agent-ed__input--mono" value={choice.value} placeholder={index ? "oauth" : "basic"} spellCheck={false} aria-label={`Choice ${index + 1}, what tools get`} aria-invalid={Boolean(error)} onChange={(event) => update(choice.id, { value: event.target.value })} />
-        <button type="button" className="agent-ed__icon-btn" aria-label={`Remove choice ${index + 1}`} title="Remove choice" onClick={() => onChange(choices.filter((item) => item.id !== choice.id))}><X size={14} /></button></div>)}
-      <button type="button" className="agent-ed__link tool-fields__add" onClick={() => onChange([...choices, newChoice()])}>Add choice</button>
-    </div>
-    {error && <span className="agent-ed__error" role="alert">{error}</span>}
+/** The options of a dropdown, as chips in the box they are typed in. Enter adds one. */
+function OptionsInput({ row, label, error, describedBy, onChange }: CellProps) {
+  const [typed, setTyped] = React.useState("");
+  const input = React.useRef<HTMLInputElement>(null);
+  const options = selectionOptions(row.field);
+  const add = () => { if (typed.trim()) onChange(withOption(row, typed)); setTyped(""); };
+  return <div className="tool-fields__options" data-invalid={Boolean(error)} onClick={(event) => { if (event.target === event.currentTarget) input.current?.focus(); }}>
+    {options.map((option, index) => <span className="tool-fields__chip" key={option.value}><span className="agent-ed__clip" title={option.label}>{option.label}</span>
+      <button
+        type="button" aria-label={`Remove option ${option.label}`} title="Remove"
+        onClick={() => { onChange(withoutOption(row, index)); input.current?.focus(); }}
+      >
+        <X size={12} />
+      </button></span>)}
+    <input
+      ref={input} value={typed} placeholder={options.length ? "Add another" : "Type an option, press Enter"}
+      aria-label={`Options of ${label}. Type one and press Enter.`} aria-invalid={Boolean(error)} aria-describedby={describedBy}
+      onChange={(event) => setTyped(event.target.value)}
+      // An option somebody typed but did not confirm is not lost when they click Save.
+      onBlur={add}
+      onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === "Enter") { event.preventDefault(); add(); }
+        if (event.key === "Backspace" && !typed && options.length) { event.preventDefault(); onChange(withoutOption(row, options.length - 1)); }
+      }} />
   </div>;
 }
 
-function FieldForm({ row, errors, onChange, onRemove }: { row: FieldRow; errors: FieldErrors; onChange: (row: FieldRow) => void; onRemove: () => void }) {
+/** The value of a read-only field. */
+function FixedValueInput({ row, label, error, describedBy, onChange }: CellProps) {
+  const value = fixedInputOf(row);
+  const set = (fixedInput: unknown) => onChange({ ...row, fixedInput });
+  if (row.field.type === "boolean") {
+    return <EditorSelect
+      label={`Value of ${label}`} value={value === true ? "on" : "off"}
+      options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} onChange={(next) => set(next === "on")}
+    />;
+  }
+  return <input
+    className="agent-ed__input" type={INPUT_TYPES[row.field.type ?? ""] ?? "text"} step="any" value={String(value ?? "")}
+    placeholder="Value" aria-label={`Value of ${label}`} aria-invalid={Boolean(error)} aria-describedby={describedBy}
+    onChange={(event) => set(event.target.value)} />;
+}
+
+/** Options for a dropdown, the value for a read-only field, and otherwise the default if it has one. */
+function DetailsCell(props: CellProps) {
+  const { field } = props.row;
+  if (field.type === "selectionStatic") return <OptionsInput {...props} />;
+  if (field.readonly) return <FixedValueInput {...props} />;
+  const { text, state } = describeSetting(field, {});
+  return <span className="tool-fields__none agent-ed__clip" title={state === "default" ? text : undefined}>{state === "default" ? `Default: ${text}` : "–"}</span>;
+}
+
+function FieldLine({
+  row, index, errors, autoFocus, onChange, onRemove
+}: { row: FieldRow; index: number; errors: FieldErrors; autoFocus: boolean; onChange: (row: FieldRow) => void; onRemove: () => void }) {
   const { field } = row;
   const type = field.type ?? "shortText";
+  const label = field.displayName?.trim() || field.name || `field ${index + 1}`;
+  const errorId = React.useId();
+  const messages = Object.values(errors);
+  const describedBy = messages.length ? errorId : undefined;
   const set = (changes: Partial<ConfigurationField>) => onChange({ ...row, field: { ...field, ...changes } });
-  const setLabel = (displayName: string) => set({ displayName, ...(row.isNew && { name: keyFromLabel(displayName) }) });
-  const saved = fieldFrom(row);
-  return <div className="tool-fields__edit">
-    <div className="agent-ed__grid">
-      <EditorField label="Name" required error={errors.displayName}><input className="agent-ed__input" autoFocus={row.isNew && !field.displayName} value={field.displayName ?? ""} placeholder="API token" aria-invalid={Boolean(errors.displayName)} onChange={(event) => setLabel(event.target.value)} /></EditorField>
-      <EditorField label="Type" hint={type === "secret" ? "People pick one of the saved Secrets." : undefined}><EditorSelect label="Type" value={type} onChange={(next) => onChange(withType(row, next))}
-        options={FIELD_TYPES.some((item) => item.value === type) ? FIELD_TYPES : [{ value: type, label: fieldTypeLabel(type) }, ...FIELD_TYPES]} /></EditorField>
-    </div>
-    {type === "selectionStatic" && <Choices row={row} error={errors.choices} onChange={(choices) => onChange({ ...row, choices })} />}
-    <EditorField label="Help text"><input className="agent-ed__input" value={field.description ?? ""} placeholder="Where to find this value" onChange={(event) => set({ description: event.target.value || undefined })} /></EditorField>
-    {type !== "secret" && <Setting field={{ ...saved, displayName: "Default", description: undefined, placeholder: "None", required: false, readonly: false }} value={defaultInputOf(row)} error={errors.defaultValue} disabled={false} onChange={(defaultInput) => onChange({ ...row, defaultInput })} />}
-    <div className="tool-fields__switches">
-      <span className="agent-hub__row"><EditorSwitch checked={field.required === true} label="Required" onChange={(required) => set({ required: required || undefined })} /><span className="agent-hub__hint" aria-hidden="true">Required</span></span>
-      {type === "selectionStatic" && <span className="agent-hub__row"><EditorSwitch checked={field.isMultiSelect === true} label="Allow several choices" onChange={(several) => onChange({ ...row, defaultInput: undefined, field: { ...field, isMultiSelect: several || undefined, defaultValue: undefined } })} /><span className="agent-hub__hint" aria-hidden="true">Allow several choices</span></span>}
-    </div>
-    <div className="tool-fields__foot">
-      <button type="button" className="agent-hub__btn agent-hub__btn--danger agent-hub__btn--sm" onClick={onRemove}><Trash2 size={13} aria-hidden="true" />Remove field</button>
-    </div>
+  return <div className="tool-fields__row">
+    <input
+      className="agent-ed__input" autoFocus={autoFocus} value={field.displayName ?? ""} placeholder="Field name"
+      title={field.name ? `Tools read this as ${field.name}` : undefined} aria-label={`Name of field ${index + 1}`} aria-required
+      aria-invalid={Boolean(errors.displayName)} aria-describedby={describedBy}
+      onChange={(event) => set({ displayName: event.target.value, ...(row.isNew && { name: keyFromLabel(event.target.value) }) })}
+    />
+    <EditorSelect label={`Type of ${label}`} value={type} onChange={(next) => onChange(withType(row, next))}
+      options={FIELD_TYPES.some((item) => item.value === type) ? FIELD_TYPES : [{ value: type, label: fieldTypeLabel(type) }, ...FIELD_TYPES]} />
+    <DetailsCell row={row} label={label} error={errors.options ?? errors.fixedValue} describedBy={describedBy} onChange={onChange} />
+    <input
+      type="checkbox" checked={field.required === true} disabled={field.readonly === true}
+      title={field.readonly ? "A read-only field already has its value" : undefined} aria-label={`${label} is required`}
+      onChange={(event) => set({ required: event.target.checked || undefined })} />
+    <input
+      type="checkbox" checked={field.readonly === true} disabled={!field.readonly && !canBeReadOnly(field)}
+      title={canBeReadOnly(field) ? undefined : `A ${fieldTypeLabel(type).toLowerCase()} cannot be read only`}
+      aria-label={`${label} is read only`}
+      onChange={(event) => onChange(withReadOnly(row, event.target.checked))} />
+    <button type="button" className="agent-ed__icon-btn" aria-label={`Remove ${label}`} title="Remove field" onClick={onRemove}><X size={14} /></button>
+    {messages.length > 0 && <span className="agent-ed__error tool-fields__error" id={errorId} role="alert">{messages.join(" ")}</span>}
   </div>;
 }
 
 /**
- * Edits a configuration schema, a JSON list of fields, without showing the JSON: the fields on the left, the resulting form on the right.
+ * Edits a configuration schema, a JSON list of fields, without showing the JSON: one line for every field.
  * `onChange` gets the whole schema after every change and says whether it can be saved. Attributes it does not know are kept.
  */
 export function SchemaFieldsEditor({ initialFields, onChange, showErrors, disabled = false, children }: {
   /** Read once, when the editor opens. */
   initialFields: ConfigurationField[]; onChange: (fields: ConfigurationField[], isValid: boolean) => void;
-  /** Turn on after a failed save: marks what is wrong and opens the first field that needs attention. */
+  /** Turn on after a failed save: marks what is wrong and goes to the first field that needs attention. */
   showErrors: boolean; disabled?: boolean;
   /** Shown under the list, for example what the change affects. */
   children?: React.ReactNode;
 }) {
   const [rows, setRows] = React.useState<FieldRow[]>(() => initialFields.map((field) => rowFrom(field)));
-  const [openId, setOpenId] = React.useState<number | null>(null);
-  const fields = rows.map(fieldFrom);
+  const [addedId, setAddedId] = React.useState<number | null>(null);
+  const root = React.useRef<HTMLFieldSetElement>(null);
   const errors = rowErrors(rows);
   const change = (next: FieldRow[]) => { setRows(next); onChange(next.map(fieldFrom), !rowErrors(next).size); };
-  const add = () => { const row = emptyRow(); change([...rows, row]); setOpenId(row.id); };
-  const move = (index: number, by: number) => { const next = [...rows]; [next[index], next[index + by]] = [next[index + by], next[index]]; change(next); };
+  const add = () => { const row = emptyRow(); setAddedId(row.id); change([...rows, row]); };
   React.useEffect(() => {
-    const firstWrong = showErrors && rows.find((row) => errors.has(row.id));
-    if (firstWrong) setOpenId(firstWrong.id);
+    if (showErrors) root.current?.querySelector<HTMLElement>('input[aria-invalid="true"]')?.focus();
   }, [showErrors]);
 
-  return <div className="tool-fields">
-    <fieldset className="tool-fields__list" disabled={disabled} aria-label="Fields">
-      {rows.length ? rows.map((row, index) => {
-        const isOpen = openId === row.id;
-        const label = row.field.displayName?.trim() || row.field.name || "New field";
-        const hasError = showErrors && errors.has(row.id);
-        return <div className={`tool-fields__row${isOpen ? " is-open" : ""}`} key={row.id}>
-          <div className="tool-fields__row-head">
-            <button type="button" className="tool-fields__toggle" aria-expanded={isOpen} onClick={() => setOpenId(isOpen ? null : row.id)}>
-              <span className="agent-ed__row-copy"><span className="agent-ed__clip">{label}{row.field.required && <b aria-label="required"> *</b>}</span><span className="agent-ed__mono-name agent-ed__clip">{row.field.name}</span></span>
-              {hasError ? <span className="agent-ed__error">Needs attention</span> : <span className="agent-hub__tag">{fieldTypeLabel(row.field.type)}</span>}
-            </button>
-            <button type="button" className="agent-ed__icon-btn" aria-label={`Move ${label} up`} title="Move up" disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp size={14} /></button>
-            <button type="button" className="agent-ed__icon-btn" aria-label={`Move ${label} down`} title="Move down" disabled={index === rows.length - 1} onClick={() => move(index, 1)}><ArrowDown size={14} /></button>
-          </div>
-          {isOpen && <FieldForm row={row} errors={showErrors ? errors.get(row.id) ?? {} : {}} onChange={(next) => change(rows.map((item) => item.id === row.id ? next : item))}
-            onRemove={() => { change(withoutRow(rows, row)); setOpenId(null); }} />}
-        </div>;
-      }) : <EmptyState icon={<SlidersHorizontal size={20} />} title="No fields">These tools need no configuration.</EmptyState>}
-      <button type="button" className="agent-hub__btn agent-hub__btn--sm tool-fields__add" onClick={add}><Plus size={13} aria-hidden="true" />Add field</button>
-      {children}
-    </fieldset>
-    <Preview fields={fields.filter((field, index) => field.name && fields.findIndex((other) => other.name === field.name) === index)} />
-  </div>;
+  return <fieldset className="tool-fields" disabled={disabled} aria-label="Fields" ref={root}>
+    <div className="tool-fields__table">
+      <div className="tool-fields__row tool-fields__head" aria-hidden="true"><span>Name</span><span>Type</span><span>Options or value</span><span>Required</span><span>Read only</span><span /></div>
+      {rows.map((row, index) => <FieldLine key={row.id} row={row} index={index} errors={showErrors ? errors.get(row.id) ?? {} : {}} autoFocus={row.id === addedId}
+        onChange={(next) => change(rows.map((item) => item.id === row.id ? next : item))} onRemove={() => change(withoutRow(rows, row))} />)}
+      {!rows.length && <p className="agent-hub__hint tool-fields__empty">No fields yet. Add one if these tools need a URL, an account or a secret.</p>}
+    </div>
+    <button type="button" className="agent-hub__btn agent-hub__btn--sm tool-fields__add" onClick={add}><Plus size={13} aria-hidden="true" />Add field</button>
+    {children}
+  </fieldset>;
 }

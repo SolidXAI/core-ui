@@ -83,6 +83,8 @@ html.dark .agent-hub, [data-theme="dark"] .agent-hub {
 .agent-hub__btn:disabled { cursor: not-allowed; opacity: .5; }
 .agent-hub__btn--primary { border-color: transparent; background: var(--ah-accent); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 1px 2px rgba(40, 40, 120, .25); }
 .agent-hub__btn--primary:hover:not(:disabled) { background: var(--ah-accent-hover); }
+.agent-hub__btn--accent { border-color: var(--ah-accent); background: var(--ah-accent-soft); color: var(--ah-accent-text); }
+.agent-hub__btn--accent:hover:not(:disabled) { background: var(--ah-accent-soft); border-color: var(--ah-accent-hover); }
 .agent-hub__btn--ghost { border-color: transparent; background: transparent; box-shadow: none; color: var(--ah-muted); }
 .agent-hub__btn--ghost:hover:not(:disabled) { background: var(--ah-subtle-2); color: var(--ah-text); }
 .agent-hub__btn--danger { color: var(--ah-err); border-color: var(--ah-err-line); }
@@ -166,6 +168,13 @@ button.agent-hub__chip:focus-visible { outline: none; box-shadow: 0 0 0 3px var(
 .agent-proposal__crumbs a { color: var(--ah-muted); text-decoration: none; }
 .agent-proposal__crumbs a:hover { color: var(--ah-text); }
 .agent-proposal__crumbs b { color: var(--ah-text); font-weight: 600; }
+.agent-proposal__top-status { margin-left: auto; }
+/* These pages show where you are themselves, with links. One breadcrumb is enough. */
+body:has(.agent-proposal__crumbs) .solid-admin-breadcrumbs { display: none; }
+.agent-hub__top-slot { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; }
+.agent-hub__top-slot .agent-proposal__crumbs { min-width: 0; white-space: nowrap; }
+.agent-hub__top-slot .agent-proposal__crumbs > :not(b) { flex: none; }
+.agent-hub__top-slot .agent-proposal__crumbs > b { overflow: hidden; text-overflow: ellipsis; }
 .agent-proposal__body { display: flex; flex: 1; min-height: 0; overflow: hidden; }
 .agent-proposal__chat { display: flex; flex: 1 1 520px; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; border-right: 1px solid var(--ah-border); background: var(--ah-card); }
 .agent-proposal__chat > * { flex: 1; min-height: 0; }

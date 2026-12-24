@@ -1,4 +1,5 @@
 import React from "react";
+import { X } from "lucide-react";
 import { solidIcons } from "../../helpers/solidIcons";
 import { SolidMaterialSymbol } from "../common/SolidMaterialSymbol";
 import { SolidButton } from "./SolidButton";
@@ -8,6 +9,8 @@ import { SolidInput } from "./SolidInput";
 export type SolidIconPickerProps = {
   value: string;
   onChange: (value: string) => void;
+  /** Set to false when the page shows its own way to remove the icon. */
+  removable?: boolean;
 };
 
 const categories = ["All", ...solidIcons.map(({ category }) => category)];
@@ -18,7 +21,7 @@ function formatIconName(name: string) {
 }
 
 /** Searchable Material Symbols picker for custom SolidX interfaces. */
-export function SolidIconPicker({ value, onChange }: SolidIconPickerProps) {
+export function SolidIconPicker({ value, onChange, removable = true }: SolidIconPickerProps) {
   const [open, setOpen] = React.useState(false);
   const [category, setCategory] = React.useState("All");
   const [search, setSearch] = React.useState("");
@@ -32,7 +35,7 @@ export function SolidIconPicker({ value, onChange }: SolidIconPickerProps) {
       <SolidButton type="button" variant="outline" onClick={() => setOpen(true)}>
         {value ? "Change icon" : "Select icon"}
       </SolidButton>
-      {value && <SolidButton type="button" variant="ghost" onClick={() => onChange("")}>Remove</SolidButton>}
+      {removable && value && <SolidButton type="button" variant="ghost" aria-label="Remove icon" title="Remove icon" onClick={() => onChange("")}><X size={16} aria-hidden="true" /></SolidButton>}
 
       <SolidDialog open={open} onOpenChange={setOpen} className="p-0" style={{ width: "min(900px, 94vw)", maxHeight: "85vh" }}>
         <SolidDialogHeader>

@@ -1,3 +1,4 @@
+import { SolidDeleteDialog } from "../common/SolidDeleteDialog";
 import { forwardRef, useState, useEffect, useRef, useMemo, useImperativeHandle } from "react";
 import { SolidDataTable as DataTable, DataTableStateEvent, Column } from "./SolidDataTable";
 import qs from "qs";
@@ -1937,7 +1938,9 @@ export const SolidListView = forwardRef<SolidListViewHandle, SolidListViewParams
         cancelLabel="Cancel"
         className="solid-shadcn-confirm-dialog"
       />
-      <SolidConfirmDialog
+      <SolidDeleteDialog
+        modelName={params.modelName}
+        records={selectedRecords}
         open={isDialogVisible}
         onCancel={onDeleteClose}
         onConfirm={deleteBulk}
@@ -2002,7 +2005,9 @@ export const SolidListView = forwardRef<SolidListViewHandle, SolidListViewParams
           </SolidDialog>
         )
       }
-      <SolidConfirmDialog
+      <SolidDeleteDialog
+        modelName={params.modelName}
+        records={[selectedSolidViewData]}
         open={deleteEntity}
         onCancel={() => setDeleteEntity(false)}
         onConfirm={handleDeleteEntity}

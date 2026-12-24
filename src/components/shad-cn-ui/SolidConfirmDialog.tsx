@@ -15,6 +15,7 @@ type SolidConfirmDialogProps = {
   title?: string;
   message?: React.ReactNode;
   confirmLabel?: string;
+  confirmDisabled?: boolean;
   cancelLabel?: string;
   onConfirm: () => void;
   onCancel: () => void;
@@ -31,6 +32,7 @@ export function SolidConfirmDialog({
   title = "Confirm",
   message,
   confirmLabel = "Confirm",
+  confirmDisabled = false,
   cancelLabel = "Cancel",
   onConfirm,
   onCancel,
@@ -53,7 +55,7 @@ export function SolidConfirmDialog({
         <SolidButton variant="outline" onClick={onCancel}>
           {cancelLabel}
         </SolidButton>
-        <SolidButton variant="destructive" onClick={onConfirm}>
+        <SolidButton variant="destructive" disabled={confirmDisabled} onClick={onConfirm}>
           {confirmLabel}
         </SolidButton>
       </SolidDialogFooter>

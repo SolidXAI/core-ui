@@ -212,7 +212,7 @@ export function GroupProblemNotices({ problems, availableSecretKeys, onLink, onC
         <span className="agent-ed__callout-title">{missingSecrets.length ? `${name} needs ${countLabel(missingSecrets.length, "secret")} this agent cannot use yet` : `${name} is not set up yet`}</span>
         {linkable.length > 0 && <span>Link {keyList(linkable)} to use its tools. All tools of this agent can then read {linkable.length === 1 ? "it" : "them"}.</span>}
         {unavailable.length > 0 && <span>{keyList(unavailable)} cannot be linked. Check that {unavailable.length === 1 ? "it exists" : "they exist"} in <a href={manageUrl} target="_blank" rel="noopener noreferrer">Secrets</a>.</span>}
-        {needsSetup && <span>Fill in the required settings of the tool group, or its tools may fail.</span>}
+        {needsSetup && <span>Fill in and save the settings of the tool group, or its tools may fail.</span>}
       </div>
       {linkable.length > 0 && <button type="button" className="agent-hub__btn agent-hub__btn--sm" onClick={() => onLink(linkable)}>Link {linkable.length === 1 ? "secret" : `${linkable.length} secrets`}</button>}
       {needsSetup && <button type="button" className="agent-hub__btn agent-hub__btn--sm" aria-haspopup="dialog" onClick={() => onConfigure(group)}>Configuration</button>}
@@ -280,8 +280,10 @@ function GroupCheckbox({ checked, some, label, onChange }: { checked: boolean; s
 }
 
 /** Library picker used for tools, skills, roles and secrets. With `groupInfo`, rows sit under their group and a group can be picked as a whole. */
-export function AddItemsDialog({ title, meta, noun, options, linkedIds, groupOf, groupInfo, mono = false, createUrl, onRefresh, onClose, onConfirm }: {
+export function AddItemsDialog({ title, meta, noun, options, linkedIds, groupOf, groupInfo, mono = false, codeOf, verb = "Add", createUrl, onRefresh, onClose, onConfirm }: {
   title: string; meta: string; noun: string; options: EditorItem[]; linkedIds: number[]; groupOf: (item: EditorItem) => string; groupInfo?: (key: string) => PickerGroup; mono?: boolean;
+  /** The identifier behind a readable name, such as a secret's key. Shown only when it differs from the name. */
+  codeOf?: (item: EditorItem) => string; verb?: "Add" | "Link";
   createUrl?: string; onRefresh?: () => void; onClose: () => void; onConfirm: (ids: number[]) => void;
 }) {
   const [search, setSearch] = React.useState("");
@@ -304,11 +306,18 @@ export function AddItemsDialog({ title, meta, noun, options, linkedIds, groupOf,
   };
   const row = (item: EditorItem) => {
     const name = itemLabel(item);
+    const code = codeOf?.(item) ?? "";
+    // Many records repeat their name as the description.
+    const description = item.description?.trim().toLowerCase() === name.toLowerCase() ? "" : item.description?.trim();
     const tag = groupInfo ? (item.status && item.status !== "active" ? toolStatusPresentation(item.status).label : "") : groupOf(item);
     return <label className={`agent-ed__library-item${picked.includes(item.id) ? " is-picked" : ""}`} key={item.id}>
       <input type="checkbox" checked={picked.includes(item.id)} onChange={() => toggle(item.id)} />
       {item.iconName && <span className="agent-hub__icon-tile agent-hub__icon-tile--sm"><SolidMaterialSymbol name={item.iconName} size={16} aria-hidden="true" /></span>}
-      <span className="agent-ed__row-copy"><span className={mono ? "agent-ed__mono-name" : "agent-ed__name"}>{name}</span>{item.description && <span className="agent-hub__hint agent-ed__clip" title={item.description}>{item.description}</span>}</span>
+      <span className="agent-ed__row-copy">
+        <span className={mono || code === name ? "agent-ed__mono-name" : "agent-ed__name"}>{name}</span>
+        {description && <span className="agent-hub__hint agent-ed__clip" title={description}>{description}</span>}
+      </span>
+      {code && code !== name && <span className="agent-hub__mono agent-ed__library-code" title={code}>{code}</span>}
       {tag && <span className="agent-hub__tag">{tag}</span>}
     </label>;
   };
@@ -318,7 +327,7 @@ export function AddItemsDialog({ title, meta, noun, options, linkedIds, groupOf,
     const { label, iconName, description, tag } = groupInfo!(key);
     const inGroup = options.filter((item) => groupOf(item) === key);
     const added = inGroup.filter((item) => linkedIds.includes(item.id)).length;
-    return <section className="agent-ed__library-group" key={key} aria-label={label}>
+    return <section className="agent-ed__library-card" key={key} aria-label={label}>
       <label className="agent-ed__library-group-head">
         <GroupCheckbox checked={allPicked(items)} some={items.some((item) => picked.includes(item.id))} label={`Select all ${noun}s shown in ${label}`} onChange={() => toggleAll(items)} />
         <span className="agent-hub__icon-tile agent-hub__icon-tile--sm"><SolidMaterialSymbol name={iconName ?? ""} size={16} aria-hidden="true" /></span>
@@ -330,8 +339,13 @@ export function AddItemsDialog({ title, meta, noun, options, linkedIds, groupOf,
     </section>;
   };
   const canCreate = Boolean(createUrl && typed) && !options.some((item) => itemLabel(item).toLowerCase() === query);
+  const added = verb === "Link" ? "linked" : "added";
   const count = `${picked.length} ${noun}${picked.length === 1 ? "" : "s"}`;
-  return <SolidDialog open onOpenChange={(open) => { if (!open) onClose(); }} showHeader={false} ariaLabel={title} className="agent-hub agent-ed__dialog" style={{ width: "min(56rem, 94vw)", maxWidth: "94vw", padding: 0 }}>
+  return <SolidDialog
+    open onOpenChange={(open) => { if (!open) onClose(); }} showHeader={false} ariaLabel={title}
+    className="agent-hub agent-ed__dialog"
+    style={{ width: `min(${groups.length > 1 ? "56rem" : "40rem"}, 94vw)`, maxWidth: "94vw", padding: 0 }}
+  >
     <SolidDialogBody className="agent-ed__dialog-body"><div className="agent-ed__library">
       <header className="agent-ed__library-head"><div><SolidDialogTitle className="agent-ed__h2">{title}</SolidDialogTitle><div className="agent-hub__meta">{meta}</div></div>
         <button type="button" className="agent-ed__icon-btn" aria-label="Close" onClick={onClose}><X size={15} /></button></header>
@@ -343,19 +357,36 @@ export function AddItemsDialog({ title, meta, noun, options, linkedIds, groupOf,
         <div className="agent-ed__library-list">
           <div className="agent-hub__row">
             <div className="agent-ed__search agent-ed__search--grow"><Search size={14} aria-hidden="true" /><input className="agent-ed__input" autoFocus value={search} placeholder={`Search ${noun}s`} aria-label={`Search ${noun}s`} onChange={(event) => setSearch(event.target.value)} /></div>
-            {visible.length > 0 && <button type="button" className="agent-hub__btn agent-hub__btn--sm" onClick={() => toggleAll(visible)}>{allPicked(visible) ? "Clear" : `Select all ${visible.length}`}</button>}
+            {visible.length > 0 &&
+              <button type="button" className="agent-hub__btn agent-hub__btn--ghost agent-hub__btn--sm" onClick={() => toggleAll(visible)}>
+                {allPicked(visible) ? "Clear" : `Select all ${visible.length}`}
+              </button>}
             {onRefresh && <button type="button" className="agent-ed__icon-btn" aria-label={`Refresh ${noun}s`} title={`Refresh ${noun}s`} onClick={onRefresh}><RefreshCw size={14} /></button>}
           </div>
           <div className="agent-ed__library-items">
-            {groupInfo ? groups.map(groupSection) : visible.map(row)}
-            {!visible.length && !canCreate && <p className="agent-ed__library-none">{query ? `No ${noun}s match "${typed}".` : `Every ${noun} is already added.`}</p>}
+            {groupInfo ? groups.map(groupSection) : visible.length > 0 && <div className="agent-ed__library-card">{visible.map(row)}</div>}
+            {!visible.length && !canCreate &&
+              <p className="agent-ed__library-none">
+                {query ? `No ${noun}s match "${typed}".` : options.length ? `Every ${noun} is already ${added}.` : `No ${noun}s yet.`}
+              </p>}
             {canCreate && <a className="agent-ed__library-create" href={`${createUrl}?name=${encodeURIComponent(typed)}`} target="_blank" rel="noopener noreferrer"><Plus size={15} />Create a new {noun} "{typed}"<ExternalLink size={13} /></a>}
           </div>
         </div>
       </div>
-      <footer className="agent-ed__library-foot"><span className="agent-hub__meta"><b>{count} selected</b> · {linkedIds.length} already added</span>
-        <span className="agent-hub__row"><button type="button" className="agent-hub__btn agent-hub__btn--sm" onClick={onClose}>Cancel</button>
-          <button type="button" className="agent-hub__btn agent-hub__btn--primary agent-hub__btn--sm" disabled={!picked.length} onClick={() => { onConfirm(picked); onClose(); }}>{picked.length ? `Add ${count}` : `Add ${noun}s`}</button></span></footer>
+      <footer className="agent-ed__library-foot">
+        <span className="agent-hub__meta">
+          <b>{picked.length ? `${count} selected` : `No ${noun}s selected`}</b>
+          {linkedIds.length > 0 && ` · ${linkedIds.length} already ${added}`}
+        </span>
+        <span className="agent-hub__row"><button type="button" className="agent-hub__btn agent-hub__btn--ghost agent-hub__btn--sm" onClick={onClose}>Cancel</button>
+          <button
+            type="button" className="agent-hub__btn agent-hub__btn--primary agent-hub__btn--sm" disabled={!picked.length}
+            onClick={() => { onConfirm(picked); onClose(); }}
+          >
+            {picked.length ? `${verb} ${count}` : `${verb} ${noun}s`}
+          </button>
+        </span>
+      </footer>
     </div></SolidDialogBody>
   </SolidDialog>;
 }

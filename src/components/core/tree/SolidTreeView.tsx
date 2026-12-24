@@ -1,3 +1,4 @@
+import { SolidDeleteDialog } from "../common/SolidDeleteDialog";
 import React, {
   forwardRef,
   useEffect,
@@ -38,7 +39,7 @@ import { normalizeSolidListTreeKanbanActionPath } from "../../../helpers/routePa
 import { usePathname } from "../../../hooks/usePathname";
 import { useHandleListCustomButtonClick } from "../../../components/common/useHandleListCustomButtonClick";
 import { isButtonVisibleInCurrentEnv } from "../../../helpers/buttonEnvironment";
-import { SolidButton, SolidConfirmDialog, SolidDialog, SolidDialogBody, SolidDialogDescription, SolidDialogFooter, SolidDialogHeader, SolidDialogSeparator, SolidDialogTitle, SolidDropdownMenu, SolidDropdownMenuContent, SolidDropdownMenuItem, SolidDropdownMenuSeparator, SolidDropdownMenuTrigger, SolidIcon, SolidSelect } from "../../shad-cn-ui";
+import { SolidButton, SolidDialog, SolidDialogBody, SolidDialogDescription, SolidDialogFooter, SolidDialogHeader, SolidDialogSeparator, SolidDialogTitle, SolidDropdownMenu, SolidDropdownMenuContent, SolidDropdownMenuItem, SolidDropdownMenuSeparator, SolidDropdownMenuTrigger, SolidIcon, SolidSelect } from "../../shad-cn-ui";
 import { SolidHeaderRequestStatus } from "../../common/SolidHeaderRequestStatus";
 import { SolidLightbox } from "../../shad-cn-ui/SolidLightbox";
 import type { SolidLightboxSlide } from "../../shad-cn-ui/SolidLightbox";
@@ -2193,7 +2194,9 @@ export const SolidTreeView = forwardRef<SolidTreeViewHandle, SolidTreeViewParams
         </div>
       </div>
 
-      <SolidConfirmDialog
+      <SolidDeleteDialog
+        modelName={params.modelName}
+        records={[selectedSolidViewData]}
         open={deleteEntity}
         onCancel={() => setDeleteEntity(false)}
         onConfirm={handleDeleteEntity}
@@ -2209,7 +2212,9 @@ export const SolidTreeView = forwardRef<SolidTreeViewHandle, SolidTreeViewParams
         cancelLabel="Cancel"
       />
 
-      <SolidConfirmDialog
+      <SolidDeleteDialog
+        modelName={params.modelName}
+        records={selectedRecords}
         open={isDeleteRecordsDialogVisible}
         onCancel={onDeleteClose}
         onConfirm={deleteBulk}

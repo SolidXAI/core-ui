@@ -58,6 +58,11 @@ export const AGENT_HUB_SAMPLE_PROMPTS: { label: string; icon: string; prompt: st
     icon: "web",
     prompt: "Log in to our web app, follow a checklist of steps, and report anything that looks broken.",
   },
+  {
+    label: "Jira product manager",
+    icon: "task_alt",
+    prompt: "Act as a product manager for our Jira project. Turn rough ideas into clear user stories with acceptance criteria, check Jira for duplicates first, and create the issues once I approve them. Also summarise what is in progress, blocked or overdue when I ask. Use our Jira tools.",
+  },
 ];
 
 /** "provider:model" -> "model" for compact display. */
@@ -92,4 +97,16 @@ export function summarizeSystemPrompt(prompt: unknown, maxItems = 4, maxLength =
 export function staticActivityBars(seed: number): number[] {
   const base = [7, 12, 10, 15, 20, 17, 22];
   return base.map((height, index) => Math.max(5, Math.min(22, height + (((seed + index * 7) % 5) - 2))));
+}
+
+export function relativeTime(value: string | undefined): string {
+  const time = value ? Date.parse(value) : NaN;
+  if (!Number.isFinite(time)) return "just now";
+  const seconds = Math.max(0, Math.round((Date.now() - time) / 1000));
+  if (seconds < 45) return "just now";
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  return new Date(time).toLocaleDateString();
 }

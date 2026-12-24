@@ -80,6 +80,7 @@ export const solidIcons = [
             "card_giftcard",
             "card_membership",
             "card_travel",
+            "category",
             "change_history",
             "check_circle",
             "check_circle_outline",

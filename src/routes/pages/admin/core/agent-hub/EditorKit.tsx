@@ -1,7 +1,9 @@
 import React from "react";
-import { ChevronDown, ChevronLeft, CircleAlert, X } from "lucide-react";
+import { createPortal } from "react-dom";
+import { ChevronDown, ChevronLeft, Info, Pencil, X } from "lucide-react";
 import {
   SolidDialog, SolidDialogBody, SolidDropdownMenu, SolidDropdownMenuContent, SolidDropdownMenuRadioGroup, SolidDropdownMenuRadioItem, SolidDropdownMenuTrigger,
+  SolidTooltip, SolidTooltipContent, SolidTooltipTrigger,
 } from "../../../../../components/shad-cn-ui";
 import "./agentHub.css";
 import "./agentEditor.css";
@@ -26,6 +28,31 @@ function useSelectedBox(selected: string) {
     return () => observer.disconnect();
   }, [selected]);
   return { ref, box };
+}
+
+/**
+ * While `active`, asks before a link elsewhere in the app or closing the tab drops unsaved work.
+ * `ask` gets the navigation to run once the person agrees to lose it.
+ */
+export function useLeaveGuard(active: boolean, ask: (leave: () => void) => void) {
+  const leaving = React.useRef(false);
+  React.useEffect(() => {
+    if (!active) return;
+    leaving.current = false;
+    const onUnload = (event: BeforeUnloadEvent) => { if (!leaving.current) event.preventDefault(); };
+    const onClick = (event: MouseEvent) => {
+      const link = (event.target as Element | null)?.closest?.("a[href], .solid-admin-crumb-link") as HTMLElement | null;
+      if (leaving.current || !link || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      // Breadcrumbs navigate from a button, so only real links have an address to check.
+      if (link instanceof HTMLAnchorElement && ((link.target && link.target !== "_self") || link.hasAttribute("download") || link.origin !== window.location.origin || link.pathname === window.location.pathname)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      ask(() => { leaving.current = true; link.click(); });
+    };
+    window.addEventListener("beforeunload", onUnload);
+    document.addEventListener("click", onClick, true);
+    return () => { window.removeEventListener("beforeunload", onUnload); document.removeEventListener("click", onClick, true); };
+  }, [active]);
 }
 
 /** Arrow keys move between tabs, as the tab pattern expects. */
@@ -104,20 +131,37 @@ export function SkeletonRows({ label, count = 4 }: { label: string; count?: numb
   </div>;
 }
 
-/** One save bar for the whole editor. It appears only when there is something to save. */
-export function SaveBar({ text, detail, saveLabel, saving, disabled, onSave, onDiscard }: { text: string; detail?: string; saveLabel: string; saving: boolean; disabled: boolean; onSave: () => void; onDiscard?: () => void }) {
-  return <div className="agent-ed__savebar" role="region" aria-label={text}>
-    <CircleAlert size={15} aria-hidden="true" />
-    <span className="agent-ed__row-copy"><b>{text}</b>{detail && <span className="agent-hub__hint">{detail}</span>}</span>
-    {onDiscard && <button type="button" className="agent-hub__btn agent-hub__btn--ghost agent-hub__btn--sm" disabled={saving} onClick={onDiscard}>Discard</button>}
-    <button type="button" className="agent-hub__btn agent-hub__btn--primary agent-hub__btn--sm" title="Save (Ctrl or Cmd + S)" disabled={disabled || saving} aria-busy={saving} onClick={onSave}>{saving && <Spinner />}{saveLabel}</button>
-  </div>;
+/** An icon or image with a small ✕ on its corner that removes it. Without `onRemove` it shows no ✕. */
+export function RemovableIcon({ label, onRemove, children }: { label: string; onRemove?: () => void; children: React.ReactNode }) {
+  return <span className="agent-ed__removable">{children}
+    {onRemove && <button type="button" className="agent-ed__remove" aria-label={label} title={label} onClick={onRemove}><X size={11} strokeWidth={2.5} aria-hidden="true" /></button>}</span>;
 }
 
 export function Spinner() { return <i className="agent-ed__spinner" aria-hidden="true" />; }
 
+/** Help that is there when needed: an info icon with a tooltip. Do not put it inside a label, which would then name the icon. */
+export function InfoTip({ label, children }: { label: string; children: React.ReactNode }) {
+  return <SolidTooltip><SolidTooltipTrigger asChild>
+    {/* A dialog moves focus to its first button when it opens. Only focus from the keyboard shows the tooltip. */}
+    <button
+      type="button" className="agent-ed__info" aria-label={`About ${label}`}
+      onFocus={(event) => { if (!event.currentTarget.matches(":focus-visible")) event.preventDefault(); }}
+    >
+      <Info size={14} aria-hidden="true" />
+    </button>
+  </SolidTooltipTrigger><SolidTooltipContent className="agent-ed__info-tip">{children}</SolidTooltipContent></SolidTooltip>;
+}
+
+const DOUBLE_CLICK_MS = 500;
+
 export function EditorModal({ open, title, onClose, footer, width = "28rem", children }: { open: boolean; title: string; onClose: () => void; footer: React.ReactNode; width?: string; children: React.ReactNode }) {
-  return <SolidDialog open={open} onOpenChange={(next) => { if (!next) onClose(); }} header={title} footer={footer} className="agent-hub agent-ed__modal" style={{ width: `min(${width}, 94vw)` }}>
+  // The second click of a double click lands outside the dialog that the first one opened, and must not close it.
+  const openedAt = React.useRef(0);
+  React.useLayoutEffect(() => { if (open) openedAt.current = Date.now(); }, [open]);
+  return <SolidDialog
+    open={open} onOpenChange={(next) => { if (!next && Date.now() - openedAt.current > DOUBLE_CLICK_MS) onClose(); }}
+    header={title} footer={footer} className="agent-hub agent-ed__modal" style={{ width: `min(${width}, 94vw)` }}
+  >
     <SolidDialogBody>{children}</SolidDialogBody>
   </SolidDialog>;
 }
@@ -145,4 +189,39 @@ export function SidePanel({ title, meta, footer, onClose, children }: { title: s
       <footer className="agent-ed__panel-foot">{footer}</footer>
     </aside>
   </>;
+}
+
+/** The breadcrumb of a page, and what belongs beside it, in the app's own top bar. Without that bar it is a row on the page. */
+export function PageTopBar({ children }: { children: React.ReactNode }) {
+  const [slot, setSlot] = React.useState<Element | null | undefined>(undefined);
+  React.useLayoutEffect(() => { setSlot(document.querySelector(".solid-admin-header-slot")); }, []);
+  if (slot === undefined) return null;
+  return slot ? createPortal(<div className="agent-hub agent-hub__top-slot">{children}</div>, slot) : <header className="agent-proposal__top">{children}</header>;
+}
+
+/** Says in the page's top bar that Solid Native is working. It stays visible while the content below scrolls or changes. */
+export function WorkingStatus() {
+  return <span className="agent-hub__meta agent-proposal__working agent-proposal__top-status" role="status">Solid Native is working</span>;
+}
+
+export function SkeletonLines({ count = 2 }: { count?: number }) {
+  return <div style={{ display: "flex", flexDirection: "column", gap: 8 }} aria-hidden="true">
+    {Array.from({ length: count }, (_, index) => <span key={index} className="agent-proposal__skeleton" style={{ width: `${82 - index * 22}%` }} />)}
+  </div>;
+}
+
+/** One labeled part of what Solid Native is building. Shows `SkeletonLines` until there is something. */
+export function BlueprintSection({ label, count, action, disabled, children }: {
+  label: string; count?: number; action?: { label: string; onClick?: () => void; title?: string }; disabled?: boolean; children: React.ReactNode;
+}) {
+  return <div className={`agent-proposal__section${disabled ? " agent-proposal__section--disabled" : ""}`}>
+    <div className="agent-proposal__section-head">
+      <span className="agent-hub__label">{label}</span>
+      {action && <button type="button" className="agent-hub__btn agent-hub__btn--ghost agent-hub__btn--xs" disabled={disabled || !action.onClick} title={action.title} onClick={action.onClick}>
+        <Pencil size={13} aria-hidden="true" />{action.label}
+      </button>}
+      {count !== undefined && <span className="agent-hub__hint">{count}</span>}
+    </div>
+    {children}
+  </div>;
 }

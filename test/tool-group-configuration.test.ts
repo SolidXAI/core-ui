@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 
 // The app's bundler adds file extensions; plain Node needs them added here.
-registerHooks({ resolve: (name, context, next) => next(name === "./toolsHubData" ? `${name}.ts` : name, context) });
-const { describeSetting, draftFrom, readDraft, valuesLostBySchemaChange } = await import("../src/routes/pages/admin/core/agent-hub/toolGroupConfiguration.ts");
+registerHooks({ resolve: (name, context, next) => next(["./toolsHubData", "./toolGroupSecrets"].includes(name) ? `${name}.ts` : name, context) });
+const { describeSetting, draftFrom, readDraft, valuesKeptBySchemaChange, valuesLostBySchemaChange } = await import("../src/routes/pages/admin/core/agent-hub/toolGroupConfiguration.ts");
 
 const fields = [
     { name: "baseUrl", displayName: "Jira URL", type: "shortText", required: true, regexPattern: "^https://", regexPatternNotMatchingErrorMsg: "Start with https://" },
@@ -52,6 +52,19 @@ describe("tool group configuration form", () => {
         const next = [{ ...fields[1], type: "shortText" }, { ...fields[2], selectionStaticValues: ["oauth:OAuth"] }, { ...fields[3], displayName: "Mail" }, { name: "added", type: "int" }];
         assert.deepEqual(valuesLostBySchemaChange(fields, next, { ...filled, authType: "basic" }), ["Jira URL", "token", "authType"]);
         assert.deepEqual(valuesLostBySchemaChange(fields, [], {}), []);
+    });
+
+    it("replaces a value the schema now fixes", () => {
+        const [url] = fields;
+        const fixed = { ...url, readonly: true, defaultValue: "https://b" };
+        assert.deepEqual(valuesLostBySchemaChange([url], [fixed], { baseUrl: "https://a" }), ["Jira URL"]);
+        assert.deepEqual(valuesLostBySchemaChange([url], [fixed], { baseUrl: "https://b" }), []);
+        assert.deepEqual(valuesLostBySchemaChange([fixed], [fixed], { baseUrl: "https://a" }), []);
+    });
+
+    it("keeps the values that still fit the new schema", () => {
+        const values = { baseUrl: "https://a", token: "$KEY", pageSize: 20, email: "" };
+        assert.deepEqual(valuesKeptBySchemaChange(fields, [{ ...fields[1], displayName: "Token" }, { ...fields[4], type: "shortText" }], values), { token: "$KEY" });
     });
 
     it("says what a setting is set to", () => {

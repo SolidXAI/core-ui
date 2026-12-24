@@ -1,22 +1,26 @@
 import React from "react";
 import { useDispatch } from "react-redux";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { Bot, ChevronRight, History, KeyRound, ListTree, Play, Rocket, TriangleAlert, X } from "lucide-react";
-import { solidPatch, solidPost } from "../../../../../http/solidHttp";
+import { Bot, ChevronRight, Ellipsis, History, KeyRound, ListTree, Pencil, Play, Rocket, Trash2, TriangleAlert, X } from "lucide-react";
+import { solidDelete, solidPatch, solidPost } from "../../../../../http/solidHttp";
 import { createSolidEntityApi } from "../../../../../redux/api/solidEntityApi";
 import { showToast } from "../../../../../redux/features/toastSlice";
 import { SolidMaterialSymbol } from "../../../../../components/common/SolidMaterialSymbol";
-import { SolidCodeEditor, SolidIconPicker } from "../../../../../components/shad-cn-ui";
+import {
+  SolidCodeEditor, SolidDropdownMenu, SolidDropdownMenuContent, SolidDropdownMenuItem, SolidDropdownMenuSeparator,
+  SolidDropdownMenuTrigger, SolidIconPicker
+} from "../../../../../components/shad-cn-ui";
 import { SolidAgentEmbedded } from "../../../../../components/core/solid-agent/SolidAgentEmbedded";
 import { AgentHubModuleField, agentHubModuleFrom, agentHubModulePayload } from "../AgentHubModuleField";
 import { AgentHubTagsField, agentHubTagsFrom, agentHubTagsPayload } from "../AgentHubTagsField";
 import { AgentToolActivationDialog, CheckStep, errorMessage, unwrapReport, type Report } from "../AgentToolActivationDialog";
 import { agentEditorPath, agentProposalPath, agentStatusPresentation } from "./agentHubData";
 import { EditorField } from "./AgentEditorParts";
-import { EditorModal, EditorSelect, EditorTabs, EmptyState, Segmented, Spinner } from "./EditorKit";
+import { PageTopBar, EditorModal, EditorSelect, EditorTabs, EmptyState, RemovableIcon, Segmented, Spinner, useLeaveGuard } from "./EditorKit";
 import { ToolGroupConfigurationDialog } from "./ToolGroupConfigurationDialog";
 import {
-  agentsFromLinks, checksumOf, configurationFields, groupLabel, groupSetup, recordFrom, toolGroupPath, isBuiltInTool, toolEditorPath, toolIdFromProposalPath, toolProposalPath, TOOLS_HUB_PATH, toolStatusPresentation,
+  agentsFromLinks, checksumOf, configurationFields, groupLabel, groupSetup, recordFrom, toolGroupPath, isBuiltInTool, toolEditorPath,
+  toolIdFromProposalPath, toolProposalPath, TOOLS_HUB_PATH, toolDeleteSummary, toolStatusPresentation,
   type NamedRecord, type ToolGroupRecord, type ToolRecord,
 } from "./toolsHubData";
 import { useDraftChat, useDraftScreenKey, useLaunchPrompt } from "./useDraftChat";
@@ -71,6 +75,9 @@ export type ToolInGroup = {
   onDirtyChange: (dirty: boolean) => void;
   /** The tool or its group's configuration was saved. `groupId` is 0 for a tool without a group. */
   onSaved: (tool?: { id: number; name: string; groupId: number }) => void;
+  onDeleted: () => void;
+  /** Leaves a new tool without adding it. Asks first when something was filled in. */
+  onCancel: () => void;
 };
 
 /** A tool's code, details and checks: a page of its own with a chat, or part of its group's page with `inGroup`. */
@@ -121,12 +128,9 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
   const outdated = Boolean(latest) && latestKey !== formKey(saved);
   const takeLatest = () => { if (latest) { setSaved(latest); setForm(latest); } };
   React.useEffect(() => { if (outdated && (!dirty || latestKey === formKey(form))) takeLatest(); }, [latestKey]);
-  React.useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  // The navigation that waits for an answer about unsaved changes.
+  const [leave, setLeave] = React.useState<(() => void) | null>(null);
+  useLeaveGuard(dirty, (run) => setLeave(() => run));
 
   React.useEffect(() => { inGroup?.onDirtyChange(dirty); }, [dirty]);
 
@@ -137,7 +141,12 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
   const [configuring, setConfiguring] = React.useState(false);
   const [creatingTag, setCreatingTag] = React.useState(false);
   const [showErrors, setShowErrors] = React.useState(false);
-  const [confirm, setConfirm] = React.useState<"save" | "publish" | null>(null);
+  const [confirm, setConfirm] = React.useState<"save" | "publish" | "draft" | null>(null);
+  const [confirmDelete, setConfirmDelete] = React.useState(false);
+  // The change from the menu that is running.
+  const [changing, setChanging] = React.useState<"draft" | "delete" | null>(null);
+  // From the click on Publish until the checks dialog opens.
+  const [preparing, setPreparing] = React.useState(false);
   const [publishing, setPublishing] = React.useState<{ id: number; checksum: string; name: string } | null>(null);
   const [report, setReport] = React.useState<Report | null>(null);
   const [checking, setChecking] = React.useState(false);
@@ -148,7 +157,7 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
 
   const builtIn = Boolean(tool && isBuiltInTool(tool));
   const loading = !isNew && !tool && !detail.isError;
-  const readOnly = builtIn || loading || detail.isError || saving;
+  const readOnly = builtIn || loading || detail.isError || saving || preparing || changing !== null;
   const status = toolStatusPresentation(tool?.status);
   const createsGroup = form.group === NEW_GROUP;
   const categories = categoryApi.useGetSolidEntitiesQuery(LIST_QUERY, { skip: !createsGroup, refetchOnMountOrArgChange: true });
@@ -218,14 +227,17 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
 
   // Publishing runs the configuration and initialization checks on the saved code, then turns the tool on.
   const publish = async () => {
-    const target = dirty || isNew ? await save() : tool;
-    if (!target) return;
+    setPreparing(true);
     try {
+      const target = dirty || isNew ? await save() : tool;
+      if (!target) return;
       // The API retries a tool that failed to load only once it is a draft again.
       if (target.status === "load_failed") await solidPatch(`/agent-tool-registry/${target.id}`, { status: "inactive" });
       setPublishing({ id: target.id, checksum: await checksumOf(target.sourceCode ?? ""), name: target.name ?? "" });
     } catch (error) {
       dispatch(showToast({ severity: "error", summary: "Tool not published", detail: errorMessage(error) }));
+    } finally {
+      setPreparing(false);
     }
   };
   const requestSave = () => liveAgents.length ? setConfirm("save") : void save();
@@ -236,6 +248,39 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
       return;
     }
     if (liveAgents.length) setConfirm("publish"); else void publish();
+  };
+
+  /** Changes only the status, so edits that are not saved stay in the form. */
+  const moveToDraft = async () => {
+    if (!tool || changing) return;
+    setChanging("draft");
+    try {
+      await solidPatch(`/agent-tool-registry/${tool.id}`, { status: "inactive" });
+      dispatch(toolApi.util.invalidateTags([{ type: "agentToolRegistry", id: "LIST" }]));
+      dispatch(showToast({ severity: "success", summary: "Tool moved to draft", detail: "Publish it to make it available again." }));
+      refetchTool();
+      void links.refetch();
+      inGroup?.onSaved();
+    } catch (error) {
+      dispatch(showToast({ severity: "error", summary: "Tool not moved to draft", detail: errorMessage(error) }));
+    } finally {
+      setChanging(null);
+    }
+  };
+  /** The API also removes the tool from its agents. */
+  const deleteTool = async () => {
+    if (!tool || changing) return;
+    setChanging("delete");
+    try {
+      await solidDelete(`/agent-tool-registry/${tool.id}`);
+      dispatch(toolApi.util.invalidateTags([{ type: "agentToolRegistry", id: "LIST" }]));
+      dispatch(showToast({ severity: "success", summary: "Tool deleted", detail: `${tool.name} was deleted.` }));
+      if (inGroup) inGroup.onDeleted();
+      else navigate(tool.toolGroup ? toolGroupPath(tool.toolGroup.id) : TOOLS_HUB_PATH, { replace: true, state: null });
+    } catch (error) {
+      dispatch(showToast({ severity: "error", summary: "Tool not deleted", detail: errorMessage(error) }));
+      setChanging(null);
+    }
   };
 
   const runChecks = async () => {
@@ -260,9 +305,11 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
   const blocked = readOnly || working || creatingTag || !agentsKnown;
   const waitHint = working ? "Wait for Solid Native to finish" : undefined;
   const checksHint = isNew ? "Save the tool first." : dirty ? "Save your changes first. Checks run on the saved code." : "Runs the tool's own configuration and initialization checks. Nothing is published.";
+  const checksBlocked = loading || detail.isError || checking || saving || preparing || working;
   // Opens the drawer either way: when the checks cannot run yet, it says why.
-  const checksButton = <button type="button" className="agent-hub__btn agent-hub__btn--sm" disabled={loading || detail.isError || checking || saving || working} aria-busy={checking} title={waitHint}
-    onClick={() => { setDrawer("checks"); if (tool && !dirty) void runChecks(); }}>{checking ? <Spinner /> : <Play size={13} aria-hidden="true" />}{checking ? "Checking…" : "Run checks"}</button>;
+  const openChecks = () => { setDrawer("checks"); if (tool && !dirty) void runChecks(); };
+  const checksButton = <button type="button" className="agent-hub__btn agent-hub__btn--sm" disabled={checksBlocked} aria-busy={checking} title={waitHint}
+    onClick={openChecks}>{checking ? <Spinner /> : <Play size={13} aria-hidden="true" />}{checking ? "Checking…" : "Run checks"}</button>;
 
   const statusPill = !loading && !detail.isError && <span className={`agent-hub__pill tool-studio__pill${status.pill}`}>{status.label}</span>;
   const identity = <>
@@ -272,22 +319,61 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
   </>;
   const actions = <div className="agent-hub__row tool-studio__actions">
     {builtIn ? <span className="agent-hub__tag">Built-in, read only</span> : <>
-      {checksButton}
-      <button type="button" className="agent-hub__btn agent-hub__btn--sm" disabled={blocked || !dirty} aria-busy={saving} title={waitHint} onClick={requestSave}>{saving && <Spinner />}{tool?.status === "active" ? "Save" : "Save draft"}</button>
-      <button type="button" className="agent-hub__btn agent-hub__btn--primary agent-hub__btn--sm" disabled={blocked || Boolean(publishing) || (tool?.status === "active" && !dirty)} title={waitHint} onClick={requestPublish}><Rocket size={13} aria-hidden="true" />Publish tool</button>
+      {isNew && inGroup &&
+        <button
+          type="button" className="agent-hub__btn agent-hub__btn--ghost agent-hub__btn--sm"
+          disabled={saving || preparing || Boolean(publishing)} onClick={inGroup.onCancel}
+        >
+          Cancel
+        </button>}
+      <button
+        type="button" className="agent-hub__btn agent-hub__btn--sm" disabled={blocked || !dirty} aria-busy={saving && !preparing}
+        title={waitHint} onClick={requestSave}
+      >
+        {saving && !preparing && <Spinner />}
+        {tool?.status === "active" ? "Save" : "Save draft"}
+      </button>
+      <button
+        type="button" className="agent-hub__btn agent-hub__btn--primary agent-hub__btn--sm"
+        disabled={blocked || Boolean(publishing) || (tool?.status === "active" && !dirty)}
+        aria-busy={preparing || Boolean(publishing)} title={waitHint} onClick={requestPublish}
+      >
+        {preparing || publishing ? <Spinner /> : <Rocket size={13} aria-hidden="true" />}
+        {preparing || publishing ? "Publishing…" : "Publish tool"}
+      </button>
+      {tool && <SolidDropdownMenu>
+        <SolidDropdownMenuTrigger asChild>
+          <button
+            type="button" className="agent-ed__icon-btn" aria-label="More actions" title={waitHint ?? "More actions"}
+            disabled={working || Boolean(publishing)} aria-busy={changing !== null}
+          >
+            {changing ? <Spinner /> : <Ellipsis size={16} aria-hidden="true" />}
+          </button>
+        </SolidDropdownMenuTrigger>
+        <SolidDropdownMenuContent align="end" className="agent-hub agent-ed__menu">
+          <SolidDropdownMenuItem disabled={checksBlocked} onSelect={openChecks}><Play size={14} /> {checking ? "Checking…" : "Run checks"}</SolidDropdownMenuItem>
+          {tool.status !== "inactive" &&
+            <SolidDropdownMenuItem disabled={blocked} onSelect={() => liveAgents.length ? setConfirm("draft") : void moveToDraft()}>
+              <Pencil size={14} /> Move to draft
+            </SolidDropdownMenuItem>}
+          <SolidDropdownMenuSeparator />
+          <SolidDropdownMenuItem className="is-danger" disabled={blocked} onSelect={() => setConfirmDelete(true)}><Trash2 size={14} /> Delete tool</SolidDropdownMenuItem>
+        </SolidDropdownMenuContent>
+      </SolidDropdownMenu>}
     </>}
   </div>;
+  const deleteSummary = toolDeleteSummary(tool ? [tool] : [], agents);
   const Root = inGroup ? "div" : "main";
 
   return <Root className={inGroup ? "tool-studio tool-studio--in-group" : "agent-hub agent-proposal tool-studio"}>
-    {inGroup ? <header className="tool-studio__head">{identity}{actions}</header> : <header className="agent-proposal__top">
+    {!inGroup && <PageTopBar>
       <nav className="agent-proposal__crumbs" aria-label="Breadcrumb">
         <Link to={TOOLS_HUB_PATH}>Tool groups</Link><ChevronRight size={13} aria-hidden="true" />
         {crumbGroup && <><Link to={toolGroupPath(crumbGroup.id)}>{groupLabel(crumbGroup)}</Link><ChevronRight size={13} aria-hidden="true" /></>}
-        {identity}
+        <b className="agent-ed__clip">{form.name.trim() || (loading ? "Loading…" : "New tool")}</b>
       </nav>
-      {actions}
-    </header>}
+    </PageTopBar>}
+    <header className="tool-studio__head">{identity}{actions}</header>
 
     <div className="agent-proposal__body">
       {!builtIn && !inGroup && <section className="agent-proposal__chat" aria-label="Solid Native conversation">
@@ -330,16 +416,25 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
           : report?.config.status === "passed" ? <EmptyState icon={<KeyRound size={20} />} title="No secrets needed">This tool does not ask for any secrets.</EmptyState>
           : <EmptyState icon={<KeyRound size={20} />} title={report ? "The check did not pass" : "See which secrets it needs"} action={checksButton}>{report ? report.config.message : checksHint}</EmptyState>}</div>}
         {tab === "details" && <div className="tool-studio__pane"><div className="agent-ed__form">
-          <div className="agent-ed__icon-picker"><span className="agent-hub__icon-tile agent-hub__icon-tile--lg" aria-hidden="true"><SolidMaterialSymbol name={form.iconName.trim() || "build"} size={22} /></span>
-            {!readOnly && <SolidIconPicker value={form.iconName} onChange={(iconName: string) => set({ iconName })} />}</div>
+          <div className="agent-ed__icon-picker">
+            <RemovableIcon label="Remove icon" onRemove={!readOnly && form.iconName.trim() ? () => set({ iconName: "" }) : undefined}>
+              <span className="agent-hub__icon-tile agent-hub__icon-tile--lg" aria-hidden="true">
+                <SolidMaterialSymbol name={form.iconName.trim() || "build"} size={22} />
+              </span>
+            </RemovableIcon>
+            {!readOnly && <SolidIconPicker removable={false} value={form.iconName} onChange={(iconName: string) => set({ iconName })} />}</div>
           <EditorField label="Name" required hint="Must match the tool's function name in tool.py." error={shownError("name")}><input className="agent-ed__input agent-ed__input--mono" value={form.name} disabled={readOnly} aria-invalid={Boolean(shownError("name"))} onChange={(event) => set({ name: event.target.value })} /></EditorField>
           <EditorField label="Description" required hint="Agents read this to decide when to use the tool." error={shownError("description")}><textarea className="agent-ed__input" rows={3} value={form.description} disabled={readOnly} aria-invalid={Boolean(shownError("description"))} onChange={(event) => set({ description: event.target.value })} /></EditorField>
-          <EditorField label="Group" required={isNew} hint={createsGroup ? "A new group with the same name as the tool." : "Tools in a group share its configuration."}>
+          {inGroup
+            ? <EditorField label="Group" hint="Tools in a group share its configuration.">
+              <input className="agent-ed__input" value={chosenGroup ? groupLabel(chosenGroup) : "Loading…"} readOnly disabled />
+            </EditorField>
+          : <EditorField label="Group" required={isNew} hint={createsGroup ? "A new group with the same name as the tool." : "Tools in a group share its configuration."}>
             <EditorSelect label="Group" value={String(form.group)} disabled={readOnly} onChange={(group) => set({ group, categoryId: "" })} options={[
               ...(saved.group ? [] : [{ value: "", label: "Not in a group yet" }]),
               ...(builtIn ? [] : [{ value: NEW_GROUP, label: "New group for this tool" }]),
               ...(chosenGroup && !groupOptions.some((group) => group.id === chosenGroup.id) ? [chosenGroup, ...groupOptions] : groupOptions).map((group) => ({ value: String(group.id), label: groupLabel(group) })),
-            ]} /></EditorField>
+            ]} /></EditorField>}
           {createsGroup && <EditorField label="Category of the new group" required error={shownError("category")}>
             <EditorSelect label="Category of the new group" value={String(form.categoryId)} disabled={readOnly} invalid={Boolean(shownError("category"))} onChange={(categoryId) => set({ categoryId })}
               options={[{ value: "", label: "Pick a category" }, ...((categories.data?.records ?? []) as NamedRecord[]).map((category) => ({ value: String(category.id), label: category.name ?? "" }))]} /></EditorField>}
@@ -352,7 +447,6 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
           <AgentHubModuleField native={false} className="agent-ed__field" value={form.module} onChange={(module) => set({ module })} disabled={readOnly} />
           {isNew && !form.module && <p className="agent-hub__hint">Without a module the tool is saved in Solid Core.</p>}
           <AgentHubTagsField value={form.tags} onChange={(tags) => set({ tags })} module={form.module} disabled={readOnly} onBusyChange={setCreatingTag} />
-          {toolId !== null && !detail.isError && <Link className="agent-ed__link" to={toolEditorPath(toolId)}>Sessions and change history</Link>}
         </div></div>}
         {tab === "used" && <div className="tool-studio__pane">{links.isError ? <p className="agent-ed__error" role="alert">Agents could not be loaded.</p>
           : !agentsKnown ? <p className="agent-hub__meta" role="status">Loading…</p>
@@ -365,18 +459,54 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
             <button type="button" className="agent-ed__icon-btn" aria-label="Close" title="Close" onClick={() => setDrawer(null)}><X size={15} /></button></div>
           <div className="tool-studio__drawer-body" aria-live="polite">{drawer === "test"
             ? <p className="agent-hub__meta">Running a tool with your own input is not available yet. Checks tell you whether it loads and can start.</p>
-            : report && !dirty ? <div className="tool-studio__checks"><CheckStep number={1} title="Configuration" step={report.config} /><CheckStep number={2} title="Initialization" step={report.init} /></div>
+            : report && !dirty ? <div className="tool-studio__checks"><CheckStep title="Configuration" step={report.config} /><CheckStep title="Initialization" step={report.init} /></div>
             : <p className="agent-hub__meta">{checking ? "Running the checks…" : checksHint}</p>}</div>
         </section>}
       </section>
 
     </div>
 
-    <EditorModal open={confirm !== null} title={confirm === "publish" ? "Publish this tool?" : "Save these changes?"} onClose={() => setConfirm(null)}
+    <EditorModal
+      open={leave !== null}
+      title="Discard your changes?"
+      onClose={() => setLeave(null)}
+      footer={<>
+        <button type="button" className="agent-hub__btn agent-hub__btn--ghost" onClick={() => setLeave(null)}>Keep editing</button>
+        <button type="button" className="agent-hub__btn agent-hub__btn--danger" onClick={() => { setLeave(null); leave?.(); }}>Discard and leave</button>
+      </>}
+    >
+      <p className="agent-ed__modal-text">{isNew ? "This new tool" : <b>{saved.name}</b>} has changes you have not saved.</p>
+    </EditorModal>
+    <EditorModal
+      open={confirm !== null}
+      title={confirm === "publish" ? "Publish this tool?" : confirm === "draft" ? "Move this tool to draft?" : "Save these changes?"}
+      onClose={() => setConfirm(null)}
       footer={<><button type="button" className="agent-hub__btn agent-hub__btn--ghost" onClick={() => setConfirm(null)}>Cancel</button>
-        <button type="button" className="agent-hub__btn agent-hub__btn--primary" onClick={() => { const next = confirm; setConfirm(null); void (next === "publish" ? publish() : save()); }}>{confirm === "publish" ? "Publish" : "Save"}</button></>}>
+        <button
+          type="button" className="agent-hub__btn agent-hub__btn--primary"
+          onClick={() => {
+            const next = confirm;
+            if (!next) return;
+            setConfirm(null);
+            void (next === "publish" ? publish() : next === "draft" ? moveToDraft() : save());
+          }}
+        >
+          {confirm === "publish" ? "Publish" : confirm === "draft" ? "Move to draft" : "Save"}
+        </button></>}>
       <p className="agent-ed__modal-text">Live agents that use this tool go back to draft until you publish them again: <b>{liveAgents.map((agent) => agent.title?.trim() || agent.name).join(", ")}</b>.</p>
     </EditorModal>
+    {tool && <EditorModal open={confirmDelete} title={`Delete ${tool.name}?`} onClose={() => { if (!changing) setConfirmDelete(false); }}
+      footer={<><button type="button" className="agent-hub__btn agent-hub__btn--ghost" disabled={changing !== null} onClick={() => setConfirmDelete(false)}>Cancel</button>
+        <button
+          type="button" className="agent-hub__btn agent-hub__btn--danger" disabled={changing !== null}
+          aria-busy={changing !== null} onClick={() => void deleteTool()}
+        >
+          {changing && <Spinner />}
+          {changing ? "Deleting…" : "Delete tool"}
+        </button></>}>
+      <p className="agent-ed__modal-text">This deletes the tool and its code. You cannot undo this.</p>
+      {agents.length > 0 && <p className="agent-ed__modal-text">{deleteSummary.agentsIntro} <b>{deleteSummary.agents}</b>.</p>}
+    </EditorModal>}
     {configuring && chosenGroup && <ToolGroupConfigurationDialog group={chosenGroup} onClose={() => setConfiguring(false)} onSaved={() => { refetchTool(); void groups.refetch(); inGroup?.onSaved(); }} />}
     {publishing && <AgentToolActivationDialog open toolId={publishing.id} checksum={publishing.checksum} toolName={publishing.name}
       onOpenChange={(open) => { if (!open) { setPublishing(null); refetchTool(); void links.refetch(); inGroup?.onSaved(); } }}
