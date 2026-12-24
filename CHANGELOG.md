@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.1.24-beta.16] - 2026-12-24
+
+### Fixed
+
+- don't crash when the stored filter object has no groupFilter
+- say "another tab" only when another tab took the chat over
+
+### Documentation
+
+- the agent has moved to the AgentHub runtime
+
 ## [0.1.24-beta.15] - 2026-12-23
 
 ### Added
