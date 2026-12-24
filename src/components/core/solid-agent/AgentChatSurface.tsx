@@ -24,10 +24,12 @@ export function useChooseAnotherProvider({ menuOpen, switching, connection, reco
 }
 
 /** A connection blocker belongs to this chat, without a portal or a page-wide focus trap. */
-export function AgentChatSurface({ blocked, refusal, resuming, onResume, onChooseProvider, signIn, children }: {
+export function AgentChatSurface({ blocked, refusal, replaced, resuming, onResume, onChooseProvider, signIn, children }: {
     blocked: boolean;
     /** Why the agent refused to open this chat. Shown instead of the lost-connection text: the connection is fine. */
     refusal?: string | null;
+    /** Another tab took this chat over. Only then does the dialog say so: any other close is a lost connection. */
+    replaced?: boolean;
     resuming: boolean;
     onResume: () => void;
     /** Opens the provider menu, offered on a refused chat: trying again may only be refused again. */
@@ -64,9 +66,13 @@ export function AgentChatSurface({ blocked, refusal, resuming, onResume, onChoos
                 <section className={styles.connectionBlocker} role="dialog" aria-labelledby={titleId} aria-describedby={descriptionId}>
                     <h2 id={titleId} className={styles.connectionBlockerTitle}>{refusal ? "This chat couldn’t be opened" : "Chat connection lost"}</h2>
                     <p id={descriptionId} className={styles.connectionBlockerDescription}>
-                        {refusal || "This chat interface is unable to reach the agent runtime. This may be because you opened another browser tab with an agent chat instance."}
+                        {refusal || (replaced
+                            ? "This chat was opened in another browser tab, so this one stopped receiving updates."
+                            : "This chat interface lost its connection to the agent runtime. The agent may still be working on your request.")}
                     </p>
-                    {!refusal && <p className={styles.connectionBlockerHint}>If so, and you’d like to continue chatting here, click Resume.</p>}
+                    {!refusal && <p className={styles.connectionBlockerHint}>
+                        {replaced ? "To continue chatting here instead, click Resume." : "Click Resume to reconnect and pick up where it left off."}
+                    </p>}
                     {signIn}
                     <div className={styles.connectionBlockerActions}>
                         {refusal && onChooseProvider && (

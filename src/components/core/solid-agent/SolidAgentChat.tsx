@@ -1495,7 +1495,8 @@ export function SolidAgentChat({
     );
 
     return (
-        <AgentChatSurface blocked={showConnectionBlocker} refusal={runtime?.socket.refusalMessage} resuming={resumeBusy || !runtime} onResume={resumeConnection}
+        <AgentChatSurface blocked={showConnectionBlocker} refusal={runtime?.socket.refusalMessage}
+            replaced={runtime?.socket.replacedByAnotherTab} resuming={resumeBusy || !runtime} onResume={resumeConnection}
             onChooseProvider={signedIn && providers.length > 1 ? chooseAnotherProvider : undefined}
             signIn={recoveringConnection && !connectionBlocked && agentAuth.status === "signedOut" && !externalEmbed
                 ? <AgentSignIn agentUrl={agentUrl} expired={!!agent.authError} bootstrapError={agentAuth.error} onRetry={agentAuth.retry} />

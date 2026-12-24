@@ -95,6 +95,20 @@ test('explicit takeover blocks even when the old socket has not closed', async (
     env.sockets[0].frame({ type: 'session_replaced', session_id: 'session-1' });
     assert.equal(env.statuses.at(-1), 'blocked');
     assert.equal(env.sockets[0].readyState, 3);
+    assert.equal(env.client.replacedByAnotherTab, true);
+});
+
+test('only a takeover (4009) says another tab has the chat; any other close is a lost connection', async () => {
+    for (const [code, replaced] of [[4009, true], [1009, false], [1012, false], [1006, false]]) {
+        const env = setup();
+        await env.ready();
+        assert.equal(env.client.replacedByAnotherTab, false);
+        env.sockets[0].drop(code);
+        assert.equal(env.statuses.at(-1), 'blocked', `close ${code} blocks`);
+        assert.equal(env.client.replacedByAnotherTab, replaced, `close ${code}`);
+        void env.client.reconnect(); // Resume: no longer blocked, so no longer replaced
+        assert.equal(env.client.replacedByAnotherTab, false);
+    }
 });
 
 test('a rejected resume stays blocked and can be retried', async () => {
