@@ -597,21 +597,21 @@ export const SolidKanbanView = forwardRef<SolidKanbanViewHandle, SolidKanbanView
 
           const queryData = {
             offset: 0,
-            limit: swimlaneDefinitions.length > 0 ? swimlaneDefinitions.length : Number(queryObject.limit) + Number(queryObject.offset),
+            limit: swimlaneDefinitions.length > 0 ? swimlaneDefinitions.length : (Number(queryObject.limit) + Number(queryObject.offset) || resolvedSwimlanesCount),
             // fields: queryObject.fields || [`${groupByFieldName}`, `count(${groupByFieldName})`],
             groupBy: queryObject.groupBy || groupByFieldName,
             // @ts-ignore
             populateMedia: queryObject.populateMedia || toPopulateMedia,
             populateGroup: queryObject.populateGroup || true,
             groupFilter: {
-              limit: Number(queryObject.groupFilter.limit) + Number(queryObject.groupFilter.offset) || kanbanViewMetaData?.data?.solidView?.layout?.attrs?.recordsInSwimlane,
+              limit: Number(queryObject.groupFilter?.limit) + Number(queryObject.groupFilter?.offset) || kanbanViewMetaData?.data?.solidView?.layout?.attrs?.recordsInSwimlane,
               offset: 0,
               filters: filters,
               sort: DEFAULT_RECORD_SORT,
               // @ts-ignore
-              populate: queryObject.groupFilter.populate || toPopulate,
+              populate: queryObject.groupFilter?.populate || toPopulate,
               // @ts-ignore
-              populateMedia: queryObject.groupFilter.populateMedia || toPopulateMedia
+              populateMedia: queryObject.groupFilter?.populateMedia || toPopulateMedia
             }
             // sort: [`id:desc`],
           };
