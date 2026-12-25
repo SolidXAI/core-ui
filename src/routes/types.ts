@@ -45,6 +45,8 @@ export type SolidRouteKey =
   | "landing";
 
 export type SolidRoutesOptions = {
+  /** Build-time route selection. Omit to retain the combined application. */
+  layoutId?: string;
   layouts?: SolidRegisteredLayout[];
   layoutDiscoveryMode?: SolidLayoutDiscoveryMode;
   extraAuthRoutes?: RouteObject[];

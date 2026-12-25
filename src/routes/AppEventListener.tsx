@@ -64,7 +64,7 @@ function buildDevErrorDetail(payload?: GlobalErrorPayload) {
   return lines.length > 0 ? lines.join("\n\n") : undefined;
 }
 
-export function AppEventListener() {
+export function AppEventListener({ studioEnabled = true }: { studioEnabled?: boolean } = {}) {
   const pathname = usePathname();
   const dispatch = useDispatch();
 
@@ -133,7 +133,7 @@ export function AppEventListener() {
 
   return (
     <>
-      {window.self === window.top && !pathname.startsWith("/embed/agent/") && <SolidStudio />}
+      {studioEnabled && window.self === window.top && !pathname.startsWith("/embed/agent/") && <SolidStudio />}
     </>
   );
 }

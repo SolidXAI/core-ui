@@ -151,6 +151,23 @@ Run `npm run test:layouts` for registration, discovery, compatibility and route-
 
 Consuming projects need a core-ui package built from this implementation. Installing an older locked package will not recognize `layouts`; upgrade the dependency/lockfile when the corresponding package version is released. The NBF reference migration is in `tranaction.ui-module.ts` (Merchant App) and `merchant-onboarding.ui-module.ts` (About); its discovery mode is explicit.
 
+### Layout-targeted routing
+
+The existing UI bootstrap can select one named layout at build time:
+
+```tsx
+const routes = getSolidRoutes({
+  ...solidUiModuleRuntime.routes,
+  layoutId: import.meta.env.VITE_SOLIDX_LAYOUT,
+});
+```
+
+An unset/empty ID keeps the combined router. A non-empty ID must identify exactly one registered layout or routing throws an explicit error. Targeted routing returns the selected tree with its existing providers/guards, a `/` redirect to its `entryPath`, and a neutral unmatched-route screen. Built-in admin/auth, embeds, Studio/discovery routes, other layouts and legacy extra routes are excluded. A root-mounted layout whose entry is `/` renders directly without a redirect loop.
+
+Keep shared application infrastructure. Disable only the Studio launcher with `<AppEventListener studioEnabled={!import.meta.env.VITE_SOLIDX_LAYOUT} />`; event subscriptions remain active. `studioEnabled` defaults to `true` for compatibility.
+
+With the updated SolidCTL and standard project wiring, run `solidctl build --ui-only --layout merchant-app --out-dir dist/merchant-app` from the consuming project root. No code exclusion, separate bootstrap or URL remapping is performed. Client-side route selection is not backend access control and does not establish HTTP response status codes.
+
 ### Utilities & Helpers
 
 - `solidAxios` — pre-configured Axios instance with auth headers

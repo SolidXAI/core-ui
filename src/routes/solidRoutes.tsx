@@ -50,6 +50,7 @@ import { SolidRouteMetadataBoundary } from "./SolidRouteMetadataBoundary";
 import { AgentEmbedPage } from "./pages/embed/AgentEmbedPage";
 import { AdminEmbedPage } from "./pages/embed/AdminEmbedPage";
 import { validateSolidLayouts } from "./customLayouts";
+import { LayoutNotFoundPage } from "./pages/LayoutNotFoundPage";
 
 const AgentDashboardPage = lazy(() => import("./pages/admin/core/agent-dashboard/AgentDashboardPage"));
 const AgentProvidersPage = lazy(() => import("./pages/admin/core/agent-providers/AgentProvidersPage"));
@@ -62,7 +63,25 @@ export function getSolidRoutes(options: SolidRoutesOptions = {}): RouteObject[] 
     elementOverrides = {},
     layouts = [],
     layoutDiscoveryMode = "mixed",
+    layoutId,
   } = options;
+
+  if (layoutId !== undefined && layoutId !== "") {
+    const selected = layouts.find((layout) => layout.id === layoutId);
+    if (!selected) {
+      throw new Error(`Unknown Solid UI layout "${layoutId}". Available layouts: ${layouts.map((layout) => layout.id).join(", ") || "none"}`);
+    }
+    if (layouts.filter((layout) => layout.id === layoutId).length !== 1) {
+      throw new Error(`Duplicate Solid UI layout id "${layoutId}"`);
+    }
+    validateSolidLayouts([selected]);
+    _solidRegisterExtraRoutes([], [selected], "explicit");
+    return [
+      ...(selected.entryPath === "/" ? [] : [{ path: "/", index: true as const, element: <Navigate to={selected.entryPath} replace /> }]),
+      selected.route,
+      { path: "*", element: <LayoutNotFoundPage /> },
+    ];
+  }
 
   // Auto-register layout routes so StudioLandingPage can discover them
   // without any changes in the consuming project.
