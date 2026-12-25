@@ -184,16 +184,16 @@ function EmptyState({ onOpenChat }: { onOpenChat: () => void }) {
 
           <div className="solid-studio-landing-empty-details">
             <p className="solid-studio-landing-empty-instruction">
-              Any route with a <code>path</code> and <code>children</code> passed to{" "}
-              <code>getSolidRoutes()</code> will automatically appear as a card.
+              Register named layouts in your owning module's <code>layouts</code> collection.
+              Each registration declares its description, entry path and complete route tree.
             </p>
             <div className="solid-studio-landing-snippet">
               <pre>
-                <code>{`// AppRoutes.tsx\nconst extraRoutes = [\n  {\n    path: "/my-layout",\n    element: <MyLayout />,\n    children: [{ index: true, element: <MyPage /> }],\n  },\n];\n\ngetSolidRoutes({ extraRoutes });`}</code>
+                <code>{`// example/example.ui-module.ts\nconst exampleUiModule = {\n  name: "example",\n  layouts: [{\n    id: "my-app",\n    name: "My App",\n    description: "My domain application",\n    entryPath: "/my-app",\n    route: {\n      path: "/my-app",\n      element: createElement(MyLayoutWrapper),\n      children: [{ index: true, element: createElement(MyPage) }],\n    },\n  }],\n} satisfies SolidUiModule;`}</code>
               </pre>
             </div>
             <p className="solid-studio-landing-hint">
-              <strong>Pro Tip:</strong> Add <code>handle: {`{ title, description }`}</code> to a route to customize its appearance.
+              Existing <code>extraRoutes</code> remain supported. Mixed discovery labels inferred entries as legacy.
             </p>
           </div>
         </CardContent>
@@ -235,6 +235,9 @@ function LayoutCard({
         </div>
         <div className="solid-studio-home-card-content">
           <span className="solid-studio-home-card-title">{entry.title}</span>
+          {entry.source === "legacy" && (
+            <span className="solid-studio-home-card-desc">Legacy · inferred from routes</span>
+          )}
           {entry.description && (
             <span className="solid-studio-home-card-desc">{entry.description}</span>
           )}
@@ -340,13 +343,13 @@ export function StudioLandingPage() {
         ) : listView ? (
           <div className="solid-studio-home-cards--list">
             {layouts.map((entry, i) => (
-              <LayoutCard key={entry.path} entry={entry} index={i} listView />
+              <LayoutCard key={entry.id ?? entry.path} entry={entry} index={i} listView />
             ))}
           </div>
         ) : (
           <div className="solid-studio-home-cards solid-studio-home-cards--fluid">
             {layouts.map((entry, i) => (
-              <LayoutCard key={entry.path} entry={entry} index={i} listView={false} />
+              <LayoutCard key={entry.id ?? entry.path} entry={entry} index={i} listView={false} />
             ))}
           </div>
         )}

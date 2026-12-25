@@ -170,6 +170,7 @@ export { env } from './adapters/env';
 export { logger } from './helpers/logger';
 export { SolidRouteMetadataBoundary } from './routes/SolidRouteMetadataBoundary';
 export type { SolidPageMeta } from './routes/types';
+export type { SolidCustomLayout, SolidRegisteredLayout, SolidLayoutDiscoveryMode } from './routes/customLayouts';
 
 export {
     authApi,

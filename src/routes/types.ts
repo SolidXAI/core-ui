@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { RouteObject } from "react-router";
+import type { SolidRegisteredLayout, SolidLayoutDiscoveryMode } from "./customLayouts";
 
 export type SolidPageMeta = {
   title?: string;
@@ -44,6 +45,8 @@ export type SolidRouteKey =
   | "landing";
 
 export type SolidRoutesOptions = {
+  layouts?: SolidRegisteredLayout[];
+  layoutDiscoveryMode?: SolidLayoutDiscoveryMode;
   extraAuthRoutes?: RouteObject[];
   extraAdminRoutes?: RouteObject[];
   extraRoutes?: RouteObject[];

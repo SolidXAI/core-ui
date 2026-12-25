@@ -96,6 +96,61 @@ A complete set of primitives built on Radix UI, PrimeReact, and Bootstrap, inclu
 - `getSolidRoutes` — generates the full route tree from module metadata
 - `useSession`, `useRouter`, `usePathname`, `useSearchParams` — familiar routing hooks
 
+### Named custom frontend layouts
+
+Declare domain applications in the owning `SolidUiModule.layouts` collection:
+
+```ts
+const paymentsUiModule = {
+  name: "payments",
+  layouts: [{
+    id: "merchant-app",
+    name: "Merchant App",
+    description: "Merchant payments and reporting",
+    entryPath: "/merchant-app/home",
+    route: {
+      path: "/merchant-app",
+      element: createElement(MerchantProviders),
+      children: [
+        { path: "auth/login", element: createElement(LoginPage) },
+        {
+          element: createElement(AuthGuard, { getLoginRoute: () => "/merchant-app/auth/login" }),
+          children: [{
+            element: createElement(MerchantPermissionBoundary),
+            children: [{
+              element: createElement(MerchantLayoutWrapper),
+              children: [{ path: "home", element: createElement(HomePage) }],
+            }],
+          }],
+        },
+      ],
+    },
+  }],
+} satisfies SolidUiModule;
+```
+
+`createElement` comes from React; `AuthGuard`, `SolidUiModule` and `SolidCustomLayout` are exported by `@solidxai/core-ui`. Providers/guards/layout wrappers render an `Outlet`. Registrations describe whole experiences, so their public pages and signed-in pages can use different visual shells. A simple public experience can use a leaf `route` without artificial wrappers.
+
+Keep the existing `getSolidUiModules` / `createSolidUiModuleRuntime` pipeline and `getSolidRoutes(solidUiModuleRuntime.routes)` call. Aggregation adds `routes.layouts` with the owning `moduleName`; registered trees mount at the top level, outside the shared admin/auth shells. Module reducers, middleware and extension registrations are unchanged. Callers without module aggregation can pass `layouts` directly to `getSolidRoutes`.
+
+IDs must be globally unique kebab-case identifiers. Names and descriptions are required. Root paths must be static absolute paths (`/` is allowed); SolidX system namespaces are reserved. Entry paths must be concrete absolute paths matching an owned route, not a wildcard fallback. Validation reports duplicate IDs, obvious duplicate route paths across layouts or legacy extra routes, and escaped absolute child routes. It is not an exhaustive overlap checker for dynamic route patterns.
+
+Discovery modes are selected with `getSolidRoutes({ ...solidUiModuleRuntime.routes, layoutDiscoveryMode: "explicit" })`:
+
+| Mode | Cards |
+| --- | --- |
+| `mixed` (default) | Named registrations plus legacy inferred entries, marked as legacy |
+| `legacy` | Infer entries from legacy and registered route trees |
+| `explicit` | Named registrations only |
+
+Discovery mode affects cards only. It does not remove routes, exclude code from a bundle, or implement deployment access control. The existing global auto-registry remains a compatibility fallback; applications with multiple routers or an explicit provider override should pass `layouts`, legacy `routes`, and `discoveryMode` to `SolidLayoutRegistryProvider` above the discovery page.
+
+To migrate an existing experience, move its complete `extraRoutes` tree into `layouts[].route`, adding an explicit root path if needed. Preserve public/protected branches, providers, guards, URLs and state registrations; remove the old registration. Existing valid absolute child paths may remain. Keep unrelated standalone pages in `extraRoutes`, or register them explicitly if they should be discoverable. Existing `extraAuthRoutes`, `extraAdminRoutes` and `elementOverrides` retain their behavior. `extraAdminRoutes` renders inside the existing admin shell; independent shells belong in named layouts with their own guards.
+
+Run `npm run test:layouts` for registration, discovery, compatibility and route-composition tests.
+
+Consuming projects need a core-ui package built from this implementation. Installing an older locked package will not recognize `layouts`; upgrade the dependency/lockfile when the corresponding package version is released. The NBF reference migration is in `tranaction.ui-module.ts` (Merchant App) and `merchant-onboarding.ui-module.ts` (About); its discovery mode is explicit.
+
 ### Utilities & Helpers
 
 - `solidAxios` — pre-configured Axios instance with auth headers

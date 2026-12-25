@@ -1,9 +1,13 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import type { RouteObject } from "react-router";
+import type { SolidRegisteredLayout, SolidLayoutDiscoveryMode } from "./customLayouts";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 export interface SolidLayoutEntry {
+  id?: string;
+  moduleName?: string;
+  source?: "registered" | "legacy";
   /** The root path of this layout, e.g. "/jenendar" */
   path: string;
   /** Display title. Falls back to title-casing the path segment. */
@@ -36,13 +40,21 @@ export interface SolidLayoutHandle {
 // Populated automatically inside getSolidRoutes() — no consumer changes needed.
 
 let _autoRoutes: RouteObject[] = [];
+let _autoLayouts: SolidRegisteredLayout[] = [];
+let _autoDiscoveryMode: SolidLayoutDiscoveryMode = "mixed";
 
 /**
  * Called by getSolidRoutes() whenever extraRoutes are provided.
  * @internal — not part of the public API.
  */
-export function _solidRegisterExtraRoutes(routes: RouteObject[]): void {
+export function _solidRegisterExtraRoutes(
+  routes: RouteObject[],
+  layouts: SolidRegisteredLayout[] = [],
+  discoveryMode: SolidLayoutDiscoveryMode = "mixed",
+): void {
   _autoRoutes = routes;
+  _autoLayouts = layouts;
+  _autoDiscoveryMode = discoveryMode;
 }
 
 // ── Context (optional override) ───────────────────────────────────────────────
@@ -148,6 +160,7 @@ function extractLayouts(routes: RouteObject[]): SolidLayoutEntry[] {
       : basePath;
 
     layouts.push({
+      source: "legacy",
       path: basePath,
       title: handle?.title ?? pathToTitle(basePath),
       description: handle?.description,
@@ -159,6 +172,27 @@ function extractLayouts(routes: RouteObject[]): SolidLayoutEntry[] {
 
   return layouts;
 }
+
+/** Discovery affects cards only; it never filters mounted routes. */
+export function getSolidLayoutEntries(
+  routes: RouteObject[] = [],
+  layouts: SolidRegisteredLayout[] = [],
+  discoveryMode: SolidLayoutDiscoveryMode = "mixed",
+): SolidLayoutEntry[] {
+  if (discoveryMode === "legacy") return extractLayouts([...routes, ...layouts.map((layout) => layout.route)]);
+  const registered: SolidLayoutEntry[] = layouts.map((layout) => ({
+    id: layout.id,
+    moduleName: layout.moduleName,
+    source: "registered",
+    path: layout.route.path,
+    title: layout.name,
+    description: layout.description,
+    to: layout.entryPath,
+  }));
+  if (discoveryMode === "explicit") return registered;
+  const paths = new Set(registered.map((layout) => layout.path));
+  return [...registered, ...extractLayouts(routes).filter((layout) => !paths.has(layout.path))];
+}
 // ── Provider (optional override) ──────────────────────────────────────────────
 
 /**
@@ -166,15 +200,19 @@ function extractLayouts(routes: RouteObject[]): SolidLayoutEntry[] {
  * Use only when you need to override the auto-registered list at runtime.
  */
 export function SolidLayoutRegistryProvider({
-  routes,
+  routes = [],
+  layouts = [],
+  discoveryMode = "mixed",
   children,
 }: {
-  routes: RouteObject[];
+  routes?: RouteObject[];
+  layouts?: SolidRegisteredLayout[];
+  discoveryMode?: SolidLayoutDiscoveryMode;
   children: ReactNode;
 }) {
-  const layouts = useMemo(() => extractLayouts(routes), [routes]);
+  const entries = useMemo(() => getSolidLayoutEntries(routes, layouts, discoveryMode), [routes, layouts, discoveryMode]);
   return (
-    <SolidLayoutRegistryContext.Provider value={layouts}>
+    <SolidLayoutRegistryContext.Provider value={entries}>
       {children}
     </SolidLayoutRegistryContext.Provider>
   );
@@ -194,5 +232,5 @@ export function SolidLayoutRegistryProvider({
 export function useSolidLayoutRegistry(): SolidLayoutEntry[] {
   const contextLayouts = useContext(SolidLayoutRegistryContext);
   if (contextLayouts !== null) return contextLayouts;
-  return extractLayouts(_autoRoutes);
+  return getSolidLayoutEntries(_autoRoutes, _autoLayouts, _autoDiscoveryMode);
 }

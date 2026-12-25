@@ -49,6 +49,7 @@ import { _solidRegisterExtraRoutes } from "./SolidLayoutRegistry";
 import { SolidRouteMetadataBoundary } from "./SolidRouteMetadataBoundary";
 import { AgentEmbedPage } from "./pages/embed/AgentEmbedPage";
 import { AdminEmbedPage } from "./pages/embed/AdminEmbedPage";
+import { validateSolidLayouts } from "./customLayouts";
 
 const AgentDashboardPage = lazy(() => import("./pages/admin/core/agent-dashboard/AgentDashboardPage"));
 const AgentProvidersPage = lazy(() => import("./pages/admin/core/agent-providers/AgentProvidersPage"));
@@ -59,11 +60,14 @@ export function getSolidRoutes(options: SolidRoutesOptions = {}): RouteObject[] 
     extraAdminRoutes = [],
     extraRoutes = [],
     elementOverrides = {},
+    layouts = [],
+    layoutDiscoveryMode = "mixed",
   } = options;
 
   // Auto-register layout routes so StudioLandingPage can discover them
   // without any changes in the consuming project.
-  _solidRegisterExtraRoutes(extraRoutes);
+  validateSolidLayouts(layouts, extraRoutes);
+  _solidRegisterExtraRoutes(extraRoutes, layouts, layoutDiscoveryMode);
 
   const pick = (key: SolidRouteKey, fallback: JSX.Element) =>
     (elementOverrides[key] as JSX.Element) || fallback;
@@ -163,6 +167,7 @@ export function getSolidRoutes(options: SolidRoutesOptions = {}): RouteObject[] 
         },
       ],
     },
+    ...layouts.map((layout) => layout.route),
     ...extraRoutes,
     { path: "/", element: <Navigate to="/auth/login" replace /> },
     { path: "*", element: <Navigate to="/not-found" replace /> },

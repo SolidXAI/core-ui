@@ -1,6 +1,7 @@
 import type { Middleware, Reducer } from "@reduxjs/toolkit";
 import type { ComponentType } from "react";
 import type { RouteObject } from "react-router";
+import { validateSolidLayouts, type SolidCustomLayout, type SolidRegisteredLayout } from "../routes/customLayouts";
 import {
   registerExtensionComponent,
   registerExtensionFunction,
@@ -35,6 +36,7 @@ export type SolidUiExtensionFunction = {
 
 export type SolidUiModule = {
   name: string;
+  layouts?: SolidCustomLayout[];
   routes?: SolidUiModuleRoutes;
   extensionComponents?: SolidUiExtensionComponent[];
   extensionFunctions?: SolidUiExtensionFunction[];
@@ -46,7 +48,7 @@ export type SolidUiModuleImports = Record<string, SolidUiModule>;
 
 export type SolidUiModuleRuntime = {
   modules: SolidUiModule[];
-  routes: Required<SolidUiModuleRoutes>;
+  routes: Required<SolidUiModuleRoutes> & { layouts: SolidRegisteredLayout[] };
   reducers: Record<string, Reducer>;
   middlewares: Middleware[];
 };
@@ -61,15 +63,17 @@ export function getSolidUiModules(moduleImports: SolidUiModuleImports): SolidUiM
 }
 
 export function createSolidUiModuleRuntime(modules: SolidUiModule[]): SolidUiModuleRuntime {
-  const routes: Required<SolidUiModuleRoutes> = {
+  const routes: SolidUiModuleRuntime["routes"] = {
     extraAuthRoutes: [],
     extraAdminRoutes: [],
     extraRoutes: [],
+    layouts: [],
   };
   const reducers: Record<string, Reducer> = {};
   const middlewares: Middleware[] = [];
 
   modules.forEach((moduleManifest) => {
+    routes.layouts.push(...(moduleManifest.layouts ?? []).map((layout) => ({ ...layout, moduleName: moduleManifest.name })));
     routes.extraAuthRoutes.push(...(moduleManifest.routes?.extraAuthRoutes ?? []));
     routes.extraAdminRoutes.push(...(moduleManifest.routes?.extraAdminRoutes ?? []));
     routes.extraRoutes.push(...(moduleManifest.routes?.extraRoutes ?? []));
@@ -84,6 +88,8 @@ export function createSolidUiModuleRuntime(modules: SolidUiModule[]): SolidUiMod
 
     middlewares.push(...(moduleManifest.middlewares ?? []));
   });
+
+  validateSolidLayouts(routes.layouts, routes.extraRoutes);
 
   return {
     modules,
