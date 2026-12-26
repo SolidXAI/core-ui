@@ -1,3 +1,4 @@
+import { ExternalConnectionOAuthComplete } from "../components/core/extension/solid-core/externalConnections/ExternalConnectionWidgets";
 import { lazy, Suspense, type JSX } from "react";
 import type { RouteObject } from "react-router";
 import { Navigate } from "react-router";
@@ -51,6 +52,9 @@ import { AgentEmbedPage } from "./pages/embed/AgentEmbedPage";
 import { AdminEmbedPage } from "./pages/embed/AdminEmbedPage";
 
 const AgentDashboardPage = lazy(() => import("./pages/admin/core/agent-dashboard/AgentDashboardPage"));
+const ExternalConnectionActivityPage = lazy(() => import("./pages/admin/core/external-connections/ExternalConnectionActivityPage"));
+const ExternalConnectionsHub = lazy(() => import("./pages/admin/core/external-connections/ExternalConnectionsPage").then(m => ({ default: m.ExternalConnectionsHub })));
+const ExternalConnectionEditor = lazy(() => import("./pages/admin/core/external-connections/ExternalConnectionsPage").then(m => ({ default: m.ExternalConnectionEditor })));
 const AgentsHubPage = lazy(() => import("./pages/admin/core/agent-hub/AgentsHubPage"));
 const AgentProposalPage = lazy(() => import("./pages/admin/core/agent-hub/AgentProposalPage"));
 const ToolsHubPage = lazy(() => import("./pages/admin/core/agent-hub/ToolsHubPage"));
@@ -101,6 +105,12 @@ export function getSolidRoutes(options: SolidRoutesOptions = {}): RouteObject[] 
   ];
 
   const adminChildren: RouteObject[] = [
+    { path: "/admin/core/solid-core/external-connection-provider/hub", element: <Suspense fallback="Loading providers…"><ExternalConnectionsHub key="provider" kind="provider" /></Suspense>, handle: { title: "Connection Providers", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/external-connection-provider/editor/:id", element: <Suspense fallback="Loading provider…"><ExternalConnectionEditor kind="provider" /></Suspense>, handle: { title: "Connection Provider", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/external-connection/hub", element: <Suspense fallback="Loading connections…"><ExternalConnectionsHub key="connection" kind="connection" /></Suspense>, handle: { title: "Connections", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/external-connection/editor/:id", element: <Suspense fallback="Loading connection…"><ExternalConnectionEditor kind="connection" /></Suspense>, handle: { title: "External Connection", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/external-connection-activity/hub", element: <Suspense fallback="Loading activity…"><ExternalConnectionActivityPage /></Suspense>, handle: { title: "External Connection Activity", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/external-connection/oauth-complete", element: <ExternalConnectionOAuthComplete />, handle: { title: "External connection", manageDocumentMeta: true } },
     { path: "/admin", element: pick("admin", <AdminPage />), handle: { title: "Admin", manageDocumentMeta: true } },
     { path: "/admin/core/:moduleName/home", element: pick("moduleHome", <ModuleHomePage />), handle: { title: "Module Home", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/workflow-execution/detail/:id", element: <WorkflowExecutionDetailPage />, handle: { title: "Workflow Execution Detail", manageDocumentMeta: true } },

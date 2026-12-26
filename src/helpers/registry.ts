@@ -1,3 +1,4 @@
+import { ExternalConnectionCard, ExternalConnectionAction, ExternalProviderCodeEdit, ExternalProviderCodeView, ExternalProviderRelationEdit, ExternalProviderRelationView, ExternalConnectionStatusView, externalConnectionFormLayout } from "../components/core/extension/solid-core/externalConnections/ExternalConnectionWidgets";
 import agentProcessDefaultReadyFilterOnBeforeListDataLoad from "../components/core/extension/solid-core/agentProcess/agentProcessDefaultReadyFilterOnBeforeListDataLoad";
 import hanldeEmailFormTypeChange from "../components/core/extension/solid-core/emailTemplate/emailFormTypeChangeHandler";
 import hanldeEmailFormTypeLoad from "../components/core/extension/solid-core/emailTemplate/emailFormTypeLoad";
@@ -631,3 +632,13 @@ registerExtensionComponent("SolidStatusChatWidget", SolidStatusChatWidget, Exten
 registerExtensionComponent("SolidLinkCardChatWidget", SolidLinkCardChatWidget, ExtensionComponentTypes.agentTurnCompletionWidget, ["link-card"]);
 registerExtensionComponent("SolidNavigationIntentChatWidget", SolidNavigationIntentChatWidget, ExtensionComponentTypes.agentTurnCompletionWidget, ["navigation-intent"]);
 registerExtensionComponent("SolidToolActivityChatWidget", SolidToolActivityChatWidget, ExtensionComponentTypes.agentTurnCompletionWidget, ["tool-activity"]);
+
+registerExtensionComponent("ExternalConnectionCard", ExternalConnectionCard, ExtensionComponentTypes.cardWidget);
+registerExtensionComponent("ExternalProviderCodeEdit", ExternalProviderCodeEdit, ExtensionComponentTypes.formFieldEditWidget);
+registerExtensionComponent("ExternalProviderCodeView", ExternalProviderCodeView, ExtensionComponentTypes.formFieldViewWidget);
+registerExtensionFunction("externalConnectionFormLayout", externalConnectionFormLayout, ExtensionFunctionTypes.onFormLayoutLoad);
+for (const action of ["ExternalConnectionAuthorize", "ExternalConnectionRefresh", "ExternalConnectionTest", "ExternalConnectionRevoke", "ExternalProviderRotateSecret"]) registerExtensionComponent(action, ExternalConnectionAction, ExtensionComponentTypes.formAction);
+
+registerExtensionComponent("ExternalProviderRelationEdit", ExternalProviderRelationEdit, ExtensionComponentTypes.formFieldEditWidget);
+registerExtensionComponent("ExternalProviderRelationView", ExternalProviderRelationView, ExtensionComponentTypes.formFieldViewWidget);
+registerExtensionComponent("ExternalConnectionStatusView", ExternalConnectionStatusView, ExtensionComponentTypes.formFieldViewWidget);

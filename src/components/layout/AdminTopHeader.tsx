@@ -3,6 +3,7 @@ import { usePathname } from "../../hooks/usePathname";
 import { useSearchParams } from "../../hooks/useSearchParams";
 import { useRouter } from "../../hooks/useRouter";
 import { useGetSolidActionByIdQuery } from "../../redux/api/solidActionApi";
+import { useGetSolidMenuByIdQuery } from "../../redux/api/solidMenuApi";
 import { AdminHeaderActions } from "./AdminHeaderActions";
 
 
@@ -21,6 +22,10 @@ export const AdminTopHeader = () => {
   // If present, we resolve module/model/action via action-metadata API
   // so breadcrumbs are consistent across list/form/tree/kanban pages.
   const actionId = searchParams.get("actionId");
+  const menuItemId = searchParams.get("menuItemId");
+  const { currentData: menuResponse } = useGetSolidMenuByIdQuery(menuItemId, {
+    skip: !menuItemId,
+  });
   const { data: actionResponse } = useGetSolidActionByIdQuery(actionId as string, {
     skip: !actionId,
   });
@@ -97,6 +102,26 @@ export const AdminTopHeader = () => {
     // Index 1 is the model name in a breadcrumb like: Module > Model > Action
     if (crumbIndex === 1 && showBack) {
       const segments = pathname.split("/").filter(Boolean);
+      // Resolve the same action used by the sidebar. A menu may target a custom
+      // component instead of a built-in model view.
+      const menu = menuResponse?.data?.data ?? menuResponse?.data ?? menuResponse;
+      const menuAction = menu?.action;
+      const customPath = menuAction?.customComponent;
+      if (
+        String(menu?.id) === menuItemId &&
+        menuAction?.type === "custom" &&
+        typeof customPath === "string" &&
+        customPath.startsWith(`/admin/core/${segments[2]}/${segments[3]}/`)
+      ) {
+        const params = new URLSearchParams({
+          menuItemId: String(menu.id),
+          menuItemName: menu.name,
+          actionId: String(menuAction.id),
+          actionName: menuAction.name,
+        });
+        router.push(`${customPath}?${params.toString()}`);
+        return;
+      }
       if (typeof window !== "undefined") {
         // First, try to use the full stored URL (preserves all query params)
         const storedFullUrl = sessionStorage.getItem("fromViewUrl");
