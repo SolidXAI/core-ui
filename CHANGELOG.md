@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.1.24-beta.17] - 2026-12-28
+
+### Added
+
+- add Skills Hub page with skill management features
+- Add external connections management and provider guide
+- implement layout-targeted routing and add LayoutNotFoundPage component
+- add support for named custom frontend layouts and validation logic
+- enhance tools hub data and agent socket functionality
+- add tools hub functionality with routing, data handling, and configuration tests
+- add agent hub data and routes, implement agent proposal functionality
+
 ## [0.1.24-beta.16] - 2026-12-24
 
 ### Fixed
