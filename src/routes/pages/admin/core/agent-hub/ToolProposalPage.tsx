@@ -16,7 +16,7 @@ import { AgentHubTagsField, agentHubTagsFrom, agentHubTagsPayload } from "../Age
 import { AgentToolActivationDialog, CheckStep, errorMessage, unwrapReport, type Report } from "../AgentToolActivationDialog";
 import { agentEditorPath, agentProposalPath, agentStatusPresentation } from "./agentHubData";
 import { EditorField } from "./AgentEditorParts";
-import { PageTopBar, EditorModal, EditorSelect, EditorTabs, EmptyState, RemovableIcon, Segmented, Spinner, useLeaveGuard } from "./EditorKit";
+import { PageTopBar, EditorModal, EditorSelect, EditorTabs, EmptyState, RemovableIcon, Segmented, Spinner, useLeaveGuard, WorkingStatus } from "./EditorKit";
 import { ToolGroupConfigurationDialog } from "./ToolGroupConfigurationDialog";
 import {
   agentsFromLinks, checksumOf, configurationFields, groupLabel, groupSetup, recordFrom, toolGroupPath, isBuiltInTool, toolEditorPath,
@@ -99,13 +99,18 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
   const groupOptions = (groups.data?.records ?? []) as ToolGroupRecord[];
   const links = agentToolApi.useGetSolidEntitiesQuery(
     `offset=0&limit=1000&filters[agentToolRegistry][id][$eq]=${toolId}&populate[0]=agentRegistry`, { skip: !toolId || !validId, refetchOnMountOrArgChange: true });
+  /** The chat can change the record and link it to agents. */
+  const refetchAll = React.useCallback(() => {
+    if (!toolId) return;
+    void detail.refetch(); void links.refetch();
+  }, [toolId, detail.refetch, links.refetch]);
   const agents = agentsFromLinks(links.currentData?.records);
   const liveAgents = agents.filter((agent) => agent.status === "active");
   const agentsKnown = isNew || (Boolean(links.currentData) && !links.isError);
 
   // Tools used by live agents keep the conversation they have: saving a tool moves those agents back to draft.
   const chat = useDraftChat({
-    recordId: toolId, record: tool, fetchedAt: detail.fulfilledTimeStamp, refetch: refetchTool, idFromPath: toolIdFromProposalPath, onDrafted,
+    recordId: toolId, record: tool, fetchedAt: detail.fulfilledTimeStamp, refetch: refetchAll, idFromPath: toolIdFromProposalPath, onDrafted,
     canSaveSession: !inGroup && Boolean(tool) && !isBuiltInTool(tool!) && agentsKnown && !liveAgents.length, saveSession: saveToolSession,
   });
 
@@ -117,6 +122,12 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
     loadedVersion.current = inGroup.version;
     refetchTool();
   }, [inGroup?.version, refetchTool]);
+  // In a group the chat belongs to the group's page. It may have linked this tool to an agent.
+  const groupWasWorking = React.useRef(false);
+  React.useEffect(() => {
+    if (groupWasWorking.current && !inGroup?.working) refetchAll();
+    groupWasWorking.current = Boolean(inGroup?.working);
+  }, [inGroup?.working, refetchAll]);
 
   // `saved` is the version the form started from. A newer one is taken over unless there are edits to lose.
   const [saved, setSaved] = React.useState(() => formFrom(undefined, newToolGroupId));
@@ -193,7 +204,8 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
       let groupId = Number(form.group);
       if (createsGroup) {
         groupId = recordFrom(await solidPost("/agent-tool-group", {
-          name, title: name, description, iconName: form.iconName || null, moduleUserKey: "solid-core", categoriesIds: [Number(form.categoryId)], categoriesCommand: "set",
+          name, title: name, description, iconName: form.iconName || null, categoriesIds: [Number(form.categoryId)], categoriesCommand: "set",
+          ...(form.module ? agentHubModulePayload(form.module) : { moduleUserKey: "solid-core" }),
         }))?.id;
         if (!groupId) throw new Error("The group could not be created.");
         // Keep it, so trying again after a failure below does not create a second group.
@@ -372,6 +384,7 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
         {crumbGroup && <><Link to={toolGroupPath(crumbGroup.id)}>{groupLabel(crumbGroup)}</Link><ChevronRight size={13} aria-hidden="true" /></>}
         <b className="agent-ed__clip">{form.name.trim() || (loading ? "Loading…" : "New tool")}</b>
       </nav>
+      {working && <WorkingStatus />}
     </PageTopBar>}
     <header className="tool-studio__head">{identity}{actions}</header>
 

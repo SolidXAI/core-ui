@@ -36,7 +36,7 @@ export type ToolGroupRecord = NamedRecord & {
   configurationSchema?: unknown; configurationValues?: unknown;
   /** Set by the API whenever the settings or their values are saved. */
   configured?: boolean | null;
-  categories?: NamedRecord[]; proposalSessionId?: string | null;
+  categories?: NamedRecord[]; module?: unknown; proposalSessionId?: string | null;
   /** Uploaded files by field, sent when a query asks for them with `populateMedia`. */
   _media?: { image?: { id: number; _full_url?: string }[] };
 };
@@ -204,15 +204,38 @@ export const HUB_TEAM = "team";
 export const HUB_CONFIGURED = "configured";
 export type HubFilters = { search: string; source: ToolSource; category: string };
 
-/** One page of the hub's groups. The API filters and counts them; see `find` in core's agent-tool-group.service.ts. */
-export function hubGroupsQuery({ search, source, category }: HubFilters, offset: number): string {
-  return qs.stringify({
-    offset, limit: HUB_PAGE_SIZE, sort: ["title:asc"], populate: ["tools", "categories"], populateMedia: ["image"], hubCounts: true,
-    search: search || undefined,
-    source: category === HUB_TEAM ? "has-team-tool" : source === "all" ? undefined : source,
-    ...(category === HUB_CONFIGURED ? { setup: "configured" } : category && category !== HUB_TEAM ? { category } : {}),
-  }, { encodeValuesOnly: true });
+const hasBuiltInTool = { tools: { type: { $eq: "solidx" } } };
+const hasTeamTool = { tools: { type: { $ne: "solidx" } } };
+const isConfigured = [{ configured: { $eq: true } }, { configurationSchema: { $containsi: "name" } }];
+const GROUP_RELATIONS = { populate: ["tools", "categories"], populateMedia: ["image"] };
+
+function hubGroupFilters({ search, source, category }: HubFilters): object[] {
+  return [
+    ...(search ? [{ $or: [
+      ...["title", "name", "description"].map((field) => ({ [field]: { $containsi: search } })),
+      ...["name", "description"].map((field) => ({ tools: { [field]: { $containsi: search } } })),
+    ] }] : []),
+    ...(source === "curated" ? [hasBuiltInTool] : source === "team" ? [{ $or: [hasTeamTool, { tools: { id: { $null: true } } }] }] : []),
+    ...(category === HUB_TEAM ? [hasTeamTool] : category === HUB_CONFIGURED ? isConfigured : category ? [{ categories: { id: { $eq: category } } }] : []),
+  ];
 }
+
+/** One page of the hub's groups. */
+export function hubGroupsQuery(filters: HubFilters, offset: number, limit = HUB_PAGE_SIZE): string {
+  return qs.stringify({ offset, limit, sort: ["title:asc"], ...GROUP_RELATIONS, filters: { $and: hubGroupFilters(filters) } }, { encodeValuesOnly: true });
+}
+
+/** A filter on tools or categories also leaves the others out of the groups it returns, so those groups are loaded again by id. */
+export const filtersRelations = ({ search, source, category }: HubFilters): boolean =>
+  Boolean(search) || source !== "all" || Boolean(category && category !== HUB_CONFIGURED);
+export const groupsByIdQuery = (ids: number[]): string => qs.stringify({
+  offset: 0, limit: HUB_PAGE_SIZE, sort: ["title:asc"], ...GROUP_RELATIONS, filters: { id: { $in: ids } },
+}, { encodeValuesOnly: true });
+
+/** How many groups each category has. */
+export const CATEGORY_COUNTS_QUERY = qs.stringify({
+  groupBy: ["categories.id"], aggregates: ["count"], sort: ["categories.id:asc"], limit: 1000,
+}, { encodeValuesOnly: true });
 
 /** Tools that are in no group: the built-in ones, or the team's own. */
 export function looseToolsQuery(kind: "built-in" | "custom", search: string, offset: number, limit = HUB_PAGE_SIZE): string {
@@ -237,11 +260,6 @@ export const toolsToAdd = (tools: ToolRecord[], links: ToolLink[], agentId: numb
 /** The agents behind a list of agent tool links. An agent has one link per tool; it is listed once. */
 export const agentsFromLinks = (links: { agentRegistry?: LinkedAgent | null }[] = []): LinkedAgent[] =>
   Array.from(new Map(links.flatMap((link) => link.agentRegistry ? [[link.agentRegistry.id, link.agentRegistry] as const] : [])).values());
-
-/** The links between these tools and the agents that use them. */
-export const toolAgentsQuery = (toolIds: number[]): string => qs.stringify({
-  offset: 0, limit: 1000, filters: { agentToolRegistry: { id: { $in: toolIds } } }, populate: ["agentRegistry"],
-}, { encodeValuesOnly: true });
 
 /** Names in one sentence, cut short when there are many. */
 const nameList = (names: string[], max = 8) => names.length > max ? `${names.slice(0, max).join(", ")} and ${names.length - max} more` : names.join(", ");

@@ -1,4 +1,3 @@
-import { SolidDeleteDialog } from "../common/SolidDeleteDialog";
 import { getCollectionViewPermissionNames, permissionExpression } from "../../../helpers/permissions";
 import { createSolidEntityApi } from "../../../redux/api/solidEntityApi";
 import { useGetSolidViewLayoutQuery } from "../../../redux/api/solidViewApi";
@@ -27,6 +26,7 @@ import { CardGrid } from "./CardGrid";
 import { CardUserViewLayout } from "./CardUserViewLayout";
 import {
   SolidButton,
+  SolidConfirmDialog,
   SolidDialog,
   SolidDialogBody,
   SolidDialogClose,
@@ -750,9 +750,7 @@ export const SolidCardView = forwardRef<SolidCardViewHandle, SolidCardViewParams
         />
       )}
 
-      <SolidDeleteDialog
-        modelName={params.modelName}
-        records={[selectedCardForDelete]}
+      <SolidConfirmDialog
         open={isDeleteDialogVisible}
         onCancel={handleCloseDeleteDialog}
         onConfirm={handleDeleteRecord}

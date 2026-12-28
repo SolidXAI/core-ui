@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import qs from "qs";
-import { agentGroupProblems, checksumOf, envVarNameFor, groupImages, toolsToAdd, groupNameFrom, groupSecretsToLink, groupSetup, groupToolPath, groupSource, hubGroupsQuery, looseToolsQuery, missingSettings, recordFrom, sortedByName, toolGroupIdFromPath, toolAgentsQuery, toolDeleteSummary, toolGroupPicker, toolIdFromProposalPath } from "../src/routes/pages/admin/core/agent-hub/toolsHubData.ts";
+import { agentGroupProblems, checksumOf, envVarNameFor, groupImages, toolsToAdd, groupNameFrom, groupSecretsToLink, groupSetup, groupToolPath, groupSource, filtersRelations, hubGroupsQuery, looseToolsQuery, missingSettings, recordFrom, sortedByName, toolGroupIdFromPath, toolDeleteSummary, toolGroupPicker, toolIdFromProposalPath } from "../src/routes/pages/admin/core/agent-hub/toolsHubData.ts";
 
 describe("tools hub data helpers", () => {
     it("calls a group curated when all its tools are built in", () => {
@@ -19,10 +19,6 @@ describe("tools hub data helpers", () => {
         const links = [{ agentRegistry: { id: 5 }, agentToolRegistry: { id: 1 } }, { agentRegistry: { id: 6 }, agentToolRegistry: { id: 2 } }, { agentRegistry: null }];
         assert.deepEqual(toolsToAdd(tools, links, 5).map((tool) => tool.id), [2]);
         assert.deepEqual(toolsToAdd(tools, links, 7).map((tool) => tool.id), [1, 2]);
-    });
-
-    it("asks for the agents of every tool being deleted", () => {
-        assert.deepEqual(qs.parse(toolAgentsQuery([4, 9])).filters, { agentToolRegistry: { id: { $in: ["4", "9"] } } });
     });
 
     it("names the tools and affected agents before a delete", () => {
@@ -48,15 +44,24 @@ describe("tools hub data helpers", () => {
     });
 
     it("asks the API for one page of the groups that match", () => {
-        const query = (filters: Partial<Parameters<typeof hubGroupsQuery>[0]>, offset = 0) => {
-            const { sort, populate, populateMedia, limit, hubCounts, ...rest } = qs.parse(hubGroupsQuery({ search: "", source: "all", category: "", ...filters }, offset));
-            assert.deepEqual([sort, populate, populateMedia, limit, hubCounts], [["title:asc"], ["tools", "categories"], ["image"], "12", "true"]);
-            return rest;
-        };
-        assert.deepEqual(query({}), { offset: "0" });
-        assert.deepEqual(query({ search: "a&b", source: "curated", category: "7" }, 12), { offset: "12", search: "a&b", source: "curated", category: "7" });
-        assert.deepEqual(query({ category: "team" }), { offset: "0", source: "has-team-tool" });
-        assert.deepEqual(query({ category: "configured", source: "team" }), { offset: "0", source: "team", setup: "configured" });
+        const query = (filters: Partial<Parameters<typeof hubGroupsQuery>[0]>, offset = 0) =>
+            qs.parse(hubGroupsQuery({ search: "", source: "all", category: "", ...filters }, offset), { depth: 10 }) as any;
+        assert.deepEqual(query({}, 12), { offset: "12", limit: "12", sort: ["title:asc"], populate: ["tools", "categories"], populateMedia: ["image"] });
+        const custom = { tools: { type: { $ne: "solidx" } } };
+        assert.deepEqual(query({ search: "a&b", source: "curated", category: "7" }).filters.$and, [
+            { $or: [{ title: { $containsi: "a&b" } }, { name: { $containsi: "a&b" } }, { description: { $containsi: "a&b" } },
+                { tools: { name: { $containsi: "a&b" } } }, { tools: { description: { $containsi: "a&b" } } }] },
+            { tools: { type: { $eq: "solidx" } } }, { categories: { id: { $eq: "7" } } },
+        ]);
+        assert.deepEqual(query({ category: "team" }).filters.$and, [custom]);
+        assert.deepEqual(query({ category: "configured", source: "team" }).filters.$and,
+            [{ $or: [custom, { tools: { id: { $null: "true" } } }] }, { configured: { $eq: "true" } }, { configurationSchema: { $containsi: "name" } }]);
+    });
+
+    it("loads groups again only when a filter leaves out some of their tools or categories", () => {
+        const none = { search: "", source: "all", category: "" } as const;
+        assert.deepEqual([none, { ...none, category: "configured" }].map(filtersRelations), [false, false]);
+        assert.deepEqual([{ ...none, search: "a" }, { ...none, source: "team" } as const, { ...none, category: "7" }].map(filtersRelations), [true, true, true]);
     });
 
     it("asks the API for tools without a group", () => {

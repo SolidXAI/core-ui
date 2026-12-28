@@ -20,7 +20,6 @@ import { DashboardPage } from "./pages/admin/core/DashboardPage";
 import { DatasourcesPage } from "./pages/admin/core/DatasourcesPage";
 import { DatasourceIntrospectionPage } from "./pages/admin/core/DatasourceIntrospectionPage";
 import { WorkflowDefinitionEditorPage } from "./pages/admin/core/WorkflowDefinitionEditorPage";
-import { AgentSkillRegistryEditorPage } from "./pages/admin/core/AgentSkillRegistryEditorPage";
 import { AgentToolRegistryEditorPage } from "./pages/admin/core/AgentToolRegistryEditorPage";
 import { AgentRegistryEditorPage } from "./pages/admin/core/AgentRegistryEditorPage";
 import { AgentJobsInboxPage } from "./pages/admin/core/AgentJobsInboxPage";
@@ -60,6 +59,8 @@ const AgentProposalPage = lazy(() => import("./pages/admin/core/agent-hub/AgentP
 const ToolsHubPage = lazy(() => import("./pages/admin/core/agent-hub/ToolsHubPage"));
 const ToolGroupPage = lazy(() => import("./pages/admin/core/agent-hub/ToolGroupPage"));
 const ToolProposalPage = lazy(() => import("./pages/admin/core/agent-hub/ToolProposalPage"));
+const SkillsHubPage = lazy(() => import("./pages/admin/core/agent-hub/SkillsHubPage"));
+const SkillPage = lazy(() => import("./pages/admin/core/agent-hub/SkillPage"));
 const AgentProvidersPage = lazy(() => import("./pages/admin/core/agent-providers/AgentProvidersPage"));
 
 export function getSolidRoutes(options: SolidRoutesOptions = {}): RouteObject[] {
@@ -123,7 +124,8 @@ export function getSolidRoutes(options: SolidRoutesOptions = {}): RouteObject[] 
     { path: "/admin/core/solid-core/media/upload", element: <MediaUploadPage />, handle: { title: "Upload Media", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/chatter/archived", element: <ArchivedChatterMessagesPage />, handle: { title: "Archived Messages", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/workflow-definition/editor/:id", element: <WorkflowDefinitionEditorPage />, handle: { title: "Workflow Definition Editor", manageDocumentMeta: true } },
-    { path: "/admin/core/solid-core/agent-skill-registry/editor/:id", element: <AgentSkillRegistryEditorPage />, handle: { title: "Agent Skill Registry Editor", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/agent-skill-registry/hub", element: <Suspense fallback="Loading skills…"><SkillsHubPage /></Suspense>, handle: { title: "Skills", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/agent-skill-registry/editor/:id", element: <Suspense fallback="Loading…"><SkillPage /></Suspense>, handle: { title: "Skill", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/agent-tool-registry/editor/:id", element: <AgentToolRegistryEditorPage />, handle: { title: "Agent Tool Registry Editor", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/agent-tool-group/hub", element: <Suspense fallback="Loading tool groups…"><ToolsHubPage /></Suspense>, handle: { title: "Tool groups", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/agent-tool-group/propose/:id", element: <Suspense fallback="Loading…"><ToolGroupPage /></Suspense>, handle: { title: "Tool group", manageDocumentMeta: true } },

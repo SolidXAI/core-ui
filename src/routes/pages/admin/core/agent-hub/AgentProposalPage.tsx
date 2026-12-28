@@ -19,7 +19,8 @@ import {
   AGENT_HUB_PATH, agentEditorPath, agentProposalPath, agentStatusPresentation, assignableRoles, isAdminRole, proposalIdFromPath, relativeTime, shortModelLabel,
   summarizeSystemPrompt,
 } from "./agentHubData";
-import { LinkedSecretsNote, linkGroupSecrets } from "./agentSecretLinks";
+import { SKILL_NEW_PATH } from "./skillsHubData";
+import { LinkedSecretsNote } from "./agentSecretLinks";
 import { FRESH } from "./freshOnOpen";
 import "./agentHub.css";
 
@@ -36,7 +37,6 @@ const LIBRARY_QUERY = `offset=0&limit=1000&${["id", "name", "iconName", "descrip
 const TOOL_LIBRARY_QUERY = `${LIBRARY_QUERY}&fields[5]=status`;
 const TOOL_GROUPS_QUERY = "offset=0&limit=1000&populate[0]=tools";
 const TOOL_NEW_PATH = "/admin/core/solid-core/agent-tool-registry/editor/new";
-const SKILL_NEW_PATH = "/admin/core/solid-core/agent-skill-registry/editor/new";
 const POLL_WHILE_WORKING_MS = 4000;
 const LINK_PREVIEW_LIMIT = 3;
 /** Version history is built from audit records written shortly after a change; the agent editor waits as long before publishing. */
@@ -441,16 +441,9 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
     setLinking(true);
     try {
       for (const id of ids) {
-        await linkKinds[kind].create(id).unwrap();
+        const link = recordFrom(await linkKinds[kind].create(id).unwrap());
         lastChangeAt.current = Date.now();
-      }
-      if (kind === "tools") {
-        const added = await linkGroupSecrets(agentId as number, ids).catch((error) => {
-          dispatch(showToast({ severity: "warn", summary: "Tools added without their secrets", detail: `${errorMessage(error)} Link them in the builder, under Secrets.` }));
-          return [];
-        });
-        if (added.length) lastChangeAt.current = Date.now();
-        setLinkedSecretKeys((current) => Array.from(new Set([...current, ...added.map((secret) => secret.key)])));
+        if (kind === "tools") setLinkedSecretKeys((current) => Array.from(new Set([...current, ...(link?.linkedSecrets ?? [])])));
       }
     } catch (error) {
       dispatch(showToast({ severity: "error", summary: `Some ${kind} were not added`, detail: errorMessage(error) }));
@@ -537,8 +530,7 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
             <div>
               <h1 id="agent-proposal-blueprint-title">Blueprint</h1>
               <p className="agent-hub__meta">
-                {working ? <span className="agent-proposal__working">Solid Native is updating the blueprint…</span>
-                  : agent ? `Updated ${relativeTime(agent.updatedAt)} · every field can be changed later in the builder`
+                {agent ? `Updated ${relativeTime(agent.updatedAt)} · every field can be changed later in the builder`
                   : "Solid Native fills this in as you describe the agent."}
               </p>
             </div>

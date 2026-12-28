@@ -1,5 +1,3 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap");
-
 /* Agents hub, proposed agent and agent detail pages.
    Tokens and component values follow the Test Hub design guide (test-hub: solid-ui/src/test-hub/DESIGN-GUIDE.md).
    Components use the --ah-* tokens only, never a literal colour. */
@@ -182,7 +180,8 @@ body:has(.agent-proposal__crumbs) .solid-admin-breadcrumbs { display: none; }
 .agent-proposal__blueprint { display: flex; flex: 1; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; overflow: auto; padding: 24px 28px 32px; }
 .agent-proposal__bp-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .agent-proposal__bp-head h1 { font-size: 20px; line-height: 25px; font-weight: 650; letter-spacing: -.02em; }
-.agent-proposal__bp-card { overflow: hidden; }
+/* The margin leaves room to scroll the buttons clear of the floating chat button. */
+.agent-proposal__bp-card { flex: none; margin-bottom: 48px; overflow: hidden; }
 .agent-proposal__section { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--ah-border); }
 .agent-proposal__section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .agent-proposal__section--disabled { opacity: .55; }

@@ -8,7 +8,6 @@ import { showToast } from "../../../../../redux/features/toastSlice";
 import { checkAndPublishTool, errorMessage, failureReason, type PublishFailure } from "../AgentToolActivationDialog";
 import { EditorField, EditorSwitch } from "./AgentEditorParts";
 import { agentEditorPath } from "./agentHubData";
-import { linkGroupSecrets } from "./agentSecretLinks";
 import { EditorModal, EditorSelect, Spinner } from "./EditorKit";
 import { FRESH } from "./freshOnOpen";
 import { SetupPill } from "./ToolGroupConfigurationDialog";
@@ -73,13 +72,15 @@ function AddToAgentDialog({ group, onClose }: { group: ToolGroupWithTools; onClo
     if (!agent || !missing.length || saving) return;
     setSaving(true);
     try {
-      for (const tool of missing) await solidPost("/agent-tool", { agentRegistryId: agent.id, agentToolRegistryId: tool.id, requiresApproval: false });
-      // The tools are added by now. A secret that fails can still be linked on the agent's page, which opens next.
-      const secrets = await linkGroupSecrets(agent.id, missing.map((tool) => tool.id)).catch(() => []);
+      const secrets: string[] = [];
+      for (const tool of missing) {
+        const link = recordFrom(await solidPost("/agent-tool", { agentRegistryId: agent.id, agentToolRegistryId: tool.id, requiresApproval: false }));
+        secrets.push(...(link?.linkedSecrets ?? []));
+      }
       dispatch(showToast({
         severity: "success",
         summary: "Tools added",
-        detail: `${secrets.length ? `Also linked ${secrets.map((secret) => secret.key).join(", ")}. ` : ""}Publish ${agentLabel(agent)} to use them.`
+        detail: `${secrets.length ? `Also linked ${secrets.join(", ")}. ` : ""}Publish ${agentLabel(agent)} to use them.`
       }));
       navigate(`${agentEditorPath(agent.id)}?tab=build.tools`);
     } catch (error) {

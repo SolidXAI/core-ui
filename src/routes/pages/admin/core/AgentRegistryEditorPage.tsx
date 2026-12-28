@@ -3,7 +3,7 @@ import { Archive, Check, ChevronLeft, Cpu, Ellipsis, FlaskConical, History, List
 import { useDispatch } from "react-redux";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { createSolidEntityApi } from "../../../../redux/api/solidEntityApi";
-import { solidDelete, solidPatch, solidPost, solidPut } from "../../../../http/solidHttp";
+import { solidDelete, solidGet, solidPatch, solidPost, solidPut } from "../../../../http/solidHttp";
 import { useGetSolidSettingsQuery } from "../../../../redux/api/solidSettingsApi";
 import { hasAnyRole } from "../../../../helpers/rolesHelper";
 import { useSession } from "../../../../hooks/useSession";
@@ -727,8 +727,12 @@ export function AgentRegistryEditorPage() {
       await syncLinks(savedId, record?.agentTools, toolIds, "agentToolRegistry", createToolLink, deleteToolLink, updateToolLink,
         (targetId) => ({ requiresApproval: requiresApprovalValues[targetId] ?? false }));
       await syncLinks(savedId, record?.agentRoles, roleIds, "roleMetadata", createRoleLink, deleteRoleLink, undefined);
-      await syncLinks(savedId, record?.agentSecrets, secretIds, "secret", createSecretLink, deleteSecretLink, updateSecretLink,
-        (targetId) => ({ envVarName: secretEnvVarNames[targetId] ?? "" }));
+      // Adding a tool above also links the secrets of its group, so start from what is linked now.
+      const linkedNow = await solidGet(`/agent-secret?offset=0&limit=1000&populate[0]=secret&filters[agentRegistry][id][$eq]=${savedId}`);
+      const secretLinks = items(linkedNow.data?.data?.records ?? linkedNow.data?.records) as Link[];
+      const knownLinkIds = items(record?.agentSecrets).map((link) => link.id);
+      await syncLinks(savedId, secretLinks.filter((link) => knownLinkIds.includes(link.id) || secretIds.includes(link.secret?.id as number)), secretIds,
+        "secret", createSecretLink, deleteSecretLink, updateSecretLink, (targetId) => ({ envVarName: secretEnvVarNames[targetId] ?? "" }));
       if (nextStatus === "active") {
         activationAttempted = true;
         await solidPost(`/agent-registry/${savedId}/activate`, versionDetails);

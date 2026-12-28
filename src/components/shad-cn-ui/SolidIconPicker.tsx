@@ -1,5 +1,4 @@
 import React from "react";
-import { X } from "lucide-react";
 import { solidIcons } from "../../helpers/solidIcons";
 import { SolidMaterialSymbol } from "../common/SolidMaterialSymbol";
 import { SolidButton } from "./SolidButton";
@@ -35,7 +34,7 @@ export function SolidIconPicker({ value, onChange, removable = true }: SolidIcon
       <SolidButton type="button" variant="outline" onClick={() => setOpen(true)}>
         {value ? "Change icon" : "Select icon"}
       </SolidButton>
-      {removable && value && <SolidButton type="button" variant="ghost" aria-label="Remove icon" title="Remove icon" onClick={() => onChange("")}><X size={16} aria-hidden="true" /></SolidButton>}
+      {removable && value && <SolidButton type="button" variant="ghost" onClick={() => onChange("")}>Remove</SolidButton>}
 
       <SolidDialog open={open} onOpenChange={setOpen} className="p-0" style={{ width: "min(900px, 94vw)", maxHeight: "85vh" }}>
         <SolidDialogHeader>

@@ -12,9 +12,9 @@ import { SetupPill, ToolGroupConfigurationDialog } from "./ToolGroupConfiguratio
 import { ToolGroupIcon } from "./ToolGroupIcon";
 import { sourceLabel, ToolGroupPanel, ToolsPanel, type FailedPublish, type ToolProgress } from "./ToolGroupPanel";
 import {
-  countLabel, groupLabel, hubGroupsQuery, HUB_CONFIGURED, HUB_PAGE_SIZE, HUB_TEAM, looseToolsQuery, recordFrom,
+  countLabel, groupLabel, CATEGORY_COUNTS_QUERY, filtersRelations, groupsByIdQuery, hubGroupsQuery, HUB_CONFIGURED, HUB_PAGE_SIZE, HUB_TEAM, looseToolsQuery, recordFrom,
   sortedByName, TOOL_GROUP_NEW_PATH, TOOL_SOURCE_TABS, toolProposalPath, TOOLS_HUB_SAMPLE_PROMPTS,
-  toolStatusPresentation, type NamedRecord, type ToolGroupRecord, type ToolGroupWithTools, type ToolRecord, type ToolSource,
+  toolStatusPresentation, type NamedRecord, type ToolGroupRecord, type ToolGroupWithTools, type ToolRecord, type HubFilters, type ToolSource,
 } from "./toolsHubData";
 import { FRESH } from "./freshOnOpen";
 import "./agentHub.css";
@@ -26,6 +26,7 @@ const toolApi = createSolidEntityApi("agentToolRegistry");
 const groupApi = createSolidEntityApi("agentToolGroup");
 const categoryApi = createSolidEntityApi("agentToolCategory");
 const CATEGORIES_QUERY = "offset=0&limit=1000";
+const NO_FILTERS: HubFilters = { search: "", source: "all", category: "" };
 const GROUP_QUERY = "populate[0]=tools&populate[1]=categories&populateMedia[0]=image";
 const BUILT_IN = "built-in";
 
@@ -106,6 +107,13 @@ export default function ToolsHubPage() {
   const showCustom = (!category || category === HUB_TEAM) && source !== "curated";
   const categoryList = categoryApi.useGetSolidEntitiesQuery(CATEGORIES_QUERY, FRESH);
   const groups = groupApi.useGetSolidEntitiesQuery(hubGroupsQuery(filters, groupsOffset), FRESH);
+  const reloadsGroups = filtersRelations(filters);
+  const groupIds = ((groups.data?.records ?? []) as ToolGroupWithTools[]).map((group) => group.id);
+  const reloadedGroups = groupApi.useGetSolidEntitiesQuery(groupsByIdQuery(groupIds), { ...FRESH, skip: !reloadsGroups || !groupIds.length });
+  const groupCount = groupApi.useGetSolidEntitiesQuery(hubGroupsQuery(NO_FILTERS, 0, 1), FRESH);
+  const teamCount = groupApi.useGetSolidEntitiesQuery(hubGroupsQuery({ ...NO_FILTERS, category: HUB_TEAM }, 0, 1), FRESH);
+  const configuredCount = groupApi.useGetSolidEntitiesQuery(hubGroupsQuery({ ...NO_FILTERS, category: HUB_CONFIGURED }, 0, 1), FRESH);
+  const categoryCounts = groupApi.useGetSolidEntitiesQuery(CATEGORY_COUNTS_QUERY, FRESH);
   // Tools without a group are listed on their own, so none goes missing.
   const custom = toolApi.useGetSolidEntitiesQuery(looseToolsQuery("custom", appliedSearch, customOffset), { ...FRESH, skip: !showCustom });
   const customCount = toolApi.useGetSolidEntitiesQuery(looseToolsQuery("custom", "", 0, 1), FRESH);
@@ -113,11 +121,12 @@ export default function ToolsHubPage() {
   const builtInTools = toolApi.useGetSolidEntitiesQuery(looseToolsQuery("built-in", "", 0, 1000), { ...FRESH, skip: openKey !== BUILT_IN });
 
   const categories = React.useMemo(() => sortedByName((categoryList.data?.records ?? []) as NamedRecord[]), [categoryList.data]);
-  const groupRecords = (groups.data?.records ?? []) as ToolGroupWithTools[];
+  const groupRecords = (!reloadsGroups ? groups.data?.records : groupIds.length ? reloadedGroups.data?.records : []) as ToolGroupWithTools[] | undefined ?? [];
   const customRecords = showCustom ? (custom.data?.records ?? []) as ToolRecord[] : [];
   const totalOf = (list: { data?: any }) => Number(list.data?.meta?.totalRecords ?? 0);
   const builtInTotal = showBuiltIn ? totalOf(builtInCount) : 0;
-  const counts = groups.data?.meta?.hubCounts;
+  const countOfCategory = (id: number) => Number(((categoryCounts.data?.groupMeta ?? []) as { groupValue?: unknown; count?: unknown }[])
+    .find((item) => String(item.groupValue) === String(id))?.count ?? 0);
 
   // The open group can be on another page, or hidden by a filter.
   const listedGroup = groupRecords.find((group) => String(group.id) === openKey);
@@ -142,7 +151,7 @@ export default function ToolsHubPage() {
     // Publishing moves live agents back to draft, which the open panel shows.
     dispatch(agentToolApi.util.invalidateTags([{ type: "agentTool", id: "LIST" }]));
   };
-  const refreshGroups = () => Promise.all([groups.refetch(), ...(openGroup && !listedGroup ? [openedGroup.refetch()] : [])]);
+  const refreshGroups = () => Promise.all([groups.refetch(), configuredCount.refetch(), ...(reloadsGroups && groupIds.length ? [reloadedGroups.refetch()] : []), ...(openGroup && !listedGroup ? [openedGroup.refetch()] : [])]);
 
   const draftWithAi = () => {
     const text = prompt.trim();
@@ -150,7 +159,7 @@ export default function ToolsHubPage() {
     navigate(TOOL_GROUP_NEW_PATH, { state: { prompt: text, promptKey: `${Date.now()}-${Math.random().toString(36).slice(2)}` } });
   };
 
-  const lists = [categoryList, groups, customCount, ...(showCustom ? [custom] : []), ...(showBuiltIn ? [builtInCount] : [])];
+  const lists = [categoryList, groups, groupCount, teamCount, configuredCount, categoryCounts, customCount, ...(reloadsGroups && groupIds.length ? [reloadedGroups] : []), ...(showCustom ? [custom] : []), ...(showBuiltIn ? [builtInCount] : [])];
   const failed = lists.some((list) => list.isError);
   const loading = !failed && lists.some((list) => !list.data);
   const retry = () => lists.forEach((list) => void list.refetch());
@@ -163,11 +172,11 @@ export default function ToolsHubPage() {
   return <main className="agent-hub tools-hub">
     <nav className="tools-hub__rail" aria-label="Tool categories">
       <span className="agent-hub__label">Categories</span>
-      {railItem("", "All groups", counts?.all ?? 0)}
-      {categories.map((item) => railItem(String(item.id), item.name ?? "", counts?.categories?.[item.id] ?? 0))}
+      {railItem("", "All groups", totalOf(groupCount))}
+      {categories.map((item) => railItem(String(item.id), item.name ?? "", countOfCategory(item.id)))}
       <div className="agent-hub__divider" />
-      {railItem(HUB_TEAM, "Built by your team", (counts?.hasTeamTool ?? 0) + totalOf(customCount))}
-      {railItem(HUB_CONFIGURED, "Configured", counts?.configured ?? 0)}
+      {railItem(HUB_TEAM, "Built by your team", totalOf(teamCount) + totalOf(customCount))}
+      {railItem(HUB_CONFIGURED, "Configured", totalOf(configuredCount))}
     </nav>
 
     <div className="tools-hub__main"><div className="tools-hub__page">
@@ -199,7 +208,7 @@ export default function ToolsHubPage() {
       {failed ? <EmptyState alert icon={<Wrench size={20} />} title="Tools could not be loaded" action={<button type="button" className="agent-hub__btn" onClick={retry}>Retry</button>} />
         : loading ? <div className="tools-hub__grid" role="status" aria-label="Loading tools">{Array.from({ length: 6 }, (_, index) => <i key={index} className="agent-ed__skeleton tools-hub__card-skeleton" />)}</div>
         : <>
-          {groupRecords.length > 0 && <Section title={sectionTitle} hint={countLabel(totalOf(groups), "group")} busy={groups.isFetching}
+          {groupRecords.length > 0 && <Section title={sectionTitle} hint={countLabel(totalOf(groups), "group")} busy={groups.isFetching || reloadedGroups.isFetching}
             pager={<Pager label="Tool group pages" offset={groupsOffset} total={totalOf(groups)} busy={groups.isFetching} onChange={setGroupsOffset} />}>
             {groupRecords.map((group) => <HubCard key={group.id} icon={<ToolGroupIcon group={group} />} title={groupLabel(group)} description={group.description}
               tags={[countLabel(group.tools.length, "tool"), sourceLabel(group), ...(category && category !== HUB_TEAM && category !== HUB_CONFIGURED ? [] : (group.categories ?? []).map((item) => item.name ?? ""))]}

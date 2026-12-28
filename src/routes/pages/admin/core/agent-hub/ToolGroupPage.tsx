@@ -8,6 +8,7 @@ import { showToast } from "../../../../../redux/features/toastSlice";
 import { SolidMaterialSymbol } from "../../../../../components/common/SolidMaterialSymbol";
 import { SolidTooltip, SolidTooltipContent, SolidTooltipTrigger } from "../../../../../components/shad-cn-ui";
 import { SolidAgentEmbedded } from "../../../../../components/core/solid-agent/SolidAgentEmbedded";
+import { AgentHubModuleField, agentHubModuleFrom, agentHubModulePayload, type AgentHubModule } from "../AgentHubModuleField";
 import { agentHubTagsFrom, ToolCategoriesField, type AgentHubTag } from "../AgentHubTagsField";
 import { errorMessage } from "../AgentToolActivationDialog";
 import { agentEditorPath, agentProposalPath, agentStatusPresentation, relativeTime } from "./agentHubData";
@@ -30,15 +31,15 @@ import "./toolsHub.css";
 
 const groupApi = createSolidEntityApi("agentToolGroup");
 const agentToolApi = createSolidEntityApi("agentTool");
-const DETAIL_QUERY = "populate[0]=tools&populate[1]=categories&populateMedia[0]=image";
+const DETAIL_QUERY = "populate[0]=tools&populate[1]=categories&populate[2]=module&populateMedia[0]=image";
 const saveGroupSession = (id: number, sessionId: string) => solidPatch(`/agent-tool-group/${id}`, { proposalSessionId: sessionId });
 
 type GroupDetail = ToolGroupRecord & { updatedAt?: string; tools?: ToolRecord[] };
 /** `image` is a new image to upload, or null to remove the one there is. Undefined leaves it as it is. */
-type GroupForm = { title: string; description: string; categories: AgentHubTag[]; image?: File | null };
+type GroupForm = { title: string; description: string; module: AgentHubModule | null; categories: AgentHubTag[]; image?: File | null };
 
 const groupFormFrom = (group?: ToolGroupRecord): GroupForm => ({
-  title: group?.title ?? "", description: group?.description ?? "", categories: agentHubTagsFrom(group?.categories),
+  title: group?.title ?? "", description: group?.description ?? "", module: agentHubModuleFrom(group?.module), categories: agentHubTagsFrom(group?.categories),
 });
 
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
@@ -97,12 +98,17 @@ function GroupFields({ form, group, onChange, disabled, showErrors }: { form: Gr
   return <div className="agent-ed__modal-fields">
     <EditorField label="Name" required error={titleError}><input className="agent-ed__input" value={form.title} placeholder="Jira" disabled={disabled} aria-invalid={Boolean(titleError)} onChange={(event) => onChange({ title: event.target.value })} /></EditorField>
     <EditorField label="Description"><textarea className="agent-ed__input" rows={2} placeholder="What these tools are for, in a sentence" value={form.description} disabled={disabled} onChange={(event) => onChange({ description: event.target.value })} /></EditorField>
+    <AgentHubModuleField
+      native={false} className="agent-ed__field" required clearable={false} value={form.module} error={showErrors && !form.module ? "Pick a module." : ""}
+      onChange={(module) => onChange({ module })} disabled={disabled}
+    />
     <GroupImageField form={form} group={group} disabled={disabled} onChange={onChange} />
   </div>;
 }
 
 const groupPayload = (form: GroupForm) => ({
   title: form.title.trim(), description: form.description.trim(), categoriesIds: form.categories.map((category) => category.id), categoriesCommand: "set",
+  ...agentHubModulePayload(form.module),
 });
 
 function EditGroupDialog({ group, onClose, onSaved }: { group: ToolGroupRecord; onClose: () => void; onSaved: () => void }) {
@@ -114,7 +120,7 @@ function EditGroupDialog({ group, onClose, onSaved }: { group: ToolGroupRecord; 
   const [creatingCategory, setCreatingCategory] = React.useState(false);
   const save = async () => {
     if (saving || creatingCategory) return;
-    if (!groupNameFrom(form.title)) { setShowErrors(true); return; }
+    if (!groupNameFrom(form.title) || !form.module) { setShowErrors(true); return; }
     setSaving(true);
     try {
       await solidPatch(`/agent-tool-group/${group.id}`, groupPayload(form));
@@ -134,7 +140,7 @@ function EditGroupDialog({ group, onClose, onSaved }: { group: ToolGroupRecord; 
       <GroupFields form={form} group={group} onChange={(changes) => setForm((current) => ({ ...current, ...changes }))} disabled={saving} showErrors={showErrors} />
       <div className="tool-group__form-end">
         <ToolCategoriesField
-          value={form.categories} onChange={(categories) => setForm((current) => ({ ...current, categories }))} module={null}
+          value={form.categories} onChange={(categories) => setForm((current) => ({ ...current, categories }))} module={form.module}
           disabled={saving} onBusyChange={setCreatingCategory}
         />
       </div>
@@ -182,10 +188,10 @@ function NewGroupCard({ onCreated }: { onCreated: (id: number) => void }) {
   const [creatingCategory, setCreatingCategory] = React.useState(false);
   const create = async () => {
     if (saving || creatingCategory) return;
-    if (!groupNameFrom(form.title)) { setShowErrors(true); return; }
+    if (!groupNameFrom(form.title) || !form.module) { setShowErrors(true); return; }
     setSaving(true);
     try {
-      const id = recordFrom(await solidPost("/agent-tool-group", { ...groupPayload(form), name: groupNameFrom(form.title), moduleUserKey: "solid-core",
+      const id = recordFrom(await solidPost("/agent-tool-group", { ...groupPayload(form), name: groupNameFrom(form.title),
         ...(fields.length > 0 && { configurationSchema: JSON.stringify(fields), configurationValues: JSON.stringify(values) }) }))?.id;
       if (!id) throw new Error("The group was saved but could not be opened. Open it from the Tool groups page.");
       await saveGroupImage(id, form.image, []).catch((error) => dispatch(showToast({ severity: "warn", summary: "Group created without its image", detail: errorMessage(error) })));
@@ -203,7 +209,7 @@ function NewGroupCard({ onCreated }: { onCreated: (id: number) => void }) {
     <ConfigurationCard group={draft} working={saving} isDraft onConfigure={() => setDialog("configuration")} onEditFields={() => setDialog("fields")} />
     <div className="tool-group__card-body tool-group__section">
       <ToolCategoriesField
-        value={form.categories} onChange={(categories) => setForm((current) => ({ ...current, categories }))} module={null}
+        value={form.categories} onChange={(categories) => setForm((current) => ({ ...current, categories }))} module={form.module}
         disabled={saving} onBusyChange={setCreatingCategory}
       />
     </div>
@@ -337,10 +343,15 @@ function ToolGroupScreen({ id, onDrafted }: { id: string; onDrafted: (groupId: n
   const tools = [...(group?.tools ?? [])].sort((a, b) => String(a.name).localeCompare(String(b.name)));
   const refetchGroup = React.useCallback(() => { if (!skip) void detail.refetch(); }, [skip, detail.refetch]);
   const links = agentToolApi.useGetSolidEntitiesQuery(groupAgentsQuery(groupId), { skip, refetchOnMountOrArgChange: true });
+  /** The chat can change the group and link its tools to agents. */
+  const refetchAll = React.useCallback(() => {
+    if (skip) return;
+    void detail.refetch(); void links.refetch();
+  }, [skip, detail.refetch, links.refetch]);
   const agents = agentsFromLinks(links.currentData?.records);
 
   const { chatBoot, working, sessionId, turnEndedWithoutRecord, handleAgentEvent } = useDraftChat({
-    recordId: groupId, record: group, fetchedAt: detail.fulfilledTimeStamp, refetch: refetchGroup, idFromPath: toolGroupIdFromPath, onDrafted,
+    recordId: groupId, record: group, fetchedAt: detail.fulfilledTimeStamp, refetch: refetchAll, idFromPath: toolGroupIdFromPath, onDrafted,
     canSaveSession: true, saveSession: saveGroupSession,
   });
 
@@ -473,7 +484,7 @@ function ToolGroupScreen({ id, onDrafted }: { id: string; onDrafted: (groupId: n
               <ToolGroupIcon group={group} large />
               <div className="agent-ed__row-copy"><h1 className="agent-hub-page__title">{groupLabel(group)}</h1>
                 <p className="agent-hub__meta">{group.description?.trim() || "No description yet."}</p>
-                <p className="agent-hub__hint">{working ? <span className="agent-proposal__working">Solid Native is updating this group…</span> : `Updated ${relativeTime(lastChange)}`}</p>
+                <p className="agent-hub__hint">Updated {relativeTime(lastChange)}</p>
                 {Boolean(group.categories?.length) && <div className="agent-hub__row tools-hub__tags">{group.categories!.map((category) => <span className="agent-hub__tag" key={category.id}>{category.name}</span>)}</div>}</div>
               <button type="button" className="agent-hub__btn agent-hub__btn--sm" aria-haspopup="dialog" onClick={() => setDialog("edit")}><Pencil size={13} aria-hidden="true" />Edit</button>
               {!tools.some(isBuiltInTool) && <button type="button" className="agent-hub__btn agent-hub__btn--sm agent-hub__btn--danger" aria-haspopup="dialog" disabled={working || !links.currentData || links.isError}
