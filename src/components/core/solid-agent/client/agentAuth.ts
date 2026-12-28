@@ -291,7 +291,7 @@ export async function signInWithHostSession(agentUrl: string): Promise<AgentSign
             const reason = error?.response?.data?.data?.reason ?? error?.response?.data?.reason;
             if (status === 403 && reason === "AGENT_ROLE_REQUIRED") {
                 return { ok: false, status, reason,
-                    error: "Your account does not have an assigned role for this agent. In the agent editor’s Roles tab, assign a role your account belongs to, save and activate the agent, then retry. Ask an administrator if you cannot manage agent roles." };
+                    error: "Your account does not have an assigned role for this agent. In the agent editor, open Settings > Access, add a role your account belongs to, save and publish the agent, then retry. Ask an administrator if you cannot manage agent roles." };
             }
             return { ok: false, reason: reason === "DEFAULT_API_KEY_REQUIRED" ? reason : undefined,
                 error: status === 403 && reason !== "DEFAULT_API_KEY_REQUIRED"

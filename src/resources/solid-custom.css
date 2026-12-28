@@ -166,6 +166,16 @@ body {
   flex: 1;
 }
 
+.solid-admin-header-slot {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.solid-admin-header-slot:empty {
+  display: none;
+}
+
 .solid-admin-crumb {
   display: inline-flex;
   align-items: center;
@@ -544,6 +554,7 @@ textarea {
   gap: var(--solid-control-gap);
   padding: 0 var(--solid-space-2);
   text-align: left;
+  text-decoration: none;
 }
 
 .solid-workspace-item:hover {

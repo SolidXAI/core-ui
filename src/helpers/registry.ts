@@ -1,3 +1,4 @@
+import { ExternalConnectionCard, ExternalConnectionAction, ExternalProviderCodeEdit, ExternalProviderCodeView, ExternalProviderRelationEdit, ExternalProviderRelationView, ExternalConnectionStatusView, externalConnectionFormLayout } from "../components/core/extension/solid-core/externalConnections/ExternalConnectionWidgets";
 import agentProcessDefaultReadyFilterOnBeforeListDataLoad from "../components/core/extension/solid-core/agentProcess/agentProcessDefaultReadyFilterOnBeforeListDataLoad";
 import hanldeEmailFormTypeChange from "../components/core/extension/solid-core/emailTemplate/emailFormTypeChangeHandler";
 import hanldeEmailFormTypeLoad from "../components/core/extension/solid-core/emailTemplate/emailFormTypeLoad";
@@ -42,6 +43,7 @@ import { DefaultRelationManyToOneListWidget } from "../components/core/list/colu
 import { DefaultRelationOneToManyListWidget } from "../components/core/list/columns/relations/SolidRelationOneToManyColumn";
 import { SolidRelationFieldAvatarFormWidget } from "../components/core/form/fields/widgets/SolidRelationFieldAvatarFormWidget";
 import { DefaultSelectionDynamicFormEditWidget, DefaultSelectionDynamicFormViewWidget } from "../components/core/form/fields/SolidSelectionDynamicField";
+import { AgentToolGroupSchemaEditWidget } from "../components/core/extension/solid-core/agentToolGroup/AgentToolGroupSchemaEditWidget";
 import { SolidIconEditWidget } from "../components/core/form/fields/widgets/SolidIconEditWidget";
 import { SolidIconViewWidget } from "../components/core/form/fields/widgets/SolidIconViewWidget";
 import { SolidManyToManyRelationAvatarListWidget } from "../components/core/list/widgets/SolidManyToManyRelationAvatarListWidget";
@@ -555,6 +557,7 @@ registerExtensionComponent("RolePermissionsManyToManyFieldWidget", RolePermissio
 
 // Solid Google Material Symbols Icon
 registerExtensionComponent("SolidIconEditWidget", SolidIconEditWidget, ExtensionComponentTypes.formFieldEditWidget);
+registerExtensionComponent("AgentToolGroupSchemaEditWidget", AgentToolGroupSchemaEditWidget, ExtensionComponentTypes.formFieldEditWidget);
 registerExtensionComponent("SolidIconViewWidget", SolidIconViewWidget, ExtensionComponentTypes.formFieldViewWidget);
 registerExtensionComponent("SolidMqMessageStageFormViewWIdget", SolidMqMessageStageFormViewWIdget, ExtensionComponentTypes.formFieldViewWidget);
 
@@ -629,3 +632,13 @@ registerExtensionComponent("SolidStatusChatWidget", SolidStatusChatWidget, Exten
 registerExtensionComponent("SolidLinkCardChatWidget", SolidLinkCardChatWidget, ExtensionComponentTypes.agentTurnCompletionWidget, ["link-card"]);
 registerExtensionComponent("SolidNavigationIntentChatWidget", SolidNavigationIntentChatWidget, ExtensionComponentTypes.agentTurnCompletionWidget, ["navigation-intent"]);
 registerExtensionComponent("SolidToolActivityChatWidget", SolidToolActivityChatWidget, ExtensionComponentTypes.agentTurnCompletionWidget, ["tool-activity"]);
+
+registerExtensionComponent("ExternalConnectionCard", ExternalConnectionCard, ExtensionComponentTypes.cardWidget);
+registerExtensionComponent("ExternalProviderCodeEdit", ExternalProviderCodeEdit, ExtensionComponentTypes.formFieldEditWidget);
+registerExtensionComponent("ExternalProviderCodeView", ExternalProviderCodeView, ExtensionComponentTypes.formFieldViewWidget);
+registerExtensionFunction("externalConnectionFormLayout", externalConnectionFormLayout, ExtensionFunctionTypes.onFormLayoutLoad);
+for (const action of ["ExternalConnectionAuthorize", "ExternalConnectionRefresh", "ExternalConnectionTest", "ExternalConnectionRevoke", "ExternalProviderRotateSecret"]) registerExtensionComponent(action, ExternalConnectionAction, ExtensionComponentTypes.formAction);
+
+registerExtensionComponent("ExternalProviderRelationEdit", ExternalProviderRelationEdit, ExtensionComponentTypes.formFieldEditWidget);
+registerExtensionComponent("ExternalProviderRelationView", ExternalProviderRelationView, ExtensionComponentTypes.formFieldViewWidget);
+registerExtensionComponent("ExternalConnectionStatusView", ExternalConnectionStatusView, ExtensionComponentTypes.formFieldViewWidget);

@@ -1,3 +1,4 @@
+import { ExternalConnectionOAuthComplete } from "../components/core/extension/solid-core/externalConnections/ExternalConnectionWidgets";
 import { lazy, Suspense, type JSX } from "react";
 import type { RouteObject } from "react-router";
 import { Navigate } from "react-router";
@@ -19,7 +20,6 @@ import { DashboardPage } from "./pages/admin/core/DashboardPage";
 import { DatasourcesPage } from "./pages/admin/core/DatasourcesPage";
 import { DatasourceIntrospectionPage } from "./pages/admin/core/DatasourceIntrospectionPage";
 import { WorkflowDefinitionEditorPage } from "./pages/admin/core/WorkflowDefinitionEditorPage";
-import { AgentSkillRegistryEditorPage } from "./pages/admin/core/AgentSkillRegistryEditorPage";
 import { AgentToolRegistryEditorPage } from "./pages/admin/core/AgentToolRegistryEditorPage";
 import { AgentRegistryEditorPage } from "./pages/admin/core/AgentRegistryEditorPage";
 import { AgentJobsInboxPage } from "./pages/admin/core/AgentJobsInboxPage";
@@ -53,6 +53,16 @@ import { validateSolidLayouts } from "./customLayouts";
 import { LayoutNotFoundPage } from "./pages/LayoutNotFoundPage";
 
 const AgentDashboardPage = lazy(() => import("./pages/admin/core/agent-dashboard/AgentDashboardPage"));
+const ExternalConnectionActivityPage = lazy(() => import("./pages/admin/core/external-connections/ExternalConnectionActivityPage"));
+const ExternalConnectionsHub = lazy(() => import("./pages/admin/core/external-connections/ExternalConnectionsPage").then(m => ({ default: m.ExternalConnectionsHub })));
+const ExternalConnectionEditor = lazy(() => import("./pages/admin/core/external-connections/ExternalConnectionsPage").then(m => ({ default: m.ExternalConnectionEditor })));
+const AgentsHubPage = lazy(() => import("./pages/admin/core/agent-hub/AgentsHubPage"));
+const AgentProposalPage = lazy(() => import("./pages/admin/core/agent-hub/AgentProposalPage"));
+const ToolsHubPage = lazy(() => import("./pages/admin/core/agent-hub/ToolsHubPage"));
+const ToolGroupPage = lazy(() => import("./pages/admin/core/agent-hub/ToolGroupPage"));
+const ToolProposalPage = lazy(() => import("./pages/admin/core/agent-hub/ToolProposalPage"));
+const SkillsHubPage = lazy(() => import("./pages/admin/core/agent-hub/SkillsHubPage"));
+const SkillPage = lazy(() => import("./pages/admin/core/agent-hub/SkillPage"));
 const AgentProvidersPage = lazy(() => import("./pages/admin/core/agent-providers/AgentProvidersPage"));
 
 export function getSolidRoutes(options: SolidRoutesOptions = {}): RouteObject[] {
@@ -119,6 +129,12 @@ export function getSolidRoutes(options: SolidRoutesOptions = {}): RouteObject[] 
   ];
 
   const adminChildren: RouteObject[] = [
+    { path: "/admin/core/solid-core/external-connection-provider/hub", element: <Suspense fallback="Loading providers…"><ExternalConnectionsHub key="provider" kind="provider" /></Suspense>, handle: { title: "Connection Providers", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/external-connection-provider/editor/:id", element: <Suspense fallback="Loading provider…"><ExternalConnectionEditor kind="provider" /></Suspense>, handle: { title: "Connection Provider", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/external-connection/hub", element: <Suspense fallback="Loading connections…"><ExternalConnectionsHub key="connection" kind="connection" /></Suspense>, handle: { title: "Connections", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/external-connection/editor/:id", element: <Suspense fallback="Loading connection…"><ExternalConnectionEditor kind="connection" /></Suspense>, handle: { title: "External Connection", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/external-connection-activity/hub", element: <Suspense fallback="Loading activity…"><ExternalConnectionActivityPage /></Suspense>, handle: { title: "External Connection Activity", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/external-connection/oauth-complete", element: <ExternalConnectionOAuthComplete />, handle: { title: "External connection", manageDocumentMeta: true } },
     { path: "/admin", element: pick("admin", <AdminPage />), handle: { title: "Admin", manageDocumentMeta: true } },
     { path: "/admin/core/:moduleName/home", element: pick("moduleHome", <ModuleHomePage />), handle: { title: "Module Home", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/workflow-execution/detail/:id", element: <WorkflowExecutionDetailPage />, handle: { title: "Workflow Execution Detail", manageDocumentMeta: true } },
@@ -131,9 +147,15 @@ export function getSolidRoutes(options: SolidRoutesOptions = {}): RouteObject[] 
     { path: "/admin/core/solid-core/media/upload", element: <MediaUploadPage />, handle: { title: "Upload Media", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/chatter/archived", element: <ArchivedChatterMessagesPage />, handle: { title: "Archived Messages", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/workflow-definition/editor/:id", element: <WorkflowDefinitionEditorPage />, handle: { title: "Workflow Definition Editor", manageDocumentMeta: true } },
-    { path: "/admin/core/solid-core/agent-skill-registry/editor/:id", element: <AgentSkillRegistryEditorPage />, handle: { title: "Agent Skill Registry Editor", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/agent-skill-registry/hub", element: <Suspense fallback="Loading skills…"><SkillsHubPage /></Suspense>, handle: { title: "Skills", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/agent-skill-registry/editor/:id", element: <Suspense fallback="Loading…"><SkillPage /></Suspense>, handle: { title: "Skill", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/agent-tool-registry/editor/:id", element: <AgentToolRegistryEditorPage />, handle: { title: "Agent Tool Registry Editor", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/agent-tool-group/hub", element: <Suspense fallback="Loading tool groups…"><ToolsHubPage /></Suspense>, handle: { title: "Tool groups", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/agent-tool-group/propose/:id", element: <Suspense fallback="Loading…"><ToolGroupPage /></Suspense>, handle: { title: "Tool group", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/agent-tool-registry/propose/:id", element: <Suspense fallback="Loading…"><ToolProposalPage /></Suspense>, handle: { title: "New tool", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/agent-registry/editor/:id", element: <AgentRegistryEditorPage />, handle: { title: "Agent Registry Editor", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/agent-registry/hub", element: <Suspense fallback="Loading agents…"><AgentsHubPage /></Suspense>, handle: { title: "Agents", manageDocumentMeta: true } },
+    { path: "/admin/core/solid-core/agent-registry/propose/:id", element: <Suspense fallback="Loading…"><AgentProposalPage /></Suspense>, handle: { title: "New agent", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/agent/dashboard", element: <Suspense fallback="Loading agent analytics…"><AgentDashboardPage /></Suspense>, handle: { title: "Agent dashboard", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/agent/providers", element: <Suspense fallback="Loading providers…"><AgentProvidersPage /></Suspense>, handle: { title: "Agent providers", manageDocumentMeta: true } },
     { path: "/admin/core/solid-core/agent-session/inbox", element: <AgentJobsInboxPage />, handle: { title: "Jobs inbox", manageDocumentMeta: true } },

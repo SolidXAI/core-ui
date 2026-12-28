@@ -14,6 +14,7 @@ import { AgentToolActivationDialog } from "./AgentToolActivationDialog";
 import { AgentToolSessionsPanel } from "../../../../components/core/extension/solid-core/agentToolRegistry/AgentToolSessionsPanel";
 import { AgentRegistryCardWidget } from "../../../../components/core/extension/solid-core/agentRegistry/card/AgentRegistryCardWidget";
 import { SolidButton, SolidCodeEditor, SolidDialog, SolidDialogBody, SolidIconPicker, SolidInput, SolidTabGroup } from "../../../../components/shad-cn-ui";
+import { FRESH, useOpening } from "./agent-hub/freshOnOpen";
 import "./AgentToolRegistryEditorPage.css";
 
 const SharedAgentRegistryCard = AgentRegistryCardWidget as React.ComponentType<{ rowData: Record<string, any> }>;
@@ -86,10 +87,13 @@ export function AgentToolRegistryEditorPage() {
   const dispatch = useDispatch();
   const entityApi = React.useMemo(() => createSolidEntityApi("agentToolRegistry"), []);
   const { useCreateSolidEntityMutation, useGetSolidEntityByIdQuery, useUpdateSolidEntityMutation } = entityApi;
-  const { data: response, isLoading, isFetching, refetch } = useGetSolidEntityByIdQuery(
+  const detail = useGetSolidEntityByIdQuery(
     { id, qs: "populate[0]=agentTools&populate[1]=agentTools.agentRegistry&populate[2]=tags&populate[3]=module" },
-    { skip: !id || id === "new" },
+    { skip: !id || id === "new", ...FRESH },
   );
+  const { data: response, isFetching, refetch } = detail;
+  const isOpening = useOpening(id, [detail]);
+  const isLoading = Boolean(id) && id !== "new" && isOpening;
   const [createTool, { isLoading: isCreating }] = useCreateSolidEntityMutation();
   const [updateTool, { isLoading: isSaving }] = useUpdateSolidEntityMutation();
   const record = extractEntityRecord(response) as ToolRecord | undefined;
@@ -286,7 +290,7 @@ export function AgentToolRegistryEditorPage() {
         await solidPatch(`/agent-tool-registry/${activationTool.id}`, { status: "active", checksum: activationTool.checksum });
         setAuditRefreshVersion((version) => version + 1);
         void refetch();
-        dispatch(showToast({ severity: "success", summary: "Tool activated", detail: "Configuration and initialization checks passed." }));
+        dispatch(showToast({ severity: "success", summary: "Tool published", detail: "Configuration and initialization checks passed." }));
       }} />}
     {isLoading ? <div className="agent-tool-editor__loading">Loading tool…</div> : record?.id ? (
       <AgentRegistryAuditPanel modelSingularName="agentToolRegistry" recordId={record.id} refreshVersion={auditRefreshVersion} modelUserKey={record.name}>

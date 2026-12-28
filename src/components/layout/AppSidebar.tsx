@@ -12,14 +12,17 @@ import { useSearchParams } from "../../hooks/useSearchParams";
 import { env } from "../../adapters/env";
 import { normalizeAssetUrl } from "../../helpers/assetUrl";
 import { getMenuContextForActiveRoute, resolveRetainedModelViewRoute } from "../../helpers/modelViewPersistence";
+import { firstMenuPath } from "../../helpers/menuLandingPath";
 import type { MenuItemIconSource } from "../../helpers/menuItemIcons";
 import { SolidMenuItemIcon } from "./SolidMenuItemIcon";
 
 type SolidMenuItem = Omit<MenuItemIconSource, "children" | "icon"> & {
     key?: string;
+    moduleKey?: string;
     title: string;
     path?: string;
     icon?: string | null;
+    iconName?: string | null;
     children?: SolidMenuItem[];
 };
 
@@ -72,6 +75,10 @@ function isMenuPathActive(itemPath: string | undefined, currentPathname: string,
     const { pathname: itemPathname, searchParams: itemSearchParams } = getPathAndParams(itemPath);
     const currentPath = normalizePath(currentPathname);
     const modelMenuMatch = itemPathname.match(/^(\/admin\/core\/[^/]+\/[^/]+)\/(?:list|tree|kanban|card)$/);
+
+    // A model's custom hub page (e.g. agent-registry/hub) stays active on that model's other pages.
+    const hubMenuMatch = itemPathname.match(/^(\/admin\/core\/[^/]+\/[^/]+)\/hub$/);
+    if (hubMenuMatch && currentPath.startsWith(hubMenuMatch[1] + "/")) return true;
 
     if (!modelMenuMatch) {
         return itemPathname === currentPath && doesSearchParamsMatchSubset(itemSearchParams, currentSearchParams);
@@ -128,6 +135,8 @@ function resolveDefaultWorkspace(items: SolidMenuItem[]) {
         items.find((item) => item.key === DEFAULT_WORKSPACE_KEY) ||
         items.find((item) => item.title.trim().toLowerCase() === DEFAULT_WORKSPACE_TITLE.toLowerCase()) ||
         items.find((item) => item.key === defaultMenuKey) ||
+        items.find((item) => item.moduleKey === defaultMenuKey && defaultMenuKey) ||
+        items.find((item) => item.moduleKey === DEFAULT_WORKSPACE_KEY) ||
         items[0]
     );
 }
@@ -135,7 +144,8 @@ function resolveDefaultWorkspace(items: SolidMenuItem[]) {
 const WorkspaceIcon = ({ workspace, className }: { workspace?: SolidMenuItem; className: string }) => {
     const iconUrl = normalizeAssetUrl(workspace?.icon) || null;
     const [failedUrl, setFailedUrl] = useState<string | null>(null);
-    const showImage = !!iconUrl && failedUrl !== iconUrl;
+    const iconName = workspace?.iconName;
+    const showImage = !iconName && !!iconUrl && failedUrl !== iconUrl;
 
     useEffect(() => {
         setFailedUrl(null);
@@ -143,7 +153,9 @@ const WorkspaceIcon = ({ workspace, className }: { workspace?: SolidMenuItem; cl
 
     return (
         <span className={`${className}${showImage ? " has-image" : ""}`}>
-            {showImage ? (
+            {iconName ? (
+                <SolidMenuItemIcon item={{ icon: iconName }} />
+            ) : showImage ? (
                 <img
                     src={iconUrl}
                     alt=""
@@ -429,19 +441,35 @@ const AppSidebar = () => {
                             )}
                         </button>
 
-                        {workspaceOpen && !isSidebarContentCollapsed && (
-                            <div className="solid-workspace-menu">
-                                {workspaces.map((workspace) => (
-                                    <button
-                                        type="button"
-                                        key={workspace.key || workspace.title}
-                                        className={`solid-workspace-item ${workspace.key === selectedWorkspace?.key ? "is-active" : ""}`}
-                                        onClick={() => selectWorkspace(workspace)}
-                                    >
-                                        <WorkspaceIcon workspace={workspace} className="solid-workspace-item-avatar" />
-                                        <span className="solid-workspace-item-label">{workspace.title}</span>
-                                    </button>
-                                ))}
+                        {/* Stays mounted while closed: an editor with unsaved changes asks first, then clicks the same link again. */}
+                        {!isSidebarContentCollapsed && (
+                            <div className="solid-workspace-menu" style={workspaceOpen ? undefined : { display: "none" }}>
+                                {workspaces.map((workspace) => {
+                                    const isSelected = workspace.key === selectedWorkspace?.key;
+                                    const landingPath = isSelected ? undefined : firstMenuPath(workspace.children);
+                                    const itemKey = workspace.key || workspace.title;
+                                    const className = `solid-workspace-item ${isSelected ? "is-active" : ""}`;
+                                    const content = (
+                                        <>
+                                            <WorkspaceIcon workspace={workspace} className="solid-workspace-item-avatar" />
+                                            <span className="solid-workspace-item-label">{workspace.title}</span>
+                                        </>
+                                    );
+                                    return landingPath ? (
+                                        <SolidLink
+                                            key={itemKey}
+                                            href={resolveRetainedModelViewRoute(landingPath)}
+                                            className={className}
+                                            onClick={() => selectWorkspace(workspace)}
+                                        >
+                                            {content}
+                                        </SolidLink>
+                                    ) : (
+                                        <button type="button" key={itemKey} className={className} onClick={() => selectWorkspace(workspace)}>
+                                            {content}
+                                        </button>
+                                    );
+                                })}
                             </div>
                         )}
                     </div>

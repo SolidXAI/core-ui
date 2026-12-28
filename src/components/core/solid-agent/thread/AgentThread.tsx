@@ -193,6 +193,10 @@ export function AgentThread({ items, agentName, thinking, working = thinking, lo
                         Retry
                     </button>
                 </div>
+            ) : hasMore ? (
+                <button type="button" className={`${styles.historyRetryBtn} ${styles.loadMore}`} onClick={() => onLoadOlderRef.current()}>
+                    Load earlier messages
+                </button>
             ) : null}
             {groups.map((group) => {
                 if (group.kind === "user") {

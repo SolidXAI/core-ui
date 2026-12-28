@@ -33,6 +33,14 @@ export type AgentPublicEventPayloads = {
     onHumanInputRequested: { sessionId: string | null; requestId: unknown; displayPayload?: string };
     onApprovalRequested: { sessionId: string | null; requestId: unknown; displayPayload?: string };
     onTurnCancelled: { sessionId: string | null };
+    /** A tool finished during a live turn (never emitted while loading history). */
+    onToolResult: {
+        sessionId: string | null;
+        toolName: string | null;
+        /** "completed" or "failed" from the tool's return code; other values come from the agent as sent. */
+        status: "completed" | "failed" | string;
+        toolCallId?: string | null;
+    };
 };
 
 export type AgentPublicEventName = keyof AgentPublicEventPayloads;
