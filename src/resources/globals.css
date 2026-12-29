@@ -909,7 +909,8 @@ html.dark .solid-react-datepicker-calendar .react-datepicker__month-year-read-vi
   white-space: nowrap !important;
   overflow: hidden !important;
   text-overflow: ellipsis !important;
-  max-width: 30ch !important;
+  /* Default cap, not !important, so an inline maxWidth from truncateAfter can override it */
+  max-width: 30ch;
 }
 
 .form-field-label {
