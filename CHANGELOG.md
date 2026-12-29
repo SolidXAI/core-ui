@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.1.24-beta.18] - 2026-12-29
+
+### Added
+
+- update references from Solid Native to Ozzy across the application
+
 ## [0.1.24-beta.17] - 2026-12-28
 
 ### Added
