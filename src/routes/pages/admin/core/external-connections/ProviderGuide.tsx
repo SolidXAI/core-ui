@@ -1,7 +1,7 @@
 import React from "react";
-import { BookOpen, Check, Copy, ExternalLink, Info, ShieldCheck } from "lucide-react";
+import { BookOpen, Check, Copy, ExternalLink, Info, KeyRound, ShieldCheck } from "lucide-react";
 import { CardHead } from "../agent-hub/EditorKit";
-import { endpointFields, type ProviderDefinition, type ProviderDraft } from "./externalConnectionData";
+import { API_KEY, OAUTH, endpointFields, type ProviderDefinition, type ProviderDraft } from "./externalConnectionData";
 
 export function CopyValue({ value, label }: { value: string; label: string }) {
   const [message, setMessage] = React.useState("");
@@ -16,7 +16,7 @@ export function CopyValue({ value, label }: { value: string; label: string }) {
     catch { setMessage("Select and copy the value"); }
   }}>{message === "Copied" ? <Check size={15} /> : <Copy size={15} />}</button><span className="agent-hub__sr" role="status">{message}</span></div>;
 }
-function ExternalLinkLabel({ href, children }: { href: string; children: React.ReactNode }) {
+export function ExternalLinkLabel({ href, children }: { href: string; children: React.ReactNode }) {
   return <a className="ext-guide-link" href={href} target="_blank" rel="noopener noreferrer">{children}<ExternalLink size={12} aria-hidden="true" /></a>;
 }
 function GuideStep({ number, title, children }: { number: number; title: string; children: React.ReactNode }) {
@@ -29,10 +29,15 @@ export function CallbackValue({ url, loading, error }: { url: string; loading: b
   </div>;
 }
 export function ProviderGuide({ preset, draft, callback, callbackLoading, callbackError }: { preset?: ProviderDefinition; draft: ProviderDraft; callback: string; callbackLoading: boolean; callbackError: string }) {
+  const oauth = draft.authenticationTypes.includes(OAUTH), key = draft.authenticationTypes.includes(API_KEY) ? preset?.apiKey : undefined;
   return <aside className="ext-guide agent-hub__card" aria-label="Provider setup guide">
-    <CardHead icon={<BookOpen size={16}/>} title={preset ? `Set up ${preset.name} OAuth` : "Configure an external provider"} sub={preset ? "Follow the developer console steps, then save your provider." : "Use your provider's OAuth 2.0 developer documentation."} />
+    <CardHead icon={<BookOpen size={16}/>} title={preset ? `Set up ${preset.name}` : "Configure an external provider"} sub={preset ? "Follow the developer console steps, then save your provider." : "Use your provider's OAuth 2.0 developer documentation."} />
     <div className="ext-guide-body">
-      {preset ? <BuiltInGuide preset={preset} draft={draft} callback={callback} callbackLoading={callbackLoading} callbackError={callbackError}/> : <>
+      {key && <section className="ext-connection-guide"><h3><KeyRound size={16}/> {key.label}</h3>
+        <p>No key is entered here. Each connection stores its own, so save this provider and then create a connection.</p>
+        <p>{key.guide.text}</p><div><ExternalLinkLabel href={key.guide.url}>{key.guide.linkLabel}</ExternalLinkLabel></div>
+        <p>For a shared connection, use a key from a dedicated account rather than a person's own account.</p></section>}
+      {!oauth ? null : preset ? <BuiltInGuide preset={preset} draft={draft} callback={callback} callbackLoading={callbackLoading} callbackError={callbackError}/> : <>
         <GuideStep number={1} title="Provider identity">
           <p>Choose a descriptive name and a unique lowercase code such as <code>my-service</code>. The code controls the callback path. Add an optional description; keep Active enabled to make this provider selectable.</p>
         </GuideStep>

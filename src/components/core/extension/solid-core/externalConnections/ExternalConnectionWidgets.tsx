@@ -121,7 +121,7 @@ export function externalConnectionFormLayout(event: any) {
     const existing = Boolean(data?.id);
     const provider = event.viewMetadata?.model?.singularName === "externalConnectionProvider" ||
         layout.attrs?.name === "external-provider-form";
-    const immutable = provider ? ["code", "authenticationType", "clientId", "authorizationUrl", "tokenUrl", "revocationUrl", "profileUrl", "baseUrl", "scopes"] : ["provider", "ownershipType", "status", "grantedScopes", "externalAccountId", "externalAccountName", "lastConnectedAt", "lastError"];
+    const immutable = provider ? ["code", "authenticationTypes", "clientId", "authorizationUrl", "tokenUrl", "revocationUrl", "profileUrl", "baseUrl", "scopes"] : ["provider", "authenticationType", "ownershipType", "status", "grantedScopes", "externalAccountId", "externalAccountName", "lastConnectedAt", "lastError"];
     const createHidden = ["status", "grantedScopes", "externalAccountId", "externalAccountName", "lastConnectedAt", "lastError"];
     const transform = (node: any): any => {
         const name = node.attrs?.name;
@@ -133,6 +133,8 @@ export function externalConnectionFormLayout(event: any) {
     const updated = transform(layout);
     updated.attrs.formButtons = (layout.attrs.formButtons || []).filter((button: any) => {
         if (!existing) return false;
+        // Keys are entered in the connection editor, never through this form.
+        if (data.authenticationType === "api_key" && ["ExternalConnectionAuthorize", "ExternalConnectionRefresh"].includes(button.attrs.action)) return false;
         if (button.attrs.action === "ExternalConnectionRefresh") return data.hasCredential && data.canRefresh !== false && data.status !== "revoked";
         if (["ExternalConnectionTest", "ExternalConnectionRevoke"].includes(button.attrs.action)) return data.hasCredential && data.status !== "revoked";
         if (button.attrs.action === "ExternalConnectionAuthorize") return !data.hasCredential || (data.canRefresh === false && ["expired", "error"].includes(data.status));

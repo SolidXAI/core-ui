@@ -13,7 +13,11 @@ export async function requestExternal<T>(path: string, method = "GET", body?: ob
   });
   if (!response.ok) {
     // Do not surface or log request bodies, tokens, or unsanitized provider responses.
-    const message = response.status === 403 ? "You do not have permission for this operation."
+    const key = path.endsWith("/credential");
+    const message = key && response.status === 400 ? "The key was not accepted. Check that you copied all of it and that it has not expired or been deleted."
+      : key && response.status === 409 ? "This key belongs to a different external account. Disconnect first, or use a key for the linked account."
+      : key && response.status === 503 ? "The provider could not check this key. Try again shortly."
+      : response.status === 403 ? "You do not have permission for this operation."
       : response.status === 404 ? "The record could not be found or is not accessible."
       : response.status === 409 ? "Conflict. The provider code may already exist, or the connection needs to be authorized again."
       : response.status === 400 ? "Check the required fields, provider URLs, scopes and connection configuration."

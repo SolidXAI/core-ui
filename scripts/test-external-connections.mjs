@@ -26,7 +26,7 @@ assert.equal(data.validCode("my-service"), true);
 assert.equal(data.validCode("https://evil.invalid"), false);
 assert.deepEqual(data.scopesOf("openid https://www.googleapis.com/auth/userinfo.email email"), ["openid", "email"]);
 assert.equal(data.providerSavePayload({ ...google, clientSecret: "test-only" }, true).clientSecret, "test-only");
-assert.deepEqual(data.providerSavePayload({ ...google, clientSecret: "test-only" }, false), { name: google.name, description: google.description, isActive: true });
+assert.deepEqual(data.providerSavePayload({ ...google, clientSecret: "test-only" }, false), { name: google.name, description: google.description, isActive: true, authenticationTypes: ["oauth2_authorization_code"] });
 assert.deepEqual(data.connectionSavePayload({ name: "Test", providerId: "42", ownershipType: "personal" }, false), { name: "Test" });
 assert.deepEqual(data.connectionLifecycleActions({ status: "pending", hasCredential: false }), ["authorize"]);
 assert.deepEqual(data.connectionLifecycleActions({ status: "connected", hasCredential: true }), ["test", "refresh", "revoke"]);
@@ -64,3 +64,29 @@ assert.equal(activityParams.get("from"),new Date("2026-12-01T00:00:00").toISOStr
 assert.equal(activityParams.get("to"),new Date("2026-12-27T00:00:00").toISOString());
 assert.equal(new URLSearchParams(data.activityQuery(data.emptyActivityFilters,0)).has("connectionSlug"),false);
 console.log("Activity query filters, inclusive local date range and connection-tab scope passed.");
+
+// API keys: offered only by definitions that support them, never mixed with OAuth fields or actions.
+const [oauthType, keyType] = [data.OAUTH, data.API_KEY];
+assert.deepEqual(definitions.filter(d => d.apiKey).map(d => d.code), ["github"]);
+const github = data.newProvider(data.findPreset(definitions, "github"));
+assert.deepEqual(github.authenticationTypes, [oauthType]);
+assert.deepEqual(data.toggleMethod([oauthType], keyType), [oauthType, keyType]);
+assert.deepEqual(data.toggleMethod([keyType], oauthType), [oauthType, keyType]);
+assert.deepEqual(data.toggleMethod([oauthType, keyType], oauthType), [keyType]);
+assert.deepEqual(Object.keys(data.providerSavePayload({ ...github, authenticationTypes: [keyType] }, true)).sort(), ["authenticationTypes", "baseUrl", "code", "description", "isActive", "name"]);
+assert.equal(data.providerSavePayload({ ...github, authenticationTypes: [oauthType, keyType], clientId: "c" }, true).clientId, "c");
+assert.equal(data.connectionSavePayload({ name: "T", providerId: "1", authenticationType: keyType, ownershipType: "personal" }, true).authenticationType, keyType);
+assert.deepEqual(data.connectionSavePayload({ name: "T", providerId: "1", authenticationType: keyType, ownershipType: "personal" }, false), { name: "T" });
+const keyRecord = { authenticationType: keyType, status: "connected", hasCredential: true, canRefresh: false };
+assert.deepEqual(data.connectionLifecycleActions({ ...keyRecord, status: "pending", hasCredential: false }), ["credential"]);
+assert.deepEqual(data.connectionLifecycleActions(keyRecord), ["test", "credential", "revoke"]);
+assert.deepEqual(data.connectionLifecycleActions({ ...keyRecord, status: "expired" }), ["test", "credential", "revoke"]);
+assert.deepEqual(data.connectionLifecycleActions({ ...keyRecord, providerActive: false }), ["revoke"]);
+assert.equal(data.actionInfo("credential", keyRecord).title, "Replace key");
+assert.equal(data.actionInfo("revoke", keyRecord).title, "Disconnect");
+assert.equal(data.actionInfo("revoke", { remoteRevocationSupported: false }).title, "Disconnect locally");
+assert.equal(data.actionMethod("credential"), "setCredential");
+assert.ok(data.permissionNames.includes("ExternalConnectionController.setCredential"));
+assert.deepEqual(data.credentialPayload(" key\n", ""), { secret: "key" });
+assert.equal(data.credentialPayload("key", "2030-01-02").expiresAt, new Date("2030-01-02T23:59:59").toISOString());
+console.log("API key methods, payloads and lifecycle passed.");
