@@ -53,8 +53,8 @@ function formFrom(tool?: ProposedTool, newToolGroupId?: number | null) {
 const formKey = (form: FormState) => JSON.stringify([form.name, form.description, form.iconName, form.sourceCode, form.type, form.module?.id ?? null, form.tags.map((tag) => tag.id).sort(), form.group, form.categoryId]);
 
 /**
- * Tool page: Solid Native on the left, the tool's code and details beside it. Checks open in a drawer below them. On `propose/new` Solid
- * Native (or the form) creates the tool and its group. The conversation works like the proposed agent page: each tool has its own conversation, so opening another one remounts the page,
+ * Tool page: Ozzy on the left, the tool's code and details beside it. Checks open in a drawer below them. On `propose/new`
+ * Ozzy (or the form) creates the tool and its group. The conversation works like the proposed agent page: each tool has its own conversation, so opening another one remounts the page,
  * except when `propose/new` moves to the tool it just created.
  */
 export default function ToolProposalPage() {
@@ -172,7 +172,7 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
   const status = toolStatusPresentation(tool?.status);
   const createsGroup = form.group === NEW_GROUP;
   const categories = categoryApi.useGetSolidEntitiesQuery(LIST_QUERY, { skip: !createsGroup, refetchOnMountOrArgChange: true });
-  // The tool's own group is the fresher copy: it is loaded again while Solid Native works.
+  // The tool's own group is the fresher copy: it is loaded again while Ozzy works.
   const chosenGroup = (String(tool?.toolGroup?.id ?? "") === form.group ? tool?.toolGroup : null) ?? groupOptions.find((group) => String(group.id) === form.group);
   /** The group the tool is in now, not one that is only picked in the form. */
   const crumbGroup = tool?.toolGroup;
@@ -315,7 +315,7 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
   }
 
   const blocked = readOnly || working || creatingTag || !agentsKnown;
-  const waitHint = working ? "Wait for Solid Native to finish" : undefined;
+  const waitHint = working ? "Wait for Ozzy to finish" : undefined;
   const checksHint = isNew ? "Save the tool first." : dirty ? "Save your changes first. Checks run on the saved code." : "Runs the tool's own configuration and initialization checks. Nothing is published.";
   const checksBlocked = loading || detail.isError || checking || saving || preparing || working;
   // Opens the drawer either way: when the checks cannot run yet, it says why.
@@ -389,8 +389,8 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
     <header className="tool-studio__head">{identity}{actions}</header>
 
     <div className="agent-proposal__body">
-      {!builtIn && !inGroup && <section className="agent-proposal__chat" aria-label="Solid Native conversation">
-        {chat.chatBoot ? <SolidAgentEmbedded title="Solid Native" height="100%" inputContext={inputContext} initialPrompt={chat.chatBoot.sessionId ? undefined : initialPrompt}
+      {!builtIn && !inGroup && <section className="agent-proposal__chat" aria-label="Ozzy conversation">
+        {chat.chatBoot ? <SolidAgentEmbedded title="Ozzy" height="100%" inputContext={inputContext} initialPrompt={chat.chatBoot.sessionId ? undefined : initialPrompt}
           initialSessionId={chat.chatBoot.sessionId} startFresh onAgentEvent={chat.handleAgentEvent} />
           : <div className="agent-hub__empty" style={{ margin: 24 }} role="status">{detail.isError ? "The conversation could not be opened." : "Opening the conversation…"}</div>}
       </section>}
@@ -408,7 +408,7 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
         {tool?.status === "load_failed" && <div className="agent-ed__callout is-err tool-studio__notice" role="alert"><span className="agent-ed__row-copy">{tool.lastLoadError || "Agent Hub could not load this tool."}</span></div>}
         {outdated && dirty && <div className="agent-ed__callout is-warn tool-studio__notice" role="status"><span className="agent-ed__row-copy">This tool was changed while you were editing. Saving replaces the newer version.</span>
           <button type="button" className="agent-ed__link" onClick={takeLatest}>Use the newer version</button></div>}
-        {isNew && chat.turnEndedWithoutRecord && !working && <div className="agent-ed__callout is-warn tool-studio__notice" role="status"><span className="agent-ed__row-copy">Solid Native has not created the tool yet. Reply in the chat to answer its questions or ask it to create the tool.</span></div>}
+        {isNew && chat.turnEndedWithoutRecord && !working && <div className="agent-ed__callout is-warn tool-studio__notice" role="status"><span className="agent-ed__row-copy">Ozzy has not created the tool yet. Reply in the chat to answer its questions or ask it to create the tool.</span></div>}
 
         {needsSetup && !working && <div className="tool-studio__setup" role="status"><TriangleAlert size={14} aria-hidden="true" /><span className="agent-ed__row-copy">{groupLabel(chosenGroup!)} needs setup before you can publish this tool.</span>
           <button type="button" className="agent-ed__link" aria-haspopup="dialog" onClick={() => setConfiguring(true)}>Configuration</button></div>}

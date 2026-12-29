@@ -146,7 +146,7 @@ function InstructionsSidePanel(props: PanelProps & {
         value: "proposal-instructions",
         label: "Instructions",
         content: <>
-          {saved !== opened && value !== saved && <div className="agent-ed__callout is-warn" role="status"><span className="agent-ed__row-copy">Solid Native changed these instructions while you were editing. Saving replaces its version.</span>
+          {saved !== opened && value !== saved && <div className="agent-ed__callout is-warn" role="status"><span className="agent-ed__row-copy">Ozzy changed these instructions while you were editing. Saving replaces its version.</span>
             <button type="button" className="agent-ed__link" onClick={() => setValue(saved)}>Use its version</button></div>}
           <PromptEditor value={value} onChange={setValue} references={props.references} insertButtons footer={false} />
         </>,
@@ -205,7 +205,7 @@ function IdentitySidePanel(props: PanelProps) {
 }
 
 /**
- * Draft-with-AI page: Solid Native on the left drafts a proposed agent, the blueprint on the right
+ * Draft-with-AI page: Ozzy on the left drafts a proposed agent, the blueprint on the right
  * follows it live. Each proposed agent has its own conversation, so opening another one remounts the
  * page. The exception is `propose/new` moving to the agent it just drafted: that conversation carries on.
  */
@@ -322,7 +322,7 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
     }
   }, [navigate, onDrafted, refetchAll]);
 
-  // Keep the blueprint fresh while Solid Native works, in case a tool result event is missed.
+  // Keep the blueprint fresh while Ozzy works, in case a tool result event is missed.
   React.useEffect(() => {
     if (!working || !agentId) return;
     const timer = window.setInterval(refetchAll, POLL_WHILE_WORKING_MS);
@@ -505,7 +505,7 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
         {working && <WorkingStatus />}
         <button
           type="button" className="agent-hub__btn agent-hub__btn--accent agent-hub__btn--sm"
-          style={{ marginLeft: working ? undefined : "auto" }} title="Create the agent yourself, without Solid Native"
+          style={{ marginLeft: working ? undefined : "auto" }} title="Create the agent yourself, without Ozzy"
           onClick={() => navigate(agentEditorPath("new"))}
         >
           <PencilLine size={13} aria-hidden="true" />Start blank instead
@@ -513,9 +513,9 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
       </PageTopBar>
 
       <div className="agent-proposal__body">
-        <section className="agent-proposal__chat" aria-label="Solid Native conversation">
+        <section className="agent-proposal__chat" aria-label="Ozzy conversation">
           {chatBoot ? <SolidAgentEmbedded
-            title="Solid Native"
+            title="Ozzy"
             height="100%"
             inputContext={inputContext}
             initialPrompt={chatBoot.sessionId ? undefined : initialPrompt}
@@ -531,7 +531,7 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
               <h1 id="agent-proposal-blueprint-title">Blueprint</h1>
               <p className="agent-hub__meta">
                 {agent ? `Updated ${relativeTime(agent.updatedAt)} · every field can be changed later in the builder`
-                  : "Solid Native fills this in as you describe the agent."}
+                  : "Ozzy fills this in as you describe the agent."}
               </p>
             </div>
             <button type="button" className="agent-hub__btn agent-hub__btn--sm" disabled title="Testing proposed agents is not available yet.">
@@ -546,7 +546,7 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
             This agent has already been created. <Link to={agentEditorPath(agentId as number)}>Open it in the editor</Link>
           </div>}
           {isNew && turnEndedWithoutDraft && !working && <div className="agent-ed__callout is-warn" role="status"><span className="agent-ed__row-copy">
-            Solid Native has not created the draft yet. Reply in the chat to answer its questions or ask it to create the draft.
+            Ozzy has not created the draft yet. Reply in the chat to answer its questions or ask it to create the draft.
           </span></div>}
 
           <div className="agent-hub__card agent-proposal__bp-card">
@@ -615,10 +615,10 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
               <span className="agent-hub__hint">Publish makes it live. Open in builder saves it as a draft.</span>
               <div className="agent-hub__row">
                 <button type="button" className="agent-hub__btn agent-hub__btn--danger" disabled={discarding || creating || opening} onClick={() => setConfirmDiscard(true)}>Discard</button>
-                <button type="button" className="agent-hub__btn" disabled={!agent || busy} aria-busy={opening} title={working ? "Wait for Solid Native to finish" : alreadyCreated ? undefined : "Saves the agent as a draft and opens it"} onClick={() => void openInBuilder()}>
+                <button type="button" className="agent-hub__btn" disabled={!agent || busy} aria-busy={opening} title={working ? "Wait for Ozzy to finish" : alreadyCreated ? undefined : "Saves the agent as a draft and opens it"} onClick={() => void openInBuilder()}>
                   {opening && <Spinner />}Open in builder
                 </button>
-                <button type="button" className="agent-hub__btn agent-hub__btn--primary" disabled={!agent || alreadyCreated || busy || !roleLinks.length} aria-busy={creating} title={working ? "Wait for Solid Native to finish" : needsRole ? "Add a role first" : undefined} onClick={() => void createAgent()}>
+                <button type="button" className="agent-hub__btn agent-hub__btn--primary" disabled={!agent || alreadyCreated || busy || !roleLinks.length} aria-busy={creating} title={working ? "Wait for Ozzy to finish" : needsRole ? "Add a role first" : undefined} onClick={() => void createAgent()}>
                   {creating ? <Spinner /> : <Rocket size={14} aria-hidden="true" />}{creating ? "Publishing…" : "Publish"}
                 </button>
               </div>

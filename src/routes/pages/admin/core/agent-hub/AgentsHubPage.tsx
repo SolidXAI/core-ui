@@ -68,7 +68,7 @@ function AgentHubCard({ agent, onOpen }: { agent: AgentCardRecord; onOpen: () =>
   );
 }
 
-/** Agents hub: describe a new agent for Solid Native to draft, and browse existing agents. */
+/** Agents hub: describe a new agent for Ozzy to draft, and browse existing agents. */
 export default function AgentsHubPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();

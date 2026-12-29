@@ -236,7 +236,7 @@ function ConfigurationCard({
   const className = isDraft ? "tool-group__section" : "agent-hub__card";
   const fields = configurationFields(group);
   const values = configurationValues(group);
-  const editFields = <button type="button" className="agent-hub__btn agent-hub__btn--sm" aria-haspopup="dialog" disabled={working} title={working ? "Wait for Solid Native to finish" : undefined}
+  const editFields = <button type="button" className="agent-hub__btn agent-hub__btn--sm" aria-haspopup="dialog" disabled={working} title={working ? "Wait for Ozzy to finish" : undefined}
     onClick={onEditFields}>{fields.length ? "Edit fields" : <><Plus size={13} aria-hidden="true" />Add fields</>}</button>;
   if (!fields.length) {
     return <section className={className} aria-label="Configuration">
@@ -283,7 +283,7 @@ function ToolsCard({ tools, working, onOpen, onAdd }: { tools: ToolRecord[]; wor
         <span className="agent-ed__row-copy"><span className="agent-ed__mono-name">{tool.name}</span><span className="agent-hub__hint tools-hub__clip">{tool.description?.trim() || "No description yet."}</span></span>
         <span className={`agent-hub__pill${status.pill}`}>{status.label}</span><ChevronRight size={14} aria-hidden="true" /></button>;
     })}</div>
-    : <p className="agent-hub__meta tool-group__card-body">{working ? "Solid Native is working. New tools show up here." : "No tools yet. Ask Solid Native for the tools you need, or add one yourself."}</p>}
+    : <p className="agent-hub__meta tool-group__card-body">{working ? "Ozzy is working. New tools show up here." : "No tools yet. Ask Ozzy for the tools you need, or add one yourself."}</p>}
   </section>;
 }
 
@@ -321,7 +321,7 @@ function ToolList({ group, tools, markOf, current, onOpen }: { group: ToolGroupR
 }
 
 /**
- * Tool group page: Solid Native on the left; on the right the list of tools beside the group's overview, or beside one of its tools with `?tool=<name>`.
+ * Tool group page: Ozzy on the left; on the right the list of tools beside the group's overview, or beside one of its tools with `?tool=<name>`.
  * The conversation is about the whole group and stays open while switching tools.
  */
 export default function ToolGroupPage() {
@@ -411,7 +411,7 @@ function ToolGroupScreen({ id, onDrafted }: { id: string; onDrafted: (groupId: n
 
   const inputContext = React.useMemo(() => ({ mode: "tool-group", toolGroupId: groupId, ...(openToolId !== null && { openToolId }) }), [groupId, openToolId]);
 
-  /** The tools as they were when Solid Native started its latest turn, to mark what that turn added or changed. */
+  /** The tools as they were when Ozzy started its latest turn, to mark what that turn added or changed. */
   const [before, setBefore] = React.useState<Map<number, string | undefined> | null>(null);
   React.useEffect(() => { if (working && group) setBefore(new Map(tools.map((tool) => [tool.id, tool.updatedAt]))); }, [working]);
   // The turn that led here began before any group was open. The tools it created carry its session.
@@ -441,8 +441,8 @@ function ToolGroupScreen({ id, onDrafted }: { id: string; onDrafted: (groupId: n
     </PageTopBar>
 
     <div className="agent-proposal__body">
-      <section className="agent-proposal__chat" aria-label="Solid Native conversation">
-        {chatBoot ? <SolidAgentEmbedded title="Solid Native" height="100%" inputContext={inputContext} initialPrompt={chatBoot.sessionId ? undefined : initialPrompt}
+      <section className="agent-proposal__chat" aria-label="Ozzy conversation">
+        {chatBoot ? <SolidAgentEmbedded title="Ozzy" height="100%" inputContext={inputContext} initialPrompt={chatBoot.sessionId ? undefined : initialPrompt}
           initialSessionId={chatBoot.sessionId} startFresh onAgentEvent={handleAgentEvent} />
           : <div className="agent-hub__empty" style={{ margin: 24 }} role="status">{detail.isError ? "The conversation could not be opened." : "Opening the conversation…"}</div>}
       </section>
@@ -468,10 +468,10 @@ function ToolGroupScreen({ id, onDrafted }: { id: string; onDrafted: (groupId: n
             <div><h1 className="agent-hub-page__title">New tool group</h1>
               <p className="agent-hub__meta">
                 {working
-                  ? <span className="agent-proposal__working">Solid Native is creating the tools. Their group opens here when it is ready.</span>
-                  : "Describe the tools to Solid Native, or fill in the group yourself."}
+                  ? <span className="agent-proposal__working">Ozzy is creating the tools. Their group opens here when it is ready.</span>
+                  : "Describe the tools to Ozzy, or fill in the group yourself."}
               </p></div>
-            {turnEndedWithoutRecord && !working && <div className="agent-ed__callout is-warn" role="status"><span className="agent-ed__row-copy">Solid Native has not created the group yet. Reply in the chat to answer its questions or ask it to create the group.</span></div>}
+            {turnEndedWithoutRecord && !working && <div className="agent-ed__callout is-warn" role="status"><span className="agent-ed__row-copy">Ozzy has not created the group yet. Reply in the chat to answer its questions or ask it to create the group.</span></div>}
             {working ? <div className="agent-hub__card agent-proposal__bp-card">
               <BlueprintSection label="Group"><SkeletonLines /></BlueprintSection>
               <BlueprintSection label="Configuration"><SkeletonLines /></BlueprintSection>
@@ -488,7 +488,7 @@ function ToolGroupScreen({ id, onDrafted }: { id: string; onDrafted: (groupId: n
                 {Boolean(group.categories?.length) && <div className="agent-hub__row tools-hub__tags">{group.categories!.map((category) => <span className="agent-hub__tag" key={category.id}>{category.name}</span>)}</div>}</div>
               <button type="button" className="agent-hub__btn agent-hub__btn--sm" aria-haspopup="dialog" onClick={() => setDialog("edit")}><Pencil size={13} aria-hidden="true" />Edit</button>
               {!tools.some(isBuiltInTool) && <button type="button" className="agent-hub__btn agent-hub__btn--sm agent-hub__btn--danger" aria-haspopup="dialog" disabled={working || !links.currentData || links.isError}
-                title={working ? "Wait for Solid Native to finish" : undefined} onClick={() => { refetchGroup(); setDialog("delete"); }}><Trash2 size={13} aria-hidden="true" />Delete</button>}
+                title={working ? "Wait for Ozzy to finish" : undefined} onClick={() => { refetchGroup(); setDialog("delete"); }}><Trash2 size={13} aria-hidden="true" />Delete</button>}
             </div>
             <ConfigurationCard group={group} working={working} onConfigure={() => setDialog("configuration")} onEditFields={() => setDialog("fields")} />
             <ToolsCard tools={tools} working={working} onOpen={showTool} onAdd={() => showTool(NEW_TOOL_PARAM)} />

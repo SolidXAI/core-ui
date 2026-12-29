@@ -58,11 +58,11 @@ type Props = SharedProps & {
     agentId?: number;
 };
 
-/** A private AgentHub chat inside a page; defaults to Solid Native. */
+/** A private AgentHub chat inside a page; defaults to Ozzy. */
 export function SolidAgentEmbedded(props: Props) {
     const { agentRuntime = "agentHub", agentId, inputContext: suppliedInputContext, height = 560, suggestions, className, windowControls } = props;
-    const agentName = props.agentName ?? (agentId === undefined ? "solidx-native" : undefined);
-    const title = props.title ?? (agentName === "solidx-native" ? "Solid Native" : "AgentHub Agent");
+    const agentName = props.agentName ?? (agentId === undefined ? "ozzy" : undefined);
+    const title = props.title ?? (agentName === "ozzy" ? "Ozzy" : "AgentHub Agent");
     const { ready, enabled, loadFailed, agentUrl: backendUrl, canUse } = useAgentAvailability(!props.externalEmbed);
     const inferredInputContext = useAdminInputContext();
     const inputContext = props.externalEmbed ? (suppliedInputContext ?? {}) : { ...inferredInputContext, ...(suppliedInputContext ?? {}) };

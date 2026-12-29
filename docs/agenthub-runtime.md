@@ -2,7 +2,7 @@
 
 AgentHub is the only live runtime. The existing wire spelling `agentHub` remains unchanged.
 `agentRuntime` props may be omitted; the compatibility type accepts only `agentHub`.
-`SolidAgentEmbedded` defaults to `solidx-native` when no agent ID or name is supplied.
+`SolidAgentEmbedded` defaults to `ozzy` when no agent ID or name is supplied.
 Embedded chats retain private threads; the admin launcher retains its shared conversation.
 
 ## Configuration

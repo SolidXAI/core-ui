@@ -45,7 +45,7 @@ function SkillCard({ skill, onOpen }: { skill: SkillRecord; onOpen: () => void }
   </button>;
 }
 
-/** Skills hub: describe a new skill for Solid Native to write, and browse the skills agents can load. */
+/** Skills hub: describe a new skill for Ozzy to write, and browse the skills agents can load. */
 export default function SkillsHubPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();

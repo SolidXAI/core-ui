@@ -48,7 +48,7 @@ function writePrefs(prefs: Partial<WindowPrefs>) {
  */
 // Used until the agent registry loads, or if it cannot: only the agent every project has.
 const DEFAULT_AGENTS = [
-    { name: "solidx-native", title: "Solid Native Agent", isBuiltin: true },
+    { name: "ozzy", title: "Ozzy", isBuiltin: true },
 ];
 const agentRegistryApi = createSolidEntityApi("agentRegistry");
 
@@ -238,7 +238,7 @@ export default function SolidAgentHost() {
     const prevIsTestHubRef = useRef(isTestHub);
     useEffect(() => {
         if (prevIsTestHubRef.current !== isTestHub) {
-            dispatch(agentSelected({ agentName: isTestHub ? "testhub" : "solidx-native" }));
+            dispatch(agentSelected({ agentName: isTestHub ? "testhub" : "ozzy" }));
         }
         prevIsTestHubRef.current = isTestHub;
     }, [isTestHub, dispatch]);
@@ -246,14 +246,14 @@ export default function SolidAgentHost() {
     if (!available || !agentUrl) return null;
 
     // The global chat has no agent switcher (no onSelectAgent is passed). Inside Test Hub it is pinned to the Test Hub
-    // agent. Elsewhere, an agent chosen through the solidAgent SDK that is no longer active (moved back to draft, or disabled) falls back to Solid Native.
+    // agent. Elsewhere, an agent chosen through the solidAgent SDK that is no longer active (moved back to draft, or disabled) falls back to Ozzy.
     const chosenAgentName = agent?.selectedAgentName || agent?.requestedAgentName;
     const chosenAgentIsActive = !registryLoaded || registeredAgents.some((a) => a.name === chosenAgentName);
     const activeAgentName = isTestHub
         ? "testhub"
-        : (chosenAgentIsActive && chosenAgentName) || "solidx-native";
+        : (chosenAgentIsActive && chosenAgentName) || "ozzy";
     const activeAgentInfo = registeredAgents.find((a) => a.name === activeAgentName);
-    const activeAgentTitle = activeAgentInfo?.title || (activeAgentName === "testhub" ? "TestHub Quality Engineer" : "Solid Native Agent");
+    const activeAgentTitle = activeAgentInfo?.title || (activeAgentName === "testhub" ? "TestHub Quality Engineer" : "Ozzy");
 
     const activeAgentUrl = withAgent(agentUrl, { agentName: activeAgentName });
 

@@ -199,9 +199,9 @@ export function PageTopBar({ children }: { children: React.ReactNode }) {
   return slot ? createPortal(<div className="agent-hub agent-hub__top-slot">{children}</div>, slot) : <header className="agent-proposal__top">{children}</header>;
 }
 
-/** Says in the page's top bar that Solid Native is working. It stays visible while the content below scrolls or changes. */
+/** Says in the page's top bar that Ozzy is working. It stays visible while the content below scrolls or changes. */
 export function WorkingStatus() {
-  return <span className="agent-hub__meta agent-proposal__working agent-proposal__top-status" role="status">Solid Native is working</span>;
+  return <span className="agent-hub__meta agent-proposal__working agent-proposal__top-status" role="status">Ozzy is working</span>;
 }
 
 export function SkeletonLines({ count = 2 }: { count?: number }) {
@@ -210,7 +210,7 @@ export function SkeletonLines({ count = 2 }: { count?: number }) {
   </div>;
 }
 
-/** One labeled part of what Solid Native is building. Shows `SkeletonLines` until there is something. */
+/** One labeled part of what Ozzy is building. Shows `SkeletonLines` until there is something. */
 export function BlueprintSection({ label, count, action, disabled, children }: {
   label: string; count?: number; action?: { label: string; onClick?: () => void; title?: string }; disabled?: boolean; children: React.ReactNode;
 }) {

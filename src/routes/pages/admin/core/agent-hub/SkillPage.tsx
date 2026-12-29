@@ -77,8 +77,8 @@ function applyFormat(editor: any, format: MarkdownFormat) {
 }
 
 /**
- * Skill page: Solid Native on the left, the skill's Markdown beside it and its details on the right. On `editor/new`
- * Solid Native (or the form) creates the skill. Each skill has its own conversation, so opening another one remounts the
+ * Skill page: Ozzy on the left, the skill's Markdown beside it and its details on the right. On `editor/new`
+ * Ozzy (or the form) creates the skill. Each skill has its own conversation, so opening another one remounts the
  * page, except when `editor/new` moves to the skill it just created.
  */
 export default function SkillPage() {
@@ -150,7 +150,7 @@ function SkillScreen({ id, onDrafted }: { id: string; onDrafted: (skillId: numbe
   const loading = !isNew && !skill && !detail.isError;
   const readOnly = builtIn || loading || detail.isError || busy !== null;
   const blocked = readOnly || working || creatingTag || !agentsKnown;
-  const waitHint = working ? "Wait for Solid Native to finish" : undefined;
+  const waitHint = working ? "Wait for Ozzy to finish" : undefined;
   const size = textSize(form.body);
   const errors = {
     name: form.name.trim() ? "" : "Give the skill a name.",
@@ -298,7 +298,7 @@ function SkillScreen({ id, onDrafted }: { id: string; onDrafted: (skillId: numbe
         <button type="button" className="agent-ed__link" onClick={takeLatest}>Use the newer version</button>
       </div>}
       {isNew && chat.turnEndedWithoutRecord && !working && <div className="agent-ed__callout is-warn" role="status">
-        <span className="agent-ed__row-copy">Solid Native has not created the skill yet. Reply in the chat to answer its questions or ask it to create the skill.</span>
+        <span className="agent-ed__row-copy">Ozzy has not created the skill yet. Reply in the chat to answer its questions or ask it to create the skill.</span>
       </div>}
       <EditorField label="Description" required error={shownError("description")}>
         <textarea
@@ -373,9 +373,9 @@ function SkillScreen({ id, onDrafted }: { id: string; onDrafted: (skillId: numbe
     </header>
 
     <div className="agent-proposal__body">
-      {!builtIn && <section className="agent-proposal__chat" aria-label="Solid Native conversation">
+      {!builtIn && <section className="agent-proposal__chat" aria-label="Ozzy conversation">
         {chat.chatBoot
-          ? <SolidAgentEmbedded title="Solid Native" height="100%" inputContext={inputContext} initialPrompt={chat.chatBoot.sessionId ? undefined : initialPrompt}
+          ? <SolidAgentEmbedded title="Ozzy" height="100%" inputContext={inputContext} initialPrompt={chat.chatBoot.sessionId ? undefined : initialPrompt}
             initialSessionId={chat.chatBoot.sessionId} startFresh onAgentEvent={chat.handleAgentEvent} />
           : <div className="agent-hub__empty" style={{ margin: 24 }} role="status">{detail.isError ? "The conversation could not be opened." : "Opening the conversation…"}</div>}
       </section>}

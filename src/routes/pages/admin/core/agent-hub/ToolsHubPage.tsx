@@ -70,7 +70,7 @@ function Pager({ label, offset, total, busy, onChange }: { label: string; offset
   </nav>;
 }
 
-/** Tools hub: describe the tools you need for Solid Native to draft as a group, and browse tool groups by category. */
+/** Tools hub: describe the tools you need for Ozzy to draft as a group, and browse tool groups by category. */
 export default function ToolsHubPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();

@@ -6,7 +6,7 @@ import type { AgentPublicEvent } from "../../../../../components/core/solid-agen
 const POLL_WHILE_WORKING_MS = 4000;
 
 /**
- * The Solid Native conversation beside a tool or tool group. Each record has its own conversation. On a `new` page the
+ * The Ozzy conversation beside a tool or tool group. Each record has its own conversation. On a `new` page the
  * agent creates the record and then asks to open it; the page moves there and the same conversation carries on.
  */
 export function useDraftChat({ recordId, record, fetchedAt, refetch, idFromPath, onDrafted, canSaveSession, saveSession }: {
@@ -78,7 +78,7 @@ export function useDraftChat({ recordId, record, fetchedAt, refetch, idFromPath,
     }
   }, [navigate, onDrafted, refetch, idFromPath]);
 
-  // Keep the record fresh while Solid Native works, in case a tool result event is missed.
+  // Keep the record fresh while Ozzy works, in case a tool result event is missed.
   React.useEffect(() => {
     if (!working || recordId === null) return;
     const timer = window.setInterval(refetch, POLL_WHILE_WORKING_MS);

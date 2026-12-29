@@ -49,7 +49,7 @@ function setup(initialPath = '/admin/core/sales/order/list') {
         'components/core/solid-agent/SolidAgentChat.tsx': { SolidAgentChat: Chat },
         'components/core/solid-agent/useAgentAvailability.ts': { useAgentAvailability: () => ({ ready: true, enabled: true, launcherEnabled: true, canUse: true, agentUrl: 'https://hub.example' }) },
         'redux/features/agentSlice.ts': new Proxy({}, { get: (_, type) => payload => ({ type, payload }) }),
-        'redux/api/solidEntityApi.tsx': { createSolidEntityApi: () => ({ useGetSolidEntitiesQuery: () => ({ data: { records: [{ name: 'solidx-native', title: 'Solid Native' }] } }) }) },
+        'redux/api/solidEntityApi.tsx': { createSolidEntityApi: () => ({ useGetSolidEntitiesQuery: () => ({ data: { records: [{ name: 'ozzy', title: 'Ozzy' }] } }) }) },
         'helpers/adminViewRefresh.ts': { requestAdminViewRefresh: request => refreshes.push(request) },
         'helpers/registry.ts': { getAgentChatWidgetCatalog: () => [] },
         'redux/store/solidEntityApiPool.ts': { getSolidStoreDispatch: () => noOp },
@@ -88,8 +88,8 @@ function setup(initialPath = '/admin/core/sales/order/list') {
     }
     const Host = load(path.join(root, 'components/core/solid-agent/SolidAgentHost.tsx')).default;
     const { AgentRuntime } = load(path.join(root, 'components/core/solid-agent/client/agentRuntime.ts'));
-    function createRuntime(host = false, url = 'https://hub.example?agentName=solidx-native', persist = false) {
-        return new AgentRuntime(url, noOp, () => state, 'agentHub', persist, undefined, 'solidx-native', host);
+    function createRuntime(host = false, url = 'https://hub.example?agentName=ozzy', persist = false) {
+        return new AgentRuntime(url, noOp, () => state, 'agentHub', persist, undefined, 'ozzy', host);
     }
     const runtime = createRuntime(true);
     function render(nextPath = pathname) {
@@ -109,11 +109,11 @@ function setup(initialPath = '/admin/core/sales/order/list') {
         json: value => vm.runInContext(`JSON.parse(${JSON.stringify(JSON.stringify(value))})`, context) };
 }
 
-test('Solid Native sends current list and record context through message_context', async () => {
+test('Ozzy sends current list and record context through message_context', async () => {
     const env = setup();
     let chat = env.render();
     assert.equal(chat.agentRuntime, 'agentHub');
-    assert.equal(chat.agentName, 'solidx-native');
+    assert.equal(chat.agentName, 'ozzy');
     const beforeSend = chat.beforeSend;
     await env.runtime.sendMessage('Refresh this list', {}, [], undefined, chat.beforeSend);
     let sent = env.runtime.socket.sent;
@@ -137,7 +137,7 @@ test('Solid Native sends current list and record context through message_context
     assert.equal(env.runtime.socket.sent.message_context, undefined);
 });
 
-test('Solid Native completions navigate and refresh only the host conversation', () => {
+test('Ozzy completions navigate and refresh only the host conversation', () => {
     const env = setup();
     env.render();
     const target = { moduleName: 'sales', modelName: 'order', viewName: 'list' };
@@ -232,7 +232,7 @@ test('events distinguish two conversations even when both watch the same agent a
 test('session resume storage preserves host history without reusing retired or host sessions in embeds', () => {
     const env = setup();
     env.storage.set('solid-agent.session_id', 'retired-session');
-    env.storage.set('solid-agent.agentHub.solidx-native.session_id', 'saved-host-session');
+    env.storage.set('solid-agent.agentHub.ozzy.session_id', 'saved-host-session');
     const host = env.createRuntime(true, undefined, true);
     const embedded = env.createRuntime(false, undefined, true);
     assert.equal(host.socket.initialSessionId, 'saved-host-session');
