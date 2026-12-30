@@ -4,7 +4,10 @@ export const OAUTH = "oauth2_authorization_code";
 export const API_KEY = "api_key";
 export type AuthenticationType = typeof OAUTH | typeof API_KEY;
 /** What the provider calls its key and where to create one. The key itself is never sent to the browser. */
-export type ApiKeyInfo = { label: string; guide: { url: string; linkLabel: string; text: string } };
+/** Something the provider needs next to the key. A fixed field cannot change once a key has been verified with it. */
+export type ApiKeyField = { name: string; label: string; type: "site" | "email" | "identifier"; placeholder?: string; fixed?: boolean };
+export type CredentialFields = Record<string, string>;
+export type ApiKeyInfo = { label: string; fields?: ApiKeyField[]; guide: { url: string; linkLabel: string; text: string } };
 export const methodLabel = (type: AuthenticationType, key?: ApiKeyInfo | null) => type === API_KEY ? key?.label ?? "API key or token" : "OAuth sign-in";
 export type ProviderOption = { id: number; name: string; slug?: string; code: string; authenticationTypes?: AuthenticationType[]; apiKey?: ApiKeyInfo | null };
 export type Provider = ProviderOption & {
@@ -12,7 +15,7 @@ export type Provider = ProviderOption & {
   tokenUrl: string; revocationUrl?: string | null; profileUrl: string; baseUrl: string; scopes: string; isActive: boolean;
 };
 export type Connection = {
-  id: number; name: string; slug?: string; providerId: number; authenticationType?: AuthenticationType; apiKey?: ApiKeyInfo | null; provider?: { id: number; name: string; code?: string }; ownershipType: "personal" | "shared";
+  id: number; name: string; slug?: string; providerId: number; authenticationType?: AuthenticationType; apiKey?: ApiKeyInfo | null; credentialFields?: CredentialFields | null; provider?: { id: number; name: string; code?: string }; ownershipType: "personal" | "shared";
   status: string; hasCredential?: boolean; canRefresh?: boolean; providerActive?: boolean; remoteRevocationSupported?: boolean; accessTokenExpiresAt?: string | null; externalAccountName?: string | null;
   externalAccountId?: string | null; grantedScopes?: string | null; lastConnectedAt?: string | null; lastError?: string | null;
 };
@@ -94,7 +97,17 @@ export function actionInfo(action: LifecycleAction, record?: Pick<Connection, "a
   return lifecycleInfo[action];
 }
 /** A chosen expiry date means the end of that day, in the user's time zone. */
-export const credentialPayload = (secret: string, expires: string) => ({ secret: secret.trim(), ...(expires ? { expiresAt: new Date(`${expires}T23:59:59`).toISOString() } : {}) });
+export const credentialPayload = (secret: string, expires: string, fields: CredentialFields = {}) => ({ secret: secret.trim(), ...(Object.keys(fields).length ? { fields: Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, value.trim()])) } : {}), ...(expires ? { expiresAt: new Date(`${expires}T23:59:59`).toISOString() } : {}) });
+
+/** Core's own fixed messages about the site or email. Any other server text stays hidden. */
+export const credentialFieldError = (body: unknown) => {
+  const { data, message } = (body ?? {}) as { data?: { message?: unknown }; message?: unknown };
+  return [data?.message, message].find((m): m is string => typeof m === "string" && /^(?:Enter a valid [\w ]{1,60}|No supported site was found at this address|The [\w ]{1,60} cannot be changed; create a new connection)$/.test(m));
+};
+/** Labels of what still has to be filled in before the key can be checked. */
+export const missingKeyInput = (info: ApiKeyInfo | null | undefined, secret: string, fields: CredentialFields) => [
+  ...(info?.fields ?? []).filter(f => !fields[f.name]?.trim()).map(f => f.label), ...(secret.trim() ? [] : [info?.label ?? "API key or token"])];
+export const keyInputStarted = (secret: string, fields: CredentialFields) => Boolean(secret.trim()) || Object.values(fields).some(v => v.trim());
 
 export type ConnectionDraft = { name: string; slug?: string; providerId: string; authenticationType: AuthenticationType | ""; ownershipType: "personal" | "shared" };
 /** Explicit payloads keep immutable fields and the client secret out of ordinary updates. */
