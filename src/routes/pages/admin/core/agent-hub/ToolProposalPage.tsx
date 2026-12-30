@@ -19,7 +19,7 @@ import { EditorField } from "./AgentEditorParts";
 import { PageTopBar, EditorModal, EditorSelect, EditorTabs, EmptyState, RemovableIcon, Segmented, Spinner, useLeaveGuard, WorkingStatus } from "./EditorKit";
 import { ToolGroupConfigurationDialog } from "./ToolGroupConfigurationDialog";
 import {
-  agentsFromLinks, checksumOf, configurationFields, groupLabel, groupSetup, recordFrom, toolGroupPath, isBuiltInTool, toolEditorPath,
+  agentsFromLinks, BUILT_IN_GROUPS_QUERY, checksumOf, configurationFields, groupLabel, groupSetup, recordFrom, toolGroupPath, isBuiltInTool, toolEditorPath,
   toolIdFromProposalPath, toolProposalPath, TOOLS_HUB_PATH, toolDeleteSummary, toolStatusPresentation,
   type NamedRecord, type ToolGroupRecord, type ToolRecord,
 } from "./toolsHubData";
@@ -96,7 +96,10 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
   const refetchTool = React.useCallback(() => { if (toolId) void detail.refetch(); }, [toolId, detail.refetch]);
 
   const groups = groupApi.useGetSolidEntitiesQuery(LIST_QUERY, { refetchOnMountOrArgChange: true });
-  const groupOptions = (groups.data?.records ?? []) as ToolGroupRecord[];
+  // A tool in a group that came with SolidX would not be saved in the project's metadata, so those are not offered.
+  const builtInGroups = groupApi.useGetSolidEntitiesQuery(BUILT_IN_GROUPS_QUERY, { refetchOnMountOrArgChange: true });
+  const builtInGroupIds = new Set(((builtInGroups.data?.records ?? []) as NamedRecord[]).map((group) => group.id));
+  const groupOptions = builtInGroups.data ? ((groups.data?.records ?? []) as ToolGroupRecord[]).filter((group) => !builtInGroupIds.has(group.id)) : [];
   const links = agentToolApi.useGetSolidEntitiesQuery(
     `offset=0&limit=1000&filters[agentToolRegistry][id][$eq]=${toolId}&populate[0]=agentRegistry`, { skip: !toolId || !validId, refetchOnMountOrArgChange: true });
   /** The chat can change the record and link it to agents. */

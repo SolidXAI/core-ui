@@ -20,7 +20,7 @@ import { ToolGroupFieldsDialog } from "./ToolGroupFieldsDialog";
 import { ToolGroupIcon } from "./ToolGroupIcon";
 import { ToolProposalScreen } from "./ToolProposalPage";
 import {
-  configurationFields, configurationValues, countLabel, groupImages, groupLabel, groupNameFrom, groupSetup, groupToolPath, isBuiltInTool, isFieldVisible, missingSettings, NEW_TOOL_PARAM, recordFrom,
+  configurationFields, configurationValues, countLabel, groupImages, groupLabel, groupNameFrom, groupSetup, groupToolPath, isBuiltInGroup, isFieldVisible, missingSettings, NEW_TOOL_PARAM, recordFrom,
   toolGroupIdFromPath, toolGroupPath, toolProposalPath, TOOLS_HUB_PATH, toolStatusPresentation,
   agentsFromLinks, groupAgentsQuery, type ConfigurationField, type LinkedAgent, type NamedRecord, type ToolGroupRecord, type ToolRecord,
 } from "./toolsHubData";
@@ -231,14 +231,15 @@ function ConfigurationCard({
   group, working = false, isDraft = false, onConfigure, onEditFields
 }: {
   group: ToolGroupRecord; working?: boolean; /** Part of the new group form, before the group exists. */ isDraft?: boolean;
-  onConfigure: () => void; onEditFields: () => void
+  onConfigure: () => void; /** Left out when the fields cannot be changed. */ onEditFields?: () => void
 }) {
   const className = isDraft ? "tool-group__section" : "agent-hub__card";
   const fields = configurationFields(group);
   const values = configurationValues(group);
-  const editFields = <button type="button" className="agent-hub__btn agent-hub__btn--sm" aria-haspopup="dialog" disabled={working} title={working ? "Wait for Ozzy to finish" : undefined}
+  const editFields = onEditFields && <button type="button" className="agent-hub__btn agent-hub__btn--sm" aria-haspopup="dialog" disabled={working} title={working ? "Wait for Ozzy to finish" : undefined}
     onClick={onEditFields}>{fields.length ? "Edit fields" : <><Plus size={13} aria-hidden="true" />Add fields</>}</button>;
   if (!fields.length) {
+    if (!onEditFields) return null;
     return <section className={className} aria-label="Configuration">
       <CardHead icon={<Settings2 size={15} />} title="Configuration" sub="Add fields if these tools need a URL or a secret.">{editFields}</CardHead>
     </section>;
@@ -271,10 +272,10 @@ function ConfigurationCard({
 }
 
 /** What the group's tools do. Each row opens its tool. */
-function ToolsCard({ tools, working, onOpen, onAdd }: { tools: ToolRecord[]; working: boolean; onOpen: (tool: string) => void; onAdd: () => void }) {
+function ToolsCard({ tools, working, onOpen, onAdd }: { tools: ToolRecord[]; working: boolean; onOpen: (tool: string) => void; onAdd?: () => void }) {
   return <section className="agent-hub__card" aria-label="Tools">
     <CardHead icon={<Wrench size={15} />} title="Tools" sub={tools.length ? `${countLabel(tools.length, "tool")}, ${tools.filter((tool) => tool.status === "active").length} active` : undefined}>
-      <button type="button" className="agent-hub__btn agent-hub__btn--sm" onClick={onAdd}><Plus size={13} aria-hidden="true" />Add tool</button>
+      {onAdd && <button type="button" className="agent-hub__btn agent-hub__btn--sm" onClick={onAdd}><Plus size={13} aria-hidden="true" />Add tool</button>}
     </CardHead>
     {tools.length ? <div className="tool-group__rows">{tools.map((tool) => {
       const status = toolStatusPresentation(tool.status);
@@ -288,8 +289,8 @@ function ToolsCard({ tools, working, onOpen, onAdd }: { tools: ToolRecord[]; wor
 }
 
 /** The group's overview and its tools, always visible beside the open one. */
-function ToolList({ group, tools, markOf, current, onOpen }: { group: ToolGroupRecord; tools: ToolRecord[]; markOf: (tool: ToolRecord) => string; current: string; onOpen: (tool: string) => void }) {
-  const isNewTool = current === NEW_TOOL_PARAM;
+function ToolList({ group, tools, readOnly, markOf, current, onOpen }: { group: ToolGroupRecord; tools: ToolRecord[]; readOnly: boolean; markOf: (tool: ToolRecord) => string; current: string; onOpen: (tool: string) => void }) {
+  const isNewTool = current === NEW_TOOL_PARAM && !readOnly;
   const arrow = <ChevronRight className="tool-group__item-arrow" size={14} aria-hidden="true" />;
   return <nav className="tool-group__list" aria-label={`${groupLabel(group)} and its tools`}>
     <button
@@ -301,7 +302,7 @@ function ToolList({ group, tools, markOf, current, onOpen }: { group: ToolGroupR
       {arrow}
     </button>
     <div className="tool-group__list-head"><span>{countLabel(tools.length, "tool")}</span>
-      <button type="button" className="agent-ed__icon-btn" aria-label="Add tool" title="Add tool" onClick={() => onOpen(NEW_TOOL_PARAM)}><Plus size={15} /></button></div>
+      {!readOnly && <button type="button" className="agent-ed__icon-btn" aria-label="Add tool" title="Add tool" onClick={() => onOpen(NEW_TOOL_PARAM)}><Plus size={15} /></button>}</div>
     {isNewTool &&
       <div className="tool-group__item is-new" aria-current="page">
         <Plus size={15} aria-hidden="true" />
@@ -322,7 +323,8 @@ function ToolList({ group, tools, markOf, current, onOpen }: { group: ToolGroupR
 
 /**
  * Tool group page: Ozzy on the left; on the right the list of tools beside the group's overview, or beside one of its tools with `?tool=<name>`.
- * The conversation is about the whole group and stays open while switching tools.
+ * The conversation is about the whole group and stays open while switching tools. A group that came with SolidX has none:
+ * only the values of its settings can be changed.
  */
 export default function ToolGroupPage() {
   const { id = "new" } = useParams<{ id: string }>();
@@ -341,6 +343,7 @@ function ToolGroupScreen({ id, onDrafted }: { id: string; onDrafted: (groupId: n
   const detail = groupApi.useGetSolidEntityByIdQuery({ id: groupId, qs: DETAIL_QUERY }, { skip, refetchOnMountOrArgChange: true });
   const group = recordFrom(detail.currentData) as GroupDetail | undefined;
   const tools = [...(group?.tools ?? [])].sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const builtIn = isBuiltInGroup({ tools });
   const refetchGroup = React.useCallback(() => { if (!skip) void detail.refetch(); }, [skip, detail.refetch]);
   const links = agentToolApi.useGetSolidEntitiesQuery(groupAgentsQuery(groupId), { skip, refetchOnMountOrArgChange: true });
   /** The chat can change the group and link its tools to agents. */
@@ -352,14 +355,14 @@ function ToolGroupScreen({ id, onDrafted }: { id: string; onDrafted: (groupId: n
 
   const { chatBoot, working, sessionId, turnEndedWithoutRecord, handleAgentEvent } = useDraftChat({
     recordId: groupId, record: group, fetchedAt: detail.fulfilledTimeStamp, refetch: refetchAll, idFromPath: toolGroupIdFromPath, onDrafted,
-    canSaveSession: true, saveSession: saveGroupSession,
+    canSaveSession: !builtIn, saveSession: saveGroupSession,
   });
 
   const [params, setParams] = useSearchParams();
   const toolParam = group ? params.get("tool") ?? "" : "";
   /** The open tool. Its id finds it again when it is renamed, or before the group has loaded it. */
   const openTool = React.useRef<{ id: number; name: string } | null>(null);
-  const isNewTool = toolParam === NEW_TOOL_PARAM;
+  const isNewTool = toolParam === NEW_TOOL_PARAM && !builtIn;
   const listed = tools.find((tool) => tool.name === toolParam);
   const openToolId = listed?.id ?? (toolParam && openTool.current?.name === toolParam ? openTool.current.id : null);
   const [editorKey, keepEditor] = useDraftScreenKey(isNewTool ? "new" : String(openToolId ?? ""));
@@ -441,14 +444,14 @@ function ToolGroupScreen({ id, onDrafted }: { id: string; onDrafted: (groupId: n
     </PageTopBar>
 
     <div className="agent-proposal__body">
-      <section className="agent-proposal__chat" aria-label="Ozzy conversation">
+      {!builtIn && <section className="agent-proposal__chat" aria-label="Ozzy conversation">
         {chatBoot ? <SolidAgentEmbedded title="Ozzy" height="100%" inputContext={inputContext} initialPrompt={chatBoot.sessionId ? undefined : initialPrompt}
           initialSessionId={chatBoot.sessionId} startFresh onAgentEvent={handleAgentEvent} />
           : <div className="agent-hub__empty" style={{ margin: 24 }} role="status">{detail.isError ? "The conversation could not be opened." : "Opening the conversation…"}</div>}
-      </section>
+      </section>}
 
       <div className="agent-proposal__side"><div className="tool-group__workspace">
-      {showList && <ToolList group={group!} tools={tools} markOf={markOf} current={toolParam} onOpen={showTool} />}
+      {showList && <ToolList group={group!} tools={tools} readOnly={builtIn} markOf={markOf} current={toolParam} onOpen={showTool} />}
       {group && (isNewTool || openToolId !== null) ? <ToolProposalScreen key={editorKey} id={isNewTool ? "new" : String(openToolId)} onDrafted={keepEditor}
         inGroup={{
           groupId: group.id,
@@ -486,12 +489,13 @@ function ToolGroupScreen({ id, onDrafted }: { id: string; onDrafted: (groupId: n
                 <p className="agent-hub__meta">{group.description?.trim() || "No description yet."}</p>
                 <p className="agent-hub__hint">Updated {relativeTime(lastChange)}</p>
                 {Boolean(group.categories?.length) && <div className="agent-hub__row tools-hub__tags">{group.categories!.map((category) => <span className="agent-hub__tag" key={category.id}>{category.name}</span>)}</div>}</div>
-              <button type="button" className="agent-hub__btn agent-hub__btn--sm" aria-haspopup="dialog" onClick={() => setDialog("edit")}><Pencil size={13} aria-hidden="true" />Edit</button>
-              {!tools.some(isBuiltInTool) && <button type="button" className="agent-hub__btn agent-hub__btn--sm agent-hub__btn--danger" aria-haspopup="dialog" disabled={working || !links.currentData || links.isError}
-                title={working ? "Wait for Ozzy to finish" : undefined} onClick={() => { refetchGroup(); setDialog("delete"); }}><Trash2 size={13} aria-hidden="true" />Delete</button>}
+              {builtIn ? <span className="agent-hub__tag">Built-in, read only</span> : <>
+                <button type="button" className="agent-hub__btn agent-hub__btn--sm" aria-haspopup="dialog" onClick={() => setDialog("edit")}><Pencil size={13} aria-hidden="true" />Edit</button>
+                <button type="button" className="agent-hub__btn agent-hub__btn--sm agent-hub__btn--danger" aria-haspopup="dialog" disabled={working || !links.currentData || links.isError}
+                  title={working ? "Wait for Ozzy to finish" : undefined} onClick={() => { refetchGroup(); setDialog("delete"); }}><Trash2 size={13} aria-hidden="true" />Delete</button></>}
             </div>
-            <ConfigurationCard group={group} working={working} onConfigure={() => setDialog("configuration")} onEditFields={() => setDialog("fields")} />
-            <ToolsCard tools={tools} working={working} onOpen={showTool} onAdd={() => showTool(NEW_TOOL_PARAM)} />
+            <ConfigurationCard group={group} working={working} onConfigure={() => setDialog("configuration")} onEditFields={builtIn ? undefined : () => setDialog("fields")} />
+            <ToolsCard tools={tools} working={working} onOpen={showTool} onAdd={builtIn ? undefined : () => showTool(NEW_TOOL_PARAM)} />
             <section className="agent-hub__card" aria-label="Used by">
               <CardHead icon={<Bot size={15} />} title="Used by" sub={links.isError || !links.currentData ? undefined : agents.length ? countLabel(agents.length, "agent") : "No agent uses these tools yet."} />
               {links.isError ? <p className="agent-ed__error tool-group__card-body" role="alert">Agents could not be loaded.</p>

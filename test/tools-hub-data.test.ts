@@ -1,12 +1,14 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import qs from "qs";
-import { agentGroupProblems, checksumOf, envVarNameFor, groupImages, toolsToAdd, groupNameFrom, groupSecretsToLink, groupSetup, groupToolPath, groupSource, filtersRelations, hubGroupsQuery, looseToolsQuery, missingSettings, recordFrom, sortedByName, toolGroupIdFromPath, toolDeleteSummary, toolGroupPicker, toolIdFromProposalPath } from "../src/routes/pages/admin/core/agent-hub/toolsHubData.ts";
+import { agentGroupProblems, checksumOf, envVarNameFor, groupImages, toolsToAdd, groupNameFrom, groupSecretsToLink, groupSetup, groupToolPath, groupSource, isBuiltInGroup, filtersRelations, hubGroupsQuery, looseToolsQuery, missingSettings, recordFrom, sortedByName, toolGroupIdFromPath, toolDeleteSummary, toolGroupPicker, toolIdFromProposalPath } from "../src/routes/pages/admin/core/agent-hub/toolsHubData.ts";
 
 describe("tools hub data helpers", () => {
     it("calls a group curated when all its tools are built in", () => {
         const group = (...types: string[]) => ({ tools: types.map((type, id) => ({ id, type })) });
         assert.deepEqual([group("solidx"), group("solidx", "custom"), group()].map(groupSource), ["curated", "team", "team"]);
+        // Read only, also when somebody already added a tool of their own.
+        assert.deepEqual([group("solidx"), group("solidx", "custom"), group("custom"), group(), {}].map(isBuiltInGroup), [true, true, false, false, false]);
     });
 
     it("shows a group's newest image", () => {

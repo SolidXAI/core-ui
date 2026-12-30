@@ -1,7 +1,7 @@
 import React from "react";
 import { useDispatch } from "react-redux";
 import { Link, useNavigate } from "react-router";
-import { Pencil, X } from "lucide-react";
+import { Eye, Pencil, X } from "lucide-react";
 import { solidGet, solidPatch, solidPost } from "../../../../../http/solidHttp";
 import { createSolidEntityApi } from "../../../../../redux/api/solidEntityApi";
 import { showToast } from "../../../../../redux/features/toastSlice";
@@ -13,7 +13,7 @@ import { FRESH } from "./freshOnOpen";
 import { SetupPill } from "./ToolGroupConfigurationDialog";
 import { ToolGroupIcon } from "./ToolGroupIcon";
 import {
-  agentsFromLinks, checksumOf, countLabel, groupLabel, groupLinksQuery, groupSecretKeys, groupSetup, groupSource, groupToolPath, isBuiltInTool,
+  agentsFromLinks, checksumOf, countLabel, groupLabel, groupLinksQuery, groupSecretKeys, groupSetup, groupSource, groupToolPath, isBuiltInGroup, isBuiltInTool,
   recordFrom, sortedByName, toolGroupPath, toolStatusPresentation,
   toolsToAdd, type LinkedAgent, type ToolGroupWithTools, type ToolLink, type ToolRecord,
 } from "./toolsHubData";
@@ -143,6 +143,7 @@ export function ToolGroupPanel({ group, progress, onProgress, onPublishFailed, o
   React.useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
   const tools = sortedByName(group.tools ?? []);
+  const builtIn = isBuiltInGroup(group);
   const ownTools = tools.filter((tool) => !isBuiltInTool(tool));
   const publishedCount = tools.filter((tool) => tool.status === "active").length;
   const liveAgentsOf = (tool: ToolRecord) => agentsFromLinks((toolLinks ?? []).filter((link) => link.agentToolRegistry?.id === tool.id)).filter((agent) => agent.status === "active");
@@ -205,7 +206,7 @@ export function ToolGroupPanel({ group, progress, onProgress, onPublishFailed, o
       actions={<>
         <button type="button" className="agent-hub__btn agent-hub__btn--sm agent-hub__btn--primary" aria-haspopup="dialog" disabled={!publishedCount} title={publishedCount ? undefined : "Publish a tool first"} onClick={() => setAdding(true)}>Add to an agent</button>
         {groupSetup(group) !== "none" && <button type="button" className="agent-hub__btn agent-hub__btn--sm" aria-haspopup="dialog" onClick={onConfigure}>Configuration</button>}
-        <Link className="agent-hub__btn agent-hub__btn--sm tools-hub__edit" to={toolGroupPath(group.id)} aria-label={`Edit ${groupLabel(group)}`} title="Edit group"><Pencil size={14} aria-hidden="true" /></Link>
+        <Link className="agent-hub__btn agent-hub__btn--sm tools-hub__edit" to={toolGroupPath(group.id)} aria-label={`${builtIn ? "View" : "Edit"} ${groupLabel(group)}`} title={builtIn ? "View group" : "Edit group"}>{builtIn ? <Eye size={14} aria-hidden="true" /> : <Pencil size={14} aria-hidden="true" />}</Link>
         {tools.length > 0 && !publishedCount &&
           <span className="agent-hub__hint tools-hub__panel-hint">
             {groupSetup(group) === "needs-setup"

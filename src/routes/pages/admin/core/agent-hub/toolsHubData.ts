@@ -59,6 +59,10 @@ export const TOOLS_HUB_SAMPLE_PROMPTS: { label: string; icon: string; prompt: st
 ];
 
 export const isBuiltInTool = (tool: Pick<ToolRecord, "type">) => tool.type === "solidx";
+/** Whether the group came with SolidX. The agent manager resets it when it starts, so only its values can be changed. */
+export const isBuiltInGroup = (group: { tools?: Pick<ToolRecord, "type">[] }) => (group.tools ?? []).some(isBuiltInTool);
+/** The ids of the groups that came with SolidX. */
+export const BUILT_IN_GROUPS_QUERY = "offset=0&limit=1000&fields[0]=id&filters[tools][type][$eq]=solidx";
 export const groupLabel = (group: Pick<ToolGroupRecord, "title" | "name">) => group.title?.trim() || group.name || "Untitled group";
 /** The images of a group, newest first. There is more than one only when replacing the old one was cut short. */
 export const groupImages = (group: Pick<ToolGroupRecord, "_media">): { id: number; url: string }[] =>
