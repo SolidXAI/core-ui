@@ -116,20 +116,38 @@ export function AgentModelIndicator({
 }: AgentModelIndicatorProps) {
     const detailsRef = useRef<HTMLDetailsElement>(null);
     const searchInputRef = useRef<HTMLInputElement>(null);
+    const effortCloseTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const [modelOpen, setModelOpen] = useState(false);
     const [effortSubmenuOpen, setEffortSubmenuOpen] = useState(false);
     const [viewMode, setViewMode] = useState<"models" | "reasoning">("models");
     const [canFitFlyout, setCanFitFlyout] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
 
+    // The flyout stays open while the pointer is anywhere in the model menu, because the way to it crosses other rows.
+    // It closes shortly after the pointer leaves the menu: there is a small gap between the two.
+    const keepEffortSubmenu = () => {
+        clearTimeout(effortCloseTimer.current);
+        setEffortSubmenuOpen(true);
+    };
+    const closeEffortSubmenuSoon = () => {
+        clearTimeout(effortCloseTimer.current);
+        effortCloseTimer.current = setTimeout(() => setEffortSubmenuOpen(false), 300);
+    };
+    useEffect(() => () => clearTimeout(effortCloseTimer.current), []);
+
     const evaluateSpace = () => {
         if (!detailsRef.current) return;
         const rect = detailsRef.current.getBoundingClientRect();
-        const windowEl = detailsRef.current.closest<HTMLElement>('[class*="window"]');
-        const rightBoundary = windowEl ? windowEl.getBoundingClientRect().right : window.innerWidth;
-        // Check if there is at least 200px of free horizontal space to the right for a side flyout
+        // The chat may sit in a window, a docked panel or the page: whichever ancestor cuts off its overflow is the limit.
+        let rightBoundary = window.innerWidth;
+        for (let el = detailsRef.current.parentElement; el; el = el.parentElement) {
+            if (getComputedStyle(el).overflowX !== "visible") {
+                rightBoundary = Math.min(rightBoundary, el.getBoundingClientRect().right);
+            }
+        }
+        // The menu is 240px wide; the side flyout next to it takes up to 220px and a 6px gap.
         const available = rightBoundary - (rect.left + 240);
-        setCanFitFlyout(available >= 200);
+        setCanFitFlyout(available >= 226);
     };
 
     useEffect(() => {
@@ -326,7 +344,7 @@ export function AgentModelIndicator({
                     )}
                     <ChevronUp className={styles.modelInfoChevron} size={12} aria-hidden="true" />
                 </summary>
-                <div className={styles.modelInfoMenu}>
+                <div className={styles.modelInfoMenu} onMouseLeave={closeEffortSubmenuSoon}>
                     {viewMode === "reasoning" ? (
                         /* ── Drill-Down Sub-View for Constrained Screens (Phones, Tablets, Docked, Floating) ── */
                         <div className={styles.drilldownView}>
@@ -471,10 +489,7 @@ export function AgentModelIndicator({
                                         <div
                                             className={styles.modelSubmenuContainer}
                                             onMouseEnter={() => {
-                                                if (canFitFlyout) setEffortSubmenuOpen(true);
-                                            }}
-                                            onMouseLeave={() => {
-                                                if (canFitFlyout) setEffortSubmenuOpen(false);
+                                                if (canFitFlyout) keepEffortSubmenu();
                                             }}
                                         >
                                             <button
@@ -483,7 +498,9 @@ export function AgentModelIndicator({
                                                 onClick={(e) => {
                                                     e.stopPropagation();
                                                     if (canFitFlyout) {
-                                                        setEffortSubmenuOpen((prev) => !prev);
+                                                        // Hovering already opened it: only a key press (detail 0) toggles.
+                                                        if (e.detail === 0) setEffortSubmenuOpen((prev) => !prev);
+                                                        else keepEffortSubmenu();
                                                     } else {
                                                         setViewMode("reasoning");
                                                     }
