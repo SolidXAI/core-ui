@@ -84,7 +84,7 @@ export function SolidAgentEmbedded(props: Props) {
                 {windowControls && (
                     <div className={styles.unavailableHeader}>
                         <strong>{title}</strong>
-                        <button type="button" className={styles.iconBtn} aria-label="Close test agent" title="Close test agent" onClick={windowControls.onClose}>
+                        <button type="button" className={styles.iconBtn} aria-label="Close chat" title="Close chat" onClick={windowControls.onClose}>
                             <X size={16} />
                         </button>
                     </div>

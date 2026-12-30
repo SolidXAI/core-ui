@@ -19,11 +19,12 @@
 .agent-ed__saved--brief { animation: agent-ed-brief 3s var(--ah-ease) both; }
 @keyframes agent-ed-brief { from, to { opacity: 0; } 6%, 80% { opacity: 1; } }
 .agent-ed__appear { animation: agent-ed-fade 180ms var(--ah-ease) both; }
+.agent-ed__test.is-working::after { content: ""; width: 6px; height: 6px; border-radius: 999px; background: var(--ah-accent); animation: agent-hub-pulse 1.6s ease-in-out infinite; }
 .agent-ed__test[aria-pressed="true"] { border-color: transparent; background: var(--ah-accent-soft); color: var(--ah-accent-text); }
 .agent-ed__sr { position: absolute; overflow: hidden; width: 1px; height: 1px; margin: -1px; clip-path: inset(50%); white-space: nowrap; }
 
 /* Agent editor: the header spans the page and stays put; the section and the test chat share the space below it */
-.agent-editor--agent.agent-hub { flex-direction: column; }
+.agent-editor--agent.agent-hub { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; container-type: inline-size; }
 .agent-ed__bar { flex: none; container-type: inline-size; }
 .agent-ed__work { position: relative; display: flex; flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden; }
 .agent-ed__work .agent-ed__pane { margin: 0 auto; }
@@ -368,8 +369,9 @@ textarea.agent-ed__input { height: auto; min-height: 76px; padding: 8px 11px; li
   .agent-ed__dock:not(.is-maximized) { position: absolute; top: 0; right: 0; bottom: 0; z-index: 20; --dock-max: 100%; box-shadow: var(--ah-shadow-lg); }
   .agent-ed__dock.is-closed { box-shadow: none; }
 }
-/* One row holds the name, areas and actions; the area names come before their icons. */
-@container (min-width: 861px) and (max-width: 1180px) { .agent-ed__top .agent-ed__tab-icon { display: none; } }
+/* One row holds the name, areas and actions. The buttons already say that there are changes, and the names come before their icons. */
+@container (max-width: 1300px) { .agent-ed__unsaved { display: none; } }
+@container (min-width: 861px) and (max-width: 1120px) { .agent-ed__top .agent-ed__tab-icon { display: none; } }
 @container (max-width: 860px) {
   .agent-ed__top { flex-wrap: wrap; padding: 0 16px 0 12px; }
   .agent-ed__top > :not(.agent-ed__tabs) { margin-top: 10px; }
