@@ -1,6 +1,6 @@
 import React from "react";
 import {
-  Activity, Archive, BookOpen, Brain, Check, ChevronLeft, Cpu, Database, Ellipsis, FileText, FlaskConical, Gauge, GitBranch, Hammer, History, KeyRound, ListChecks, MessagesSquare, Pencil, Radio, RefreshCw, Rocket, Server, Settings, SlidersHorizontal, TextCursorInput, Trash2, TriangleAlert, Users, Wrench, Zap,
+  Activity, Archive, BookOpen, Check, ChevronLeft, Cpu, Ellipsis, FileText, FlaskConical, Gauge, History, KeyRound, ListChecks, MessagesSquare, Pencil, RefreshCw, Rocket, Server, SlidersHorizontal, TextCursorInput, Trash2, TriangleAlert, Users, Wrench, Zap,
 } from "lucide-react";
 import { useDispatch } from "react-redux";
 import { useNavigate, useParams, useSearchParams } from "react-router";
@@ -18,8 +18,8 @@ import { AgentConfigVersionsPanel } from "./AgentConfigVersionsPanel";
 import { AgentOldDataCleanupDialog } from "./AgentOldDataCleanupDialog";
 import { AgentHubTagsField, agentHubTagsFrom, agentHubTagsPayload, type AgentHubTag } from "./AgentHubTagsField";
 import { AgentHubModuleField, agentHubModuleFrom, agentHubModulePayload, type AgentHubModule } from "./AgentHubModuleField";
-import { AccessPanel, AddItemsDialog, ChannelsPanel, EditorField, EditorSwitch, GroupProblemNotices, InputsPanel, InstructionsPanel, itemLabel, KnowledgePanel, MemoryPanel, ResourcePanel, resourceTypeLabel, SecretsPanel, SectionHead } from "./agent-hub/AgentEditorParts";
-import { BackLink, CardHead, EditorModal, EditorSelect, EditorTabs, EmptyState, InfoTip, RemovableIcon, SkeletonRows, Spinner, useLeaveGuard } from "./agent-hub/EditorKit";
+import { AccessPanel, AddItemsDialog, ChannelsPanel, EditorField, EditorSwitch, GroupProblemNotices, InputsPanel, InstructionsPanel, itemLabel, ResourcePanel, resourceTypeLabel, SecretsPanel, SectionHead } from "./agent-hub/AgentEditorParts";
+import { BackLink, CardHead, EditorModal, EditorSelect, EditorTabs, EmptyState, InfoTip, RemovableIcon, Segmented, SkeletonRows, Spinner, useLeaveGuard } from "./agent-hub/EditorKit";
 import { displayNameOf } from "./agent-hub/displayName";
 import { AgentSessionsTable } from "./agent-hub/AgentSessionsTable";
 import { AgentTestDock } from "./agent-hub/AgentTestDock";
@@ -32,7 +32,7 @@ import { useModelsDevCatalog } from "../../../../hooks/useModelsDevModels";
 import { isOtherProvider } from "../../../../components/common/SolidSettings/LlmSettings/AiModelConfigTab";
 import { PROVIDER_LABELS, buildModelOptions, type AiModelConfig, type AiProviderConfig, type ProviderModelOption } from "./agentModelOptions";
 import { listProviders, providerModels } from "./agent-providers/providersApi";
-import { SolidAutocomplete, SolidButton, SolidCodeEditor, SolidDialog, SolidDialogBody, SolidDropdownMenu, SolidDropdownMenuContent, SolidDropdownMenuItem, SolidDropdownMenuSeparator, SolidDropdownMenuTrigger, SolidIconPicker, SolidInput, SolidSegmentedControl } from "../../../../components/shad-cn-ui";
+import { SolidAutocomplete, SolidButton, SolidCodeEditor, SolidDialog, SolidDialogBody, SolidDropdownMenu, SolidDropdownMenuContent, SolidDropdownMenuItem, SolidDropdownMenuSeparator, SolidDropdownMenuTrigger, SolidIconPicker, SolidInput } from "../../../../components/shad-cn-ui";
 import { SolidMaterialSymbol } from "../../../../components/common/SolidMaterialSymbol";
 import { SolidAgentMarkdown } from "../../../../components/core/solid-agent/SolidAgentMarkdown";
 import { AgentEmbeddingPanel } from "../../../../components/core/solid-agent/embed/AgentEmbeddingPanel";
@@ -403,36 +403,25 @@ export function AgentRegistryEditorPage() {
   };
 
   const TEST_AGENT_PREFS_KEY = "solid-agent.test-dialog";
-  const readTestAgentPrefs = (agentId?: string | number): { open: boolean; mode: "docked" | "maximized" } => {
+  // Only the size is remembered: the chat opens when someone asks for it.
+  const savedTestMode = (agentId: string | number): "docked" | "maximized" => {
     try {
-      const raw = localStorage.getItem(`${TEST_AGENT_PREFS_KEY}.${agentId ?? "global"}`);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        return {
-          open: parsed.open !== false && window.innerWidth >= 1200,
-          mode: parsed.mode === "maximized" ? "maximized" : "docked",
-        };
-      }
+      return JSON.parse(localStorage.getItem(`${TEST_AGENT_PREFS_KEY}.${agentId}`) ?? "{}").mode === "maximized" ? "maximized" : "docked";
     } catch {
-      // ignore
+      return "docked";
     }
-    // Beside the editor by default; on smaller screens it would cover the editor, so it opens on request.
-    return { open: window.innerWidth >= 1280, mode: "docked" };
   };
-
-  const writeTestAgentPrefs = (agentId: string | number | undefined, prefs: Partial<{ open: boolean; mode: "docked" | "maximized" }>) => {
+  const saveTestMode = (agentId: string | number, mode: "docked" | "maximized") => {
     try {
-      const key = `${TEST_AGENT_PREFS_KEY}.${agentId ?? "global"}`;
-      const current = readTestAgentPrefs(agentId);
-      localStorage.setItem(key, JSON.stringify({ ...current, ...prefs }));
+      localStorage.setItem(`${TEST_AGENT_PREFS_KEY}.${agentId}`, JSON.stringify({ mode }));
     } catch {
-      // ignore
+      // The size is a preference only.
     }
   };
 
-  const [testAgentOpen, setTestAgentOpen] = React.useState(() => readTestAgentPrefs(id).open);
+  const [testAgentOpen, setTestAgentOpen] = React.useState(false);
+  const [testAgentWindowMode, setTestAgentWindowMode] = React.useState<"docked" | "maximized">(() => savedTestMode(id));
   const [preview, setPreview] = React.useState<{ item: Item; kind: "skill" | "tool" } | null>(null);
-  const [testAgentWindowMode, setTestAgentWindowMode] = React.useState<"docked" | "maximized">(() => readTestAgentPrefs(id).mode);
   const [name, setName] = React.useState("");
   const [title, setTitle] = React.useState("");
   const [description, setDescription] = React.useState("");
@@ -464,7 +453,7 @@ export function AgentRegistryEditorPage() {
   const [configuringGroup, setConfiguringGroup] = React.useState<ToolGroupRecord | null>(null);
   const [adding, setAdding] = React.useState<"tools" | "skills" | "roles" | "secrets" | null>(null);
   const [auditOpen, setAuditOpen] = React.useState(false);
-  const [webChatOpen, setWebChatOpen] = React.useState(false);
+  const [openChannel, setOpenChannel] = React.useState<"web" | "webhook" | null>(null);
   const [pendingSecret, setPendingSecret] = React.useState<Item | null>(null);
   const [secretEnvVarDraft, setSecretEnvVarDraft] = React.useState("");
   const [secretEnvVarError, setSecretEnvVarError] = React.useState("");
@@ -548,16 +537,15 @@ export function AgentRegistryEditorPage() {
     if (id === "new" && adminRoleId) setRoleIds((current) => current.includes(adminRoleId) ? current : [adminRoleId, ...current]);
   }, [id, adminRoleId]);
 
-  React.useEffect(() => {
-    if (!record?.id) return;
-    const prefs = readTestAgentPrefs(record.id);
-    setTestAgentOpen(prefs.open);
-    setTestAgentWindowMode(prefs.mode);
-  }, [record?.id]);
-
-  // Once opened, the chat stays mounted while hidden, so a running turn survives a tab change.
+  // Once opened, the chat stays mounted while hidden, so a running turn survives closing it.
   const testMounted = React.useRef(false);
   if (testAgentOpen) testMounted.current = true;
+  React.useEffect(() => {
+    if (!record?.id) return;
+    testMounted.current = false;
+    setTestAgentOpen(false);
+    setTestAgentWindowMode(savedTestMode(record.id));
+  }, [record?.id]);
   const isDirty = Boolean(record?.id) && currentForm() !== baseline.current;
   const discardChanges = () => { setErrors({}); setResetKey((key) => key + 1); };
   // A new agent has nothing saved to compare with, so anything typed or linked counts.
@@ -567,12 +555,7 @@ export function AgentRegistryEditorPage() {
   const requestBack = () => hasUnsavedWork ? askToDiscard("Discard and leave", () => navigate(AGENT_HUB_PATH)) : navigate(AGENT_HUB_PATH);
 
   useLeaveGuard(hasUnsavedWork, (leave) => askToDiscard("Discard and leave", leave));
-  const openAgentTest = () => {
-    setTestAgentWindowMode("docked");
-    setTestAgentOpen(true);
-    setAuditOpen(false);
-    writeTestAgentPrefs(record?.id ?? id, { open: true, mode: "docked" });
-  };
+  const toggleAgentTest = (show: boolean) => { setTestAgentOpen(show); if (show) setAuditOpen(false); };
 
   React.useEffect(() => {
     const refresh = () => { skills.refetch(); tools.refetch(); };
@@ -631,7 +614,7 @@ export function AgentRegistryEditorPage() {
     }
   };
 
-  const openTab = (value: string) => { setTab(value); setWebChatOpen(false); };
+  const openTab = (value: string) => { setTab(value); setOpenChannel(null); };
   const startActivationWait = (agentId: number) => {
     const readyAt = Date.now() + ACTIVATION_WAIT_MS;
     sessionStorage.setItem(activationWaitKey(agentId), String(readyAt));
@@ -935,12 +918,11 @@ export function AgentRegistryEditorPage() {
   const modelsSection = <>
     <SectionHead title="Model" meta={isCliAgent ? "Pick from the CLI providers turned on on the Agent Providers page." : "Pick from the providers and models set up in AI settings."} />
     <section className="agent-hub__card agent-ed__model" aria-label="Runs on">
-      <CardHead title="Runs on" sub="Where new chats with this agent start." />
-      <div className="agent-ed__form">
-        <SolidSegmentedControl value={runsOn} options={[{ label: "Native (API key)", value: "native" }, { label: "CLI provider (ACP)", value: "cli" }]}
+      <CardHead title="Runs on" sub="Where new chats with this agent start.">
+        <Segmented label="Runs on" value={runsOn} options={[{ label: "API key", value: "native" }, { label: "CLI provider", value: "cli" }]}
           onChange={(next: "native" | "cli") => { if (next === runsOn) return; setRunsOnChoice(next); setReasoningModelKey(""); markError("reasoningModelKey"); }} />
-        {isCliAgent && <span className="agent-hub__hint">New chats with this agent start on the chosen CLI. Users can switch to any other enabled provider in the chat, SolidX included: it then runs on the models chosen in LLM Engine Setup.</span>}
-      </div>
+      </CardHead>
+      {isCliAgent && <div className="agent-ed__form"><span className="agent-hub__hint">New chats with this agent start on the chosen CLI. Users can switch to any other enabled provider in the chat, SolidX included: it then runs on the models chosen in LLM Engine Setup.</span></div>}
     </section>
     {isCliAgent && cliProviders && !cliProviders.enabled.length && <div className="agent-ed__callout is-warn">No CLI providers are turned on. Turn one on on the Agent Providers page.</div>}
     {settingsError ? <div className="agent-ed__callout is-err" role="alert">AI settings could not be loaded. Refresh the page to try again.</div>
@@ -1016,17 +998,11 @@ export function AgentRegistryEditorPage() {
         {limitField("Steps per session", "Across all turns.", stepLimit, setStepLimit, 1, 1)}
       </div>{errors.limits && <span className="agent-ed__error" role="alert">{errors.limits}</span>}</div>
     </div>
-    <div className="agent-hub__card">
-      <CardHead title="Completion webhook" sub="AgentHub sends a signed session summary here when a session finishes." />
-      <div className="agent-ed__form"><EditorField label="Webhook URL"><input className="agent-ed__input" type="url" value={webhookUrl} placeholder="https://your-service.example/api/webhooks/agenthub/session-finished" onChange={(event) => setWebhookUrl(event.target.value)} /></EditorField></div>
-    </div>
-    <div className="agent-hub__card" aria-disabled="true">
-      <CardHead title="Time and usage limits" sub="These settings cannot be changed yet."><span className="agent-hub__tag">Not available yet</span></CardHead>
-      <div className="agent-ed__form"><div className="agent-ed__grid agent-ed__grid--3">
-        {["Background run timeout", "Approvals expire after", "Sessions per person per hour"].map((label) => <EditorField label={label} key={label}><input className="agent-ed__input" disabled value="" readOnly /></EditorField>)}
-      </div></div>
-    </div>
   </>;
+  const webhookSection = <div className="agent-hub__card">
+    <CardHead title="Completion webhook" sub="AgentHub sends a signed session summary here when a session finishes." />
+    <div className="agent-ed__form"><EditorField label="Webhook URL"><input className="agent-ed__input" type="url" value={webhookUrl} placeholder="https://your-service.example/api/webhooks/agenthub/session-finished" onChange={(event) => setWebhookUrl(event.target.value)} /></EditorField></div>
+  </div>;
   const jobsSection = <>
     <SectionHead title="Jobs" meta={`Background work queued for ${displayTitle}.`} />
     {jobs.isLoading || jobs.isFetching ? <SkeletonRows label="Loading jobs" />
@@ -1037,34 +1013,32 @@ export function AgentRegistryEditorPage() {
 
   // Areas, each with its own sections. `wide` sections hold tables and use the full width.
   type EditorSection = { value: string; label: string; icon?: React.ReactNode; count?: number; errorKeys?: string[]; adminOnly?: boolean; needsRecord?: boolean; wide?: boolean; content: () => React.ReactNode };
-  type EditorArea = { value: string; label: string; icon: React.ReactNode; sections: EditorSection[] };
+  type EditorArea = { value: string; label: string; sections: EditorSection[] };
   const areas: EditorArea[] = [
-    { value: "build", label: "Build", icon: <Hammer size={14} />, sections: [
+    { value: "build", label: "Build", sections: [
       { value: "instructions", label: "Instructions", icon: <FileText size={14} />, errorKeys: ["systemPrompt"], content: () => instructionsSection },
       { value: "inputs", label: "Inputs", icon: <TextCursorInput size={14} />, errorKeys: ["inputs"], count: inputs.length, content: () => <InputsPanel inputs={inputs} error={errors.inputs} onChange={(next) => { setInputs(next); markError("inputs"); }} /> },
       { value: "tools", label: "Tools", icon: <Wrench size={14} />, count: toolIds.length, content: () => toolsSection },
       { value: "skills", label: "Skills", icon: <BookOpen size={14} />, count: skillIds.length, content: () => skillsSection },
-      { value: "knowledge", label: "Knowledge", icon: <Database size={14} />, content: () => <KnowledgePanel /> },
       { value: "model", label: "Model", icon: <Cpu size={14} />, errorKeys: ["reasoningModelKey", "fastModelKey", ...generationFields.map(([key]) => key)], content: () => modelsSection },
-      { value: "memory", label: "Memory", icon: <Brain size={14} />, content: () => <MemoryPanel /> },
     ] },
-    { value: "channels", label: "Channels", icon: <Radio size={14} />, sections: [
-      { value: "embedding", label: "Channels", adminOnly: true, needsRecord: true, wide: true, content: () => !record?.id ? null : webChatOpen ? <>
-        <BackLink label="All channels" onClick={() => setWebChatOpen(false)} />
-        <AgentEmbeddingPanel agentId={record.id} fields={parseInputs(record.requiredInputs)} active={record.status === "active"}
-          hubUrl={String(getSettingsMap(settings).solidxAgentHubBackendUrl ?? "")} /></>
-        : <ChannelsPanel agentName={displayTitle} active={agentStatus === "active"} webhookUrl={webhookUrl.trim()} onOpenWebChat={() => setWebChatOpen(true)} onOpenWebhook={() => setTab("settings.limits")} /> },
+    { value: "channels", label: "Channels", sections: [
+      { value: "embedding", label: "Channels", adminOnly: true, needsRecord: true, wide: openChannel === "web", content: () => !record?.id ? null : openChannel ? <>
+        <BackLink label="All channels" onClick={() => setOpenChannel(null)} />
+        {openChannel === "webhook" ? webhookSection : <AgentEmbeddingPanel agentId={record.id} fields={parseInputs(record.requiredInputs)} active={record.status === "active"}
+          hubUrl={String(getSettingsMap(settings).solidxAgentHubBackendUrl ?? "")} />}</>
+        : <ChannelsPanel active={agentStatus === "active"} webhookUrl={webhookUrl.trim()} onOpenWebChat={() => setOpenChannel("web")} onOpenWebhook={() => setOpenChannel("webhook")} /> },
     ] },
-    { value: "sessions", label: "Sessions", icon: <MessagesSquare size={14} />, sections: [
+    { value: "sessions", label: "Sessions", sections: [
       { value: "sessions", label: "Sessions", icon: <MessagesSquare size={14} />, adminOnly: true, needsRecord: true, wide: true, content: () => record?.id ? <AgentSessionsTable key={cleanupVersion} agentId={record.id} agentName={displayTitle} /> : null },
       { value: "jobs", label: "Jobs", icon: <ListChecks size={14} />, adminOnly: true, needsRecord: true, wide: true, content: () => jobsSection },
       { value: "processes", label: "Processes", icon: <Activity size={14} />, adminOnly: true, needsRecord: true, wide: true, content: () => record?.id ? <AgentProcessesPanel key={cleanupVersion} agentId={record.id} agentLabel={record.name ?? record.title} /> : null },
     ] },
-    { value: "versions", label: "Versions", icon: <GitBranch size={14} />, sections: [
+    { value: "versions", label: "Versions", sections: [
       { value: "history", label: "Versions", needsRecord: true, wide: true, content: () => record?.id ? <AgentConfigVersionsPanel agentId={record.id} active={tab === "versions.history"}
         liveVersion={agentStatus === "active" ? record.configVersion : null} isDraft={agentStatus === "draft"} publishDisabled={publishDisabled} onPublish={openActivateDialog} /> : null },
     ] },
-    { value: "settings", label: "Settings", icon: <Settings size={14} />, sections: [
+    { value: "settings", label: "Settings", sections: [
       { value: "general", label: "General", icon: <SlidersHorizontal size={14} />, errorKeys: ["name", "title", "module"], content: () => generalSection },
       { value: "access", label: "Access", icon: <Users size={14} />, adminOnly: true, content: () => <AccessPanel roles={linkedRoles} agentName={displayTitle} onAdd={() => setAdding("roles")} onRemove={(roleId) => toggle(setRoleIds, roleId)} /> },
       { value: "secrets", label: "Secrets", icon: <KeyRound size={14} />, errorKeys: ["secrets"], count: secretIds.length, content: () => <SecretsPanel secrets={linkedSecrets} envNameOf={(secretId) => secretEnvVarNames[secretId] ?? ""} error={errors.secrets} manageUrl={SECRETS_LIST_PATH}
@@ -1100,41 +1074,41 @@ export function AgentRegistryEditorPage() {
       } },
   };
   const addDialog = adding ? addDialogs[adding] : null;
-  const showTestChat = Boolean(record?.id) && testAgentOpen && !auditOpen && activeArea.value === "build";
+  const showTestChat = Boolean(record?.id) && testAgentOpen && !auditOpen;
   const hasProblem = (section: EditorSection) => Boolean(section.errorKeys?.some((key) => errors[key]));
   const content = <div className="agent-ed__body" key={activeArea.value}>
     <div className={`agent-ed__pane${activeSection.wide ? " agent-ed__pane--wide" : ""}`} role="tabpanel" aria-label={activeSection.label}>
       <div className="agent-ed__content" key={activeSection.value}>{activeSection.content()}</div>
     </div>
   </div>;
-  return <main className="agent-editor agent-hub"><div className="agent-ed__main">
-  <header className="agent-ed__top">
+  return <main className="agent-editor agent-editor--agent agent-hub">
+  <div className="agent-ed__bar"><header className="agent-ed__top">
     <button type="button" className="agent-ed__icon-btn" aria-label="Back to agents" title="Back to agents" onClick={requestBack}><ChevronLeft size={16} /></button>
     <span className="agent-ed__avatar" aria-hidden="true"><SolidMaterialSymbol name={iconName.trim() || "smart_toy"} size={16} /></span>
     <div className="agent-ed__identity"><h1 title={description.trim() ? `${displayTitle}: ${description.trim()}` : displayTitle}>{displayTitle}</h1>
       {record?.id && <span className={`agent-hub__pill agent-hub__pill--${status.tone}`}>{status.label}{record.configVersion != null ? ` v${record.configVersion}` : ""}</span>}
       {isBuiltin && <span className="agent-hub__tag">Built-in</span>}</div>
     <EditorTabs label="Agent" value={activeArea.value} onChange={(value) => openTab(`${value}.${visibleAreas.find((area) => area.value === value)?.sections[0].value}`)}
-      tabs={visibleAreas.map((area) => ({ value: area.value, label: area.label, icon: area.icon, problem: area.value !== activeArea.value && area.sections.some(hasProblem) }))} />
+      tabs={visibleAreas.map((area) => ({ value: area.value, label: area.label, problem: area.value !== activeArea.value && area.sections.some(hasProblem) }))} />
     <div className="agent-ed__actions">
-      {auditVersion > 0 && !isDirty && !saving && !isFetching && <span className="agent-ed__saved" role="status"><Check size={13} aria-hidden="true" />Saved</span>}
-      {isDirty && !saving && <><span className="agent-ed__saved" role="status">Unsaved changes</span>
-        {agentStatus === "active" && <InfoTip label="saving a live agent">Saving moves this live agent back to draft until you publish it.</InfoTip>}</>}
-      {record?.id && !showTestChat && <button type="button" className="agent-hub__btn agent-hub__btn--sm" onClick={() => { if (activeArea.value !== "build") openTab("build.instructions"); openAgentTest(); }}><FlaskConical size={13} />Test</button>}
-      {isDirty && !saving && <button type="button" className="agent-hub__btn agent-hub__btn--ghost agent-hub__btn--sm" onClick={() => askToDiscard("Discard changes", discardChanges)}>Discard</button>}
-      {(id === "new" || record?.id) &&
+      {/* What comes and goes is on the left, so Test and the menu never move. */}
+      {auditVersion > 0 && !isDirty && !saving && !isFetching && <span className="agent-ed__saved agent-ed__saved--brief" key={auditVersion} role="status"><Check size={13} aria-hidden="true" />Saved</span>}
+      {isDirty && <><span className="agent-ed__saved" role="status">Unsaved changes</span>
+        {agentStatus === "active" && <InfoTip label="saving a live agent">Saving moves this live agent back to draft until you publish it.</InfoTip>}
+        <button type="button" className="agent-hub__btn agent-hub__btn--ghost agent-hub__btn--sm agent-ed__appear" disabled={saving} onClick={() => askToDiscard("Discard changes", discardChanges)}>Discard</button></>}
+      {(id === "new" || (record?.id && (isDirty || saving))) &&
         <button
-          type="button" className="agent-hub__btn agent-hub__btn--primary agent-hub__btn--sm"
-          title={id === "new" || isDirty ? "Save (Ctrl or Cmd + S)" : "Nothing to save"}
-        disabled={saveDisabled || saving || activating || (id !== "new" && !isDirty)} aria-busy={saving && !activating} onClick={() => void save()}>{saving && !activating && <Spinner />}Save</button>}
+          type="button" className="agent-hub__btn agent-hub__btn--primary agent-hub__btn--sm agent-ed__appear" title="Save (Ctrl or Cmd + S)"
+          disabled={saveDisabled || saving || activating} aria-busy={saving && !activating} onClick={() => void save()}>{saving && !activating && <Spinner />}Save</button>}
       {record?.id && (agentStatus !== "active" || isDirty) &&
         <button
-          type="button" className={`agent-hub__btn agent-hub__btn--sm${isDirty ? "" : " agent-hub__btn--primary"}`}
+          type="button" className={`agent-hub__btn agent-hub__btn--sm agent-ed__appear${isDirty || saving ? "" : " agent-hub__btn--primary"}`}
           disabled={publishDisabled} title="Save and publish a new version" onClick={openActivateDialog}
         >
           <Rocket size={13} />
           Publish
         </button>}
+      {record?.id && <button type="button" className="agent-hub__btn agent-hub__btn--sm agent-ed__test" aria-pressed={showTestChat} title={showTestChat ? "Close the test chat" : "Chat with this agent"} onClick={() => toggleAgentTest(!showTestChat)}><FlaskConical size={13} />Test</button>}
       {record?.id && <SolidDropdownMenu>
         <SolidDropdownMenuTrigger asChild><button type="button" className="agent-ed__icon-btn" aria-label="More actions"><Ellipsis size={16} /></button></SolidDropdownMenuTrigger>
         <SolidDropdownMenuContent align="end" className="agent-hub agent-ed__menu">
@@ -1148,8 +1122,9 @@ export function AgentRegistryEditorPage() {
         </SolidDropdownMenuContent>
       </SolidDropdownMenu>}
     </div>
-  </header>
-  {activeArea.sections.length > 1 && <div className="agent-ed__subtabs"><EditorTabs label={`${activeArea.label} sections`} value={activeSection.value} onChange={(value) => openTab(`${activeArea.value}.${value}`)}
+  </header></div>
+  <div className="agent-ed__work"><div className="agent-ed__main">
+  {activeArea.sections.length > 1 && <div className={`agent-ed__subtabs${activeSection.wide ? " agent-ed__subtabs--wide" : ""}`}><EditorTabs label={`${activeArea.label} sections`} value={activeSection.value} onChange={(value) => openTab(`${activeArea.value}.${value}`)}
     tabs={activeArea.sections.map((section) => ({ value: section.value, label: section.label, icon: section.icon, count: section.count, problem: hasProblem(section) }))} /></div>}
     {isLoading ? <div className="agent-ed__body"><div className="agent-ed__pane"><SkeletonRows label="Loading agent" count={5} /></div></div> : isError || (id !== "new" && !record?.id) ?
     <div className="agent-ed__body"><div className="agent-ed__pane"><EmptyState alert icon={<Archive size={20} />} title="This agent could not be loaded" action={<button type="button" className="agent-hub__btn" onClick={() => void refetch()}>Try again</button>}>It may have been deleted, or you may not have access to it.</EmptyState></div></div> : record?.id ?
@@ -1157,8 +1132,9 @@ export function AgentRegistryEditorPage() {
   </div>
     {record?.id && (testAgentOpen || testMounted.current) && <AgentTestDock key={record.id} agentId={record.id} agentName={displayTitle} configVersion={record.configVersion} requiredInputs={parseInputs(record.requiredInputs)}
       live={agentStatus === "active"} visible={showTestChat} maximized={testAgentWindowMode === "maximized"} publishDisabled={publishDisabled} onPublish={openActivateDialog}
-      onMaximizedChange={(maximized) => { const mode = maximized ? "maximized" : "docked"; setTestAgentWindowMode(mode); writeTestAgentPrefs(record.id, { mode }); }}
-      onClose={() => { setTestAgentOpen(false); writeTestAgentPrefs(record.id, { open: false }); }} />}
+      onMaximizedChange={(maximized) => { const mode = maximized ? "maximized" : "docked"; setTestAgentWindowMode(mode); saveTestMode(record.id, mode); }}
+      onClose={() => toggleAgentTest(false)} />}
+  </div>
     {configuringGroup && <ToolGroupConfigurationDialog group={configuringGroup} onClose={() => setConfiguringGroup(null)} onSaved={() => void onGroupConfigured(configuringGroup)} />}
     {addDialog && <AddItemsDialog {...addDialog} onClose={() => setAdding(null)} />}
     {preview && <ResourcePreviewDialog item={preview.item} kind={preview.kind} onClose={() => setPreview(null)} />}

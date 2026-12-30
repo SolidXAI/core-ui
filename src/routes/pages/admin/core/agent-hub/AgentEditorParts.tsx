@@ -1,5 +1,5 @@
 import React from "react";
-import { Brain, Braces, Calendar, Database, Ellipsis, Eye, ExternalLink, Hash, KeyRound, List, Pencil, Plus, RefreshCw, Search, Sparkles, ToggleLeft, Trash2, Type, Users, Wrench, X } from "lucide-react";
+import { Brain, Braces, Calendar, Ellipsis, Eye, ExternalLink, Hash, KeyRound, List, Pencil, Plus, RefreshCw, Search, Sparkles, ToggleLeft, Trash2, Type, Users, Wrench, X } from "lucide-react";
 import { SolidDialog, SolidDialogBody, SolidDialogTitle, SolidDropdownMenu, SolidDropdownMenuContent, SolidDropdownMenuItem, SolidDropdownMenuTrigger } from "../../../../../components/shad-cn-ui";
 import { SolidMaterialSymbol } from "../../../../../components/common/SolidMaterialSymbol";
 import { SolidAgentMarkdown } from "../../../../../components/core/solid-agent/SolidAgentMarkdown";
@@ -16,12 +16,12 @@ export const itemLabel = (item: EditorItem) => String(item.name ?? item.displayN
 const itemMatches = (item: EditorItem, query: string, nameOf = itemLabel) => `${nameOf(item)} ${item.name ?? ""} ${item.key ?? ""} ${item.description ?? ""}`.toLowerCase().includes(query);
 const TYPE_LABELS: Record<string, string> = { solidx: "Built-in", thirdparty: "Third party", custom: "Custom" };
 export const resourceTypeLabel = (item: EditorItem) => TYPE_LABELS[String(item.type ?? "")] ?? String(item.type ?? "");
-const SOON = "Not available yet";
 
 /** Section title, one-line explanation and the section's actions. */
+/** What a section is for, with its actions. The tab above it already shows the title, so only screen readers get it here. */
 export function SectionHead({ title, meta, children }: { title: string; meta: React.ReactNode; children?: React.ReactNode }) {
   return <div className="agent-ed__head">
-    <div><h2 className="agent-ed__h2">{title}</h2><p className="agent-ed__sub">{meta}</p></div>
+    <div><h2 className="agent-ed__sr">{title}</h2><p className="agent-ed__sub">{meta}</p></div>
     {children && <div className="agent-hub__row">{children}</div>}
   </div>;
 }
@@ -39,7 +39,6 @@ export function EditorField({ label, hint, error, children, required = false }: 
   </label>;
 }
 
-function SoonTag() { return <span className="agent-hub__tag">{SOON}</span>; }
 
 export type PromptReference = { name: string; kind: "Input" | "Skill" | "Tool" };
 const INSERT_KINDS = [{ kind: "Input", icon: <Plus size={13} /> }, { kind: "Skill", icon: <Brain size={13} /> }, { kind: "Tool", icon: <Wrench size={13} /> }] as const;
@@ -99,8 +98,7 @@ export function PromptEditor({ value, onChange, readOnly = false, invalid = fals
       })}</span> : null}
       <Segmented label="Instructions view" value={preview ? "preview" : "write"} onChange={(view) => { setPreview(view === "preview"); setMenu(null); }}
         options={[{ value: "write", label: "Write" }, { value: "preview", label: "Preview" }]} />
-      <span className="agent-hub__row">{history}
-        <button type="button" className="agent-hub__btn agent-hub__btn--ghost agent-hub__btn--sm" disabled title={SOON}><Sparkles size={13} />Improve with AI</button></span>
+      <span className="agent-hub__row">{history}</span>
       {menu?.kind && options}
     </div>
     {preview ? <div className="agent-ed__prompt-preview" role="region" aria-label="Instructions preview">
@@ -192,10 +190,6 @@ export function InputsPanel({ inputs, onChange, error }: { inputs: AgentInput[];
       </div>;
     })}</div> : <EmptyState icon={<Braces size={20} />} title="No inputs">Add one if the agent needs a value before it can start.</EmptyState>}
     {error && <span className="agent-ed__error" role="alert">{error}</span>}
-    <div className="agent-hub__card agent-ed__setting" aria-disabled="true">
-      <div className="agent-ed__row-copy"><span className="agent-ed__setting-title">When an input is missing <SoonTag /></span><span className="agent-hub__hint">What to do if a run starts without a required value.</span></div>
-      <Segmented label="When an input is missing" value={null} disabled options={["Ask the user", "Use the default", "Fail the run"].map((option) => ({ value: option, label: option }))} />
-    </div>
   </>;
 }
 
@@ -394,37 +388,6 @@ export function AddItemsDialog({ title, meta, noun, options, linkedIds, groupOf,
   </SolidDialog>;
 }
 
-export function KnowledgePanel() {
-  return <>
-    <SectionHead title="Knowledge" meta="Documents the agent can search and cite." />
-    <EmptyState icon={<Database size={20} />} title="Knowledge is not available yet">You cannot connect documents to an agent yet. Until then, put short facts in the instructions or a skill.</EmptyState>
-    <div className="agent-hub__card" aria-disabled="true">
-      <CardHead title="Search settings" sub="How the agent uses connected documents."><SoonTag /></CardHead>
-      <div className="agent-ed__setting"><div className="agent-ed__row-copy"><span className="agent-ed__setting-title">When to search</span><span className="agent-hub__hint">Let the agent choose, or always look first.</span></div>
-        <Segmented label="When to search" value={null} disabled options={["When the agent decides", "Before every answer"].map((option) => ({ value: option, label: option }))} /></div>
-      <SettingRow label="Show citations" hint="Answers link to the passages they used." />
-    </div>
-  </>;
-}
-
-/** A setting from the design that has no backend yet: visible, never interactive. */
-function SettingRow({ label, hint }: { label: string; hint: string }) {
-  return <div className="agent-ed__setting"><div className="agent-ed__row-copy"><span className="agent-ed__setting-title">{label}</span><span className="agent-hub__hint">{hint}</span></div>
-    <EditorSwitch checked={false} disabled label={label} /></div>;
-}
-
-export function MemoryPanel() {
-  return <>
-    <SectionHead title="Memory" meta="What the agent keeps between turns and between sessions." />
-    <div className="agent-hub__card" aria-disabled="true">
-      <CardHead title="What it remembers" sub="These settings cannot be changed yet."><SoonTag /></CardHead>
-      <SettingRow label="Remember people" hint="Saves preferences each person states." />
-      <SettingRow label="Learn on its own" hint="Also saves things it notices. People can see and delete them." />
-      <SettingRow label="Keep long sessions going" hint="Compacts older context as the window fills. Originals stay recallable." />
-    </div>
-  </>;
-}
-
 export function AccessPanel({ roles, onAdd, onRemove, agentName }: { roles: EditorItem[]; onAdd: () => void; onRemove: (id: number) => void; agentName: string }) {
   return <>
     <SectionHead title="Access" meta={`Who can use ${agentName}. Applies to every channel.`} />
@@ -435,11 +398,6 @@ export function AccessPanel({ roles, onAdd, onRemove, agentName }: { roles: Edit
         <span className="agent-hub__tag">Can use</span>
         {!isAdminRole(role) && <button type="button" className="agent-ed__icon-btn" aria-label={`Remove ${itemLabel(role)}`} title="Remove" onClick={() => onRemove(role.id)}><X size={14} /></button>}</div>)
         : <p className="agent-ed__row agent-hub__hint">No roles yet.</p>}</div>
-    </div>
-    <div className="agent-hub__card" aria-disabled="true">
-      <CardHead title="More access options" sub="These settings cannot be changed yet."><SoonTag /></CardHead>
-      <SettingRow label="Individual people" hint="Give one person access without a role." />
-      <SettingRow label="Anyone can answer approvals" hint="Off: only the session owner and admins." />
     </div>
   </>;
 }
@@ -461,34 +419,20 @@ export function SecretsPanel({ secrets, envNameOf, onAdd, onEditName, onRemove, 
   </>;
 }
 
-type Channel = { name: string; hint: string; icon: string; status?: string; live?: boolean; onOpen?: () => void };
+type Channel = { name: string; hint: string; icon: string; status: string; live: boolean; onOpen: () => void };
 
-export function ChannelsPanel({ agentName, active, webhookUrl, onOpenWebChat, onOpenWebhook }: { agentName: string; active: boolean; webhookUrl: string; onOpenWebChat: () => void; onOpenWebhook: () => void }) {
-  const groups: { label: string; channels: Channel[] }[] = [
-    { label: "Apps and web", channels: [
-      { name: "Web chat widget", hint: "Launcher or inline chat on any site or app", icon: "chat", status: active ? "Live" : "Publish to use", live: active, onOpen: onOpenWebChat },
-      { name: "Hosted page", hint: "A page of its own", icon: "language" },
-    ] },
-    { label: "Developers", channels: [
-      { name: "Completion webhook", hint: "Sends a signed summary when a session ends", icon: "webhook", status: webhookUrl ? "Set" : "Set up", live: Boolean(webhookUrl), onOpen: onOpenWebhook },
-      { name: "API and SDK", hint: "Start runs from your own code", icon: "code" },
-      { name: "Webhook trigger", hint: "Signed inbound requests", icon: "bolt" },
-      { name: "MCP server", hint: "Use from other AI clients", icon: "power" },
-      { name: "Schedule", hint: "Run at set times", icon: "calendar_month" },
-    ] },
-    { label: "Messaging", channels: [
-      { name: "Slack", hint: "Channels and DMs", icon: "tag" }, { name: "Microsoft Teams", hint: "Channels and chats", icon: "groups" }, { name: "WhatsApp", hint: "Business number", icon: "call" },
-      { name: "Telegram", hint: "Bot", icon: "send" }, { name: "Email", hint: "An inbound address", icon: "mail" }, { name: "Mattermost", hint: "Channels", icon: "forum" },
-    ] },
+export function ChannelsPanel({ active, webhookUrl, onOpenWebChat, onOpenWebhook }: { active: boolean; webhookUrl: string; onOpenWebChat: () => void; onOpenWebhook: () => void }) {
+  const channels: Channel[] = [
+    { name: "Web chat widget", hint: "Launcher or inline chat on any site or app", icon: "chat", status: active ? "Live" : "Publish to use", live: active, onOpen: onOpenWebChat },
+    { name: "Completion webhook", hint: "Sends a signed summary when a session ends", icon: "webhook", status: webhookUrl ? "Set" : "Set up", live: Boolean(webhookUrl), onOpen: onOpenWebhook },
   ];
   return <>
-    <SectionHead title="Channels" meta={`Where people and systems can reach ${agentName}. Every channel runs the same agent, version and access rules.`} />
-    {groups.map((group) => <section className="agent-ed__channel-group" key={group.label} aria-label={group.label}><span className="agent-hub__label">{group.label}</span>
-      <div className="agent-ed__channels">{group.channels.map((channel) => <button type="button" className="agent-hub__card agent-ed__channel" key={channel.name} disabled={!channel.onOpen} onClick={channel.onOpen}>
-        <span className="agent-hub__icon-tile"><SolidMaterialSymbol name={channel.icon} size={18} aria-hidden="true" /></span>
-        <span className="agent-ed__row-copy"><span className="agent-hub__row agent-ed__between"><span className="agent-ed__channel-name">{channel.name}</span>
-          {channel.onOpen ? channel.live ? <span className="agent-hub__pill agent-hub__pill--ok">{channel.status}</span> : <span className="agent-ed__link">{channel.status}</span> : <span className="agent-hub__tag">Not yet</span>}</span>
-          <span className="agent-hub__hint">{channel.hint}</span></span>
-      </button>)}</div></section>)}
+    <SectionHead title="Channels" meta="Where people and systems can reach this agent. They all follow its access rules." />
+    <div className="agent-ed__channels">{channels.map((channel) => <button type="button" className="agent-hub__card agent-ed__channel" key={channel.name} onClick={channel.onOpen}>
+      <span className="agent-hub__icon-tile"><SolidMaterialSymbol name={channel.icon} size={18} aria-hidden="true" /></span>
+      <span className="agent-ed__row-copy"><span className="agent-hub__row agent-ed__between"><span className="agent-ed__channel-name">{channel.name}</span>
+        {channel.live ? <span className="agent-hub__pill agent-hub__pill--ok">{channel.status}</span> : <span className="agent-ed__link">{channel.status}</span>}</span>
+        <span className="agent-hub__hint">{channel.hint}</span></span>
+    </button>)}</div>
   </>;
 }

@@ -10,7 +10,7 @@ const LAUNCHER_OFFSET = "--solid-agent-launcher-offset";
 const clamp = (width: number) => Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, width));
 const savedWidth = () => clamp(Number(localStorage.getItem(WIDTH_KEY)) || 420);
 
-/** The agent's own chat, docked beside the editor. It stays mounted while hidden so a running turn is not lost. */
+/** The agent's own chat, which slides in beside the section that is open. It stays mounted while hidden so a running turn is not lost. */
 export function AgentTestDock({ agentId, agentName, configVersion, requiredInputs, live, visible, maximized, publishDisabled, onPublish, onMaximizedChange, onClose }: {
   agentId: number; agentName: string; configVersion?: number; requiredInputs: AgentInput[]; live: boolean; visible: boolean; maximized: boolean;
   publishDisabled: boolean; onPublish: () => void; onMaximizedChange: (maximized: boolean) => void; onClose: () => void;
@@ -38,7 +38,7 @@ export function AgentTestDock({ agentId, agentName, configVersion, requiredInput
   };
   const close = () => { if (requiredInputs.length) setStarted(false); onMaximizedChange(false); onClose(); };
 
-  return <aside className={`agent-ed__dock${maximized ? " is-maximized" : ""}`} hidden={!visible} style={maximized ? undefined : { width }} aria-label={`Test ${agentName}`}>
+  return <aside className={`agent-ed__dock${maximized ? " is-maximized" : ""}${visible ? "" : " is-closed"}`} aria-hidden={!visible} style={{ "--dock-width": `${width}px` } as React.CSSProperties} aria-label={`Test ${agentName}`}>
     {!maximized && <div className="agent-ed__dock-resize" role="separator" aria-orientation="vertical" aria-label="Resize test chat" aria-valuenow={width} aria-valuemin={MIN_WIDTH} aria-valuemax={MAX_WIDTH} tabIndex={0}
       onPointerDown={startResize} onKeyDown={(event) => { if (event.key === "ArrowLeft") resizeBy(width + 24); if (event.key === "ArrowRight") resizeBy(width - 24); }} />}
     {live && started ? <SolidAgentEmbedded agentRuntime="agentHub" agentId={agentId} agentVersion={configVersion} title={agentName} requiredInputs={requiredInputs} height="100%" className="agent-ed__dock-chat"

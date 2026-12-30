@@ -16,6 +16,36 @@
 .agent-ed__saved { display: inline-flex; align-items: center; gap: 5px; color: var(--ah-muted); font-size: 12.5px; animation: agent-ed-fade 180ms var(--ah-ease) both; }
 .agent-ed__saved svg { color: var(--ah-ok); }
 
+.agent-ed__saved--brief { animation: agent-ed-brief 3s var(--ah-ease) both; }
+@keyframes agent-ed-brief { from, to { opacity: 0; } 6%, 80% { opacity: 1; } }
+.agent-ed__appear { animation: agent-ed-fade 180ms var(--ah-ease) both; }
+.agent-ed__test[aria-pressed="true"] { border-color: transparent; background: var(--ah-accent-soft); color: var(--ah-accent-text); }
+.agent-ed__sr { position: absolute; overflow: hidden; width: 1px; height: 1px; margin: -1px; clip-path: inset(50%); white-space: nowrap; }
+
+/* Agent editor: the header spans the page and stays put; the section and the test chat share the space below it */
+.agent-editor--agent.agent-hub { flex-direction: column; }
+.agent-ed__bar { flex: none; container-type: inline-size; }
+.agent-ed__work { position: relative; display: flex; flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden; }
+.agent-ed__work .agent-ed__pane { margin: 0 auto; }
+.agent-ed__work .agent-ed__body { padding-top: 16px; }
+.agent-ed__work .agent-ed__subtabs { position: relative; z-index: 1; padding: 12px 24px 0; border: 0; background: var(--ah-bg); }
+.agent-ed__work .agent-ed__subtabs::after { content: ""; position: absolute; top: 100%; right: 0; left: 0; height: 12px; background: linear-gradient(var(--ah-bg), transparent); pointer-events: none; }
+.agent-ed__work .agent-ed__subtabs .agent-ed__tabs { max-width: 860px; height: 32px; margin: 0 auto; }
+.agent-ed__work .agent-ed__subtabs--wide .agent-ed__tabs { max-width: 1200px; }
+.agent-ed__work .agent-ed__subtabs .agent-ed__tab { padding: 0 10px; }
+.agent-ed__work .agent-ed__subtabs .agent-ed__tab::before { height: 32px; border-radius: 8px; }
+/* The instructions fill the space that is left, and grow past it with the text. */
+.agent-ed__work .agent-ed__body:has(.agent-ed__content > .agent-ed__prompt) { display: flex; flex-direction: column; }
+.agent-ed__body > .agent-ed__pane:has(.agent-ed__content > .agent-ed__prompt) { display: flex; flex: 1 0 auto; width: 100%; }
+.agent-ed__pane > .agent-ed__content:has(> .agent-ed__prompt) { flex: 1; min-width: 0; }
+.agent-ed__content > .agent-ed__prompt { display: flex; flex: 1 0 auto; flex-direction: column; }
+.agent-ed__content > .agent-ed__prompt > :is(.agent-ed__prompt-grow, .agent-ed__prompt-preview) { flex: 1 0 auto; }
+/* The selected section has a soft background that slides, so two rows of underlined tabs do not compete. */
+.agent-ed__work .agent-ed__subtabs .agent-ed__tabs-ink { top: 0; z-index: -1; height: 32px; border-radius: 8px; background: var(--ah-accent-soft); }
+.agent-ed__work .agent-ed__subtabs .agent-ed__tab[aria-selected="true"] { color: var(--ah-accent-text); }
+.agent-ed__work .agent-ed__subtabs .agent-ed__tab[aria-selected="true"]::before { background: none; }
+.agent-ed__work .agent-ed__subtabs .agent-ed__tab[aria-selected="true"] .agent-ed__count { background: var(--ah-card); }
+
 /* Tabs */
 .agent-ed__tabs { position: relative; display: flex; flex: none; gap: 2px; max-width: 100%; margin-bottom: -1px; overflow: auto hidden; scrollbar-width: none; }
 .agent-ed__top > .agent-ed__tabs { flex: 0 1 auto; min-width: 0; height: 56px; }
@@ -203,7 +233,9 @@ textarea.agent-ed__input { height: auto; min-height: 76px; padding: 8px 11px; li
 /* Channels */
 .agent-ed__channel-group { display: flex; flex-direction: column; gap: 10px; }
 .agent-ed__channel-group + .agent-ed__channel-group { margin-top: 8px; }
-.agent-ed__channels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+/* The shared fields take the bold weight of their label otherwise. */
+.agent-ed__model .agent-editor__field :is(input, .solid-autocomplete, .solid-autocomplete *) { font-weight: 400; }
+.agent-ed__channels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .agent-ed__channel { display: flex; align-items: flex-start; gap: 12px; padding: 14px; color: var(--ah-text); font: inherit; cursor: pointer; transition: border-color 120ms var(--ah-ease), box-shadow 120ms var(--ah-ease); }
 .agent-ed__channel:hover:not(:disabled) { border-color: var(--ah-border-strong); box-shadow: var(--ah-shadow-sm); }
 .agent-ed__channel:disabled { background: transparent; box-shadow: none; cursor: default; }
@@ -295,9 +327,12 @@ textarea.agent-ed__input { height: auto; min-height: 76px; padding: 8px 11px; li
 .agent-ed__menu .solid-dropdown-menu-separator { margin: 4px -4px; background: var(--ah-border); }
 
 /* Docked test chat */
-.agent-ed__dock { position: relative; display: flex; flex: none; flex-direction: column; max-width: 50%; min-height: 0; border-left: 1px solid var(--ah-border); background: var(--ah-card); }
-.agent-ed__dock[hidden] { display: none; }
-.agent-ed__dock.is-maximized { position: absolute; inset: 0; z-index: 20; width: auto; max-width: none; border-left: 0; }
+.agent-ed__dock { --dock-max: 50%; position: relative; display: flex; flex: none; flex-direction: column; width: var(--dock-width); max-width: var(--dock-max); margin-right: 0; transition: margin-right 260ms var(--ah-ease), visibility 260ms; min-height: 0; border-left: 1px solid var(--ah-border); background: var(--ah-card); }
+/* It keeps its width while it slides, so the chat inside does not reflow. */
+.agent-ed__dock.is-closed { visibility: hidden; margin-right: calc(-1 * min(var(--dock-width), var(--dock-max))); }
+@starting-style { .agent-ed__dock:not(.is-maximized) { margin-right: calc(-1 * min(var(--dock-width), var(--dock-max))); } }
+.agent-ed__dock.is-maximized { position: absolute; inset: 0; z-index: 20; width: auto; max-width: none; border-left: 0; transition: none; }
+.agent-ed__dock.is-maximized.is-closed { margin-right: 0; }
 .agent-ed__dock-resize { position: absolute; top: 0; bottom: 0; left: -3px; z-index: 110; width: 6px; cursor: col-resize; touch-action: none; }
 .agent-ed__dock-resize:hover, .agent-ed__dock-resize:focus-visible { background: var(--ah-ring); outline: 0; }
 .agent-ed__dock-chat { flex: 1; min-height: 0; border: 0 !important; border-radius: 0 !important; }
@@ -330,7 +365,8 @@ textarea.agent-ed__input { height: auto; min-height: 76px; padding: 8px 11px; li
 
 /* Beside the editor while both fit; the editor header adapts to the width it has left. */
 @media (max-width: 999px) {
-  .agent-ed__dock:not(.is-maximized) { position: absolute; top: 0; right: 0; bottom: 0; z-index: 20; max-width: 100%; box-shadow: var(--ah-shadow-lg); }
+  .agent-ed__dock:not(.is-maximized) { position: absolute; top: 0; right: 0; bottom: 0; z-index: 20; --dock-max: 100%; box-shadow: var(--ah-shadow-lg); }
+  .agent-ed__dock.is-closed { box-shadow: none; }
 }
 /* One row holds the name, areas and actions; the area names come before their icons. */
 @container (min-width: 861px) and (max-width: 1180px) { .agent-ed__top .agent-ed__tab-icon { display: none; } }
@@ -341,7 +377,7 @@ textarea.agent-ed__input { height: auto; min-height: 76px; padding: 8px 11px; li
   .agent-ed__identity { flex: 1 1 0; }
   .agent-ed__top > .agent-ed__tabs { flex: 1 0 100%; order: 1; height: 42px; }
   .agent-ed__subtabs { padding: 0 16px 0 12px; }
-  .agent-ed__grid--3, .agent-ed__channels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .agent-ed__grid--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @container (max-width: 600px) {
   .agent-ed__body { padding: 16px 16px 24px; }
