@@ -153,7 +153,6 @@ button.agent-hub__chip:focus-visible { outline: none; box-shadow: 0 0 0 3px var(
 .agent-hub-page__pager { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 
 /* Proposed agent page */
-.agent-proposal { display: flex; flex: 1; flex-direction: column; min-height: 0; container-type: inline-size; background: var(--ah-bg); }
 .agent-proposal__top { display: flex; flex: none; align-items: center; gap: 12px; height: 52px; padding: 0 24px; border-bottom: 1px solid var(--ah-border); background: var(--ah-card); }
 .agent-proposal__crumbs { display: flex; align-items: center; gap: 6px; color: var(--ah-muted); font-size: 13px; font-weight: 500; }
 .agent-proposal__crumbs a { color: var(--ah-muted); text-decoration: none; }
@@ -166,18 +165,12 @@ body:has(.agent-proposal__crumbs) .solid-admin-breadcrumbs { display: none; }
 .agent-hub__top-slot .agent-proposal__crumbs { min-width: 0; white-space: nowrap; }
 .agent-hub__top-slot .agent-proposal__crumbs > :not(b) { flex: none; }
 .agent-hub__top-slot .agent-proposal__crumbs > b { overflow: hidden; text-overflow: ellipsis; }
-.agent-proposal__body { display: flex; flex: 1; min-height: 0; overflow: hidden; }
-.agent-proposal__chat { display: flex; flex: 1 1 520px; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; border-right: 1px solid var(--ah-border); background: var(--ah-card); }
-.agent-proposal__chat > * { flex: 1; min-height: 0; }
-.agent-proposal__side { position: relative; display: flex; flex: 1 1 560px; min-width: 0; min-height: 0; overflow: hidden; }
-.agent-proposal__blueprint { display: flex; flex: 1; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; overflow: auto; padding: 24px 28px 32px; }
-.agent-proposal__bp-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-.agent-proposal__bp-head h1 { font-size: 20px; line-height: 25px; font-weight: 650; letter-spacing: -.02em; }
-/* The margin leaves room to scroll the buttons clear of the floating chat button. */
-.agent-proposal__bp-card { flex: none; margin-bottom: 48px; overflow: hidden; }
+.agent-proposal__bp-card { flex: none; overflow: hidden; }
+.agent-proposal__bp-card > :last-child { border-bottom: 0; }
 .agent-proposal__section { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--ah-border); }
 .agent-proposal__section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.agent-proposal__section--disabled { opacity: .55; }
+/* Its text lines up with the counts of the other sections. */
+.agent-proposal__section-head > .agent-hub__btn { margin-right: -8px; }
 .agent-proposal__identity { display: flex; align-items: center; gap: 12px; }
 .agent-proposal__identity-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .agent-proposal__identity-copy h3 { font-size: 14px; line-height: 20px; font-weight: 600; }
@@ -196,7 +189,6 @@ body:has(.agent-proposal__crumbs) .solid-admin-breadcrumbs { display: none; }
 .agent-proposal__resource + .agent-proposal__resource { border-top: 1px solid var(--ah-border); }
 .agent-proposal__resource-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .agent-proposal__resource-copy > span { font-weight: 600; }
-.agent-proposal__foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 16px; background: var(--ah-subtle); }
 .agent-proposal__skeleton { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--ah-subtle-2), var(--ah-subtle), var(--ah-subtle-2)); background-size: 200% 100%; animation: agent-hub-shimmer 1.4s ease-in-out infinite; }
 @keyframes agent-hub-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .agent-proposal__skeleton { animation: none; } }
@@ -204,13 +196,19 @@ body:has(.agent-proposal__crumbs) .solid-admin-breadcrumbs { display: none; }
 .agent-proposal__working::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: currentColor; animation: agent-hub-pulse 1.6s ease-in-out infinite; }
 @keyframes agent-hub-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .agent-proposal__working::before { animation: none; } }
-.agent-proposal__notice { display: flex; gap: 10px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--ah-err) 30%, var(--ah-border)); border-radius: 8px; background: color-mix(in srgb, var(--ah-err) 7%, var(--ah-card)); font-size: 12.5px; line-height: 18px; }
-@container (max-width: 1079px) {
-  .agent-proposal__body { flex-direction: column; overflow-y: auto; }
-  .agent-proposal__chat { flex: 0 0 min(70dvh, 560px); border-right: 0; border-bottom: 1px solid var(--ah-border); }
-  .agent-proposal__side { flex: none; overflow: visible; }
-  .agent-proposal__blueprint { overflow: visible; }
-  .agent-proposal__side > .agent-ed__panel, .agent-proposal__side > .agent-ed__panel-scrim { position: fixed; z-index: 60; }
+.agent-proposal__main { position: relative; overflow: hidden; }
+.agent-ed__work .agent-ed__body.agent-proposal__draft { padding-top: 24px; animation: agent-ed-fade 180ms var(--ah-ease) backwards; }
+/* It waits for the chat to make room. */
+.agent-ed__work .agent-ed__body.agent-proposal__draft.is-arriving { animation: agent-proposal-arrive 320ms var(--ah-ease) 180ms backwards; }
+@keyframes agent-proposal-arrive { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: none; } }
+.agent-proposal__sheet { display: flex; flex-direction: column; gap: 16px; max-width: 860px; margin: 0 auto; }
+.agent-proposal__lead { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-proposal__need { color: var(--ah-warn); font-size: 12.5px; line-height: 18px; }
+.agent-proposal__chips > * { animation: agent-ed-fade 180ms var(--ah-ease) backwards; }
+@container (max-width: 860px) {
+  .agent-ed__bar .agent-proposal__header.agent-ed__top { flex-wrap: nowrap; }
+  .agent-ed__bar .agent-proposal__header.agent-ed__top > * { margin-top: 0; }
 }
+@container (max-width: 600px) { .agent-proposal__lead, .agent-proposal__header .agent-hub__pill, .agent-proposal__header .agent-hub__btn > svg { display: none; } }
 
 /* Section dialogs */

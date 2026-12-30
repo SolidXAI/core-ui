@@ -180,8 +180,20 @@ export function BackLink({ label, onClick }: { label: string; onClick: () => voi
   return <button type="button" className="agent-ed__back" onClick={onClick}><ChevronLeft size={14} aria-hidden="true" />{label}</button>;
 }
 
+/** Keeps the last value for a moment after it is cleared, so what shows it can animate away. */
+export function useLinger<T>(value: T | null, ms = 200): { shown: T | null; closing: boolean } {
+  const [last, setLast] = React.useState(value);
+  if (value !== null && value !== last) setLast(value);
+  React.useEffect(() => {
+    if (value !== null || last === null) return;
+    const timer = window.setTimeout(() => setLast(null), ms);
+    return () => window.clearTimeout(timer);
+  }, [value, last, ms]);
+  return { shown: value ?? last, closing: value === null };
+}
+
 /** Slides over the right side of its (positioned) parent, so what is beside it stays visible and usable. */
-export function SidePanel({ title, meta, footer, onClose, children }: { title: string; meta?: React.ReactNode; footer: React.ReactNode; onClose: () => void; children: React.ReactNode }) {
+export function SidePanel({ title, meta, footer, closing = false, onClose, children }: { title: string; meta?: React.ReactNode; footer: React.ReactNode; /** It is sliding away, see `useLinger`. */ closing?: boolean; onClose: () => void; children: React.ReactNode }) {
   const titleId = React.useId();
   const ref = React.useRef<HTMLElement>(null);
   React.useEffect(() => {
@@ -191,8 +203,8 @@ export function SidePanel({ title, meta, footer, onClose, children }: { title: s
     return () => { window.setTimeout(() => { if (opener?.isConnected) opener.focus({ preventScroll: true }); }, 0); };
   }, []);
   return <>
-    <div className="agent-ed__panel-scrim" aria-hidden="true" onClick={onClose} />
-    <aside className="agent-ed__panel" role="dialog" aria-labelledby={titleId} tabIndex={-1} ref={ref} onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) { event.stopPropagation(); onClose(); } }}>
+    <div className={`agent-ed__panel-scrim${closing ? " is-closing" : ""}`} aria-hidden="true" onClick={onClose} />
+    <aside className={`agent-ed__panel${closing ? " is-closing" : ""}`} role="dialog" aria-labelledby={titleId} tabIndex={-1} ref={ref} onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) { event.stopPropagation(); onClose(); } }}>
       <header className="agent-ed__panel-head"><div className="agent-ed__row-copy"><h2 className="agent-ed__h3" id={titleId}>{title}</h2>{meta && <span className="agent-hub__hint">{meta}</span>}</div>
         <button type="button" className="agent-ed__icon-btn" aria-label="Close" title="Close" onClick={onClose}><X size={16} /></button></header>
       <div className="agent-ed__panel-body">{children}</div>
@@ -221,13 +233,13 @@ export function SkeletonLines({ count = 2 }: { count?: number }) {
 }
 
 /** One labeled part of what Ozzy is building. Shows `SkeletonLines` until there is something. */
-export function BlueprintSection({ label, count, action, disabled, children }: {
-  label: string; count?: number; action?: { label: string; onClick?: () => void; title?: string }; disabled?: boolean; children: React.ReactNode;
+export function BlueprintSection({ label, count, action, children }: {
+  label: string; count?: number; action?: { label: string; onClick?: () => void }; children: React.ReactNode;
 }) {
-  return <div className={`agent-proposal__section${disabled ? " agent-proposal__section--disabled" : ""}`}>
+  return <div className="agent-proposal__section">
     <div className="agent-proposal__section-head">
       <span className="agent-hub__label">{label}</span>
-      {action && <button type="button" className="agent-hub__btn agent-hub__btn--ghost agent-hub__btn--xs" disabled={disabled || !action.onClick} title={action.title} onClick={action.onClick}>
+      {action && <button type="button" className="agent-hub__btn agent-hub__btn--ghost agent-hub__btn--xs" disabled={!action.onClick} onClick={action.onClick}>
         <Pencil size={13} aria-hidden="true" />{action.label}
       </button>}
       {count !== undefined && <span className="agent-hub__hint">{count}</span>}

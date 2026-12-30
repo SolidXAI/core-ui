@@ -334,6 +334,10 @@ textarea.agent-ed__input { height: auto; min-height: 76px; padding: 8px 11px; li
 
 /* Docked test chat */
 .agent-ed__dock { --dock-max: 50%; position: relative; display: flex; flex: none; flex-direction: column; width: var(--dock-width); max-width: var(--dock-max); margin-right: 0; transition: margin-right 260ms var(--ah-ease), visibility 260ms; min-height: 0; border-left: 1px solid var(--ah-border); background: var(--ah-card); }
+/* The chat is the page until there is something to show beside it, then it glides to the side. */
+.agent-ed__dock.is-settling { --dock-max: 100%; transition: width 420ms var(--ah-ease), margin-right 260ms var(--ah-ease), visibility 260ms; }
+.agent-ed__dock.is-full { width: 100%; border-left-color: transparent; }
+.agent-ed__dock.is-full > * { width: 100%; max-width: 860px; margin-inline: auto; }
 /* It keeps its width while it slides, so the chat inside does not reflow. */
 .agent-ed__dock.is-closed { visibility: hidden; margin-right: calc(-1 * min(var(--dock-width), var(--dock-max))); }
 @starting-style { .agent-ed__dock:not(.is-maximized) { margin-right: calc(-1 * min(var(--dock-width), var(--dock-max))); } }
@@ -352,10 +356,14 @@ textarea.agent-ed__input { height: auto; min-height: 76px; padding: 8px 11px; li
 .agent-ed__dock-empty p { max-width: 280px; }
 
 /* Side panel */
+@keyframes agent-ed-slide-out { to { opacity: 0; transform: translateX(24px); } }
+@keyframes agent-ed-fade-out { to { opacity: 0; } }
 @keyframes agent-ed-slide { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
 .agent-ed__panel-scrim { position: absolute; inset: 0; z-index: 20; background: var(--ah-bg); opacity: .6; animation: agent-ed-scrim 180ms var(--ah-ease) both; }
 @keyframes agent-ed-scrim { from { opacity: 0; } to { opacity: .6; } }
 .agent-ed__panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 21; display: flex; flex-direction: column; width: min(640px, 100%); border-left: 1px solid var(--ah-border); background: var(--ah-card); box-shadow: var(--ah-shadow-lg); outline: none; animation: agent-ed-slide 260ms var(--ah-ease) both; }
+.agent-ed__panel.is-closing { pointer-events: none; animation: agent-ed-slide-out 200ms var(--ah-ease) forwards; }
+.agent-ed__panel-scrim.is-closing { pointer-events: none; animation: agent-ed-fade-out 200ms var(--ah-ease) forwards; }
 .agent-ed__panel-head { display: flex; flex: none; align-items: center; gap: 12px; min-height: 56px; padding: 8px 12px 8px 20px; border-bottom: 1px solid var(--ah-border); }
 .agent-ed__panel-body { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: auto; }
 .agent-ed__panel-body > .agent-ed__form { padding: 20px; }
