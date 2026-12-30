@@ -8,7 +8,7 @@ type QuestionOption = string | { label: string; value?: unknown };
 type QuestionData = {
     question?: string; hint?: string; options?: QuestionOption[]; multiple?: boolean;
     reviewKind?: "input" | "approval"; toolName?: string | null;
-    toolArguments?: Record<string, unknown> | null; context?: Record<string, unknown> | null;
+    toolArguments?: Record<string, unknown> | null; preview?: string; context?: Record<string, unknown> | null;
 };
 
 /**
@@ -45,7 +45,8 @@ export const SolidQuestionChatWidget = ({ eventData, final, reply }: SolidChatWi
                             <span>Tool call</span>
                             {data.toolName && <code>{data.toolName}</code>}
                         </div>
-                        {data.toolArguments && Object.keys(data.toolArguments).length > 0 && (
+                        {/* Plain text: a message in it must not be able to hide or format anything. */}
+                        {data.preview ? <div className={styles.reviewPreview}>{data.preview}</div> : data.toolArguments && Object.keys(data.toolArguments).length > 0 && (
                             <dl className={styles.reviewArgumentList}>
                                 {Object.entries(data.toolArguments).map(([key, value]) => (
                                     <div key={key} className={styles.reviewArgument}>
