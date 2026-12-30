@@ -26,7 +26,7 @@ import { AgentTestDock } from "./agent-hub/AgentTestDock";
 import { AGENT_HUB_PATH, agentStatusPresentation, assignableRoles, isAdminRole } from "./agent-hub/agentHubData";
 import { ToolGroupConfigurationDialog } from "./agent-hub/ToolGroupConfigurationDialog";
 import { LinkedSecretsNote } from "./agent-hub/agentSecretLinks";
-import { agentGroupProblems, envVarNameFor, groupSecretsToLink, SECRETS_LIST_PATH, toolGroupPicker, toolProposalPath, toolStatusPresentation, type ToolGroupRecord, type ToolGroupWithTools } from "./agent-hub/toolsHubData";
+import { agentGroupProblems, envVarNameFor, groupSecretsToLink, isPlannedTool, SECRETS_LIST_PATH, toolGroupPicker, toolProposalPath, toolStatusPresentation, type ToolGroupRecord, type ToolGroupWithTools } from "./agent-hub/toolsHubData";
 import { AgentProcessesPanel } from "../../../../components/core/extension/solid-core/agentToolRegistry/AgentProcessesPanel";
 import { useModelsDevCatalog } from "../../../../hooks/useModelsDevModels";
 import { isOtherProvider } from "../../../../components/common/SolidSettings/LlmSettings/AiModelConfigTab";
@@ -878,7 +878,7 @@ export function AgentRegistryEditorPage() {
   const groupProblems = agentGroupProblems(items(toolGroups.data?.records) as ToolGroupWithTools[], toolIds, linkedSecrets.map((secret) => String(secret.key ?? "")));
   /** Tools this agent could not use if it were published now, and why. */
   const unusableTools = linkedTools.flatMap((tool) => {
-    if (tool.status && tool.status !== "active") return [{ tool, reason: toolStatusPresentation(tool.status).label }];
+    if (tool.status && tool.status !== "active") return [{ tool, reason: toolStatusPresentation(tool.status, tool.type).label }];
     return groupProblems.some((problem) => problem.needsSetup && problem.toolIds.includes(tool.id)) ? [{ tool, reason: "Needs setup" }] : [];
   });
   /** Adds the secrets that the groups of these tools use to the form, so nobody has to link them by hand. */
@@ -1083,7 +1083,7 @@ export function AgentRegistryEditorPage() {
   const status = agentStatusPresentation(agentStatus);
   const typeOf = (item: Item) => resourceTypeLabel(item);
   const addDialogs = {
-    tools: { title: `Add tools to ${displayTitle}`, meta: "Pick a whole tool group or single tools.", noun: "tool", nameOf: displayNameOf, options: tools.records, linkedIds: toolIds,
+    tools: { title: `Add tools to ${displayTitle}`, meta: "Pick a whole tool group or single tools.", noun: "tool", nameOf: displayNameOf, options: tools.records.filter((tool) => !isPlannedTool(tool)), linkedIds: toolIds,
       ...(toolGroups.data ? toolGroupPicker(items(toolGroups.data.records) as ToolGroupWithTools[]) : { groupOf: typeOf }),
       createUrl: `${TOOL_EDITOR_PATH}/new`,
       onRefresh: () => { void tools.refetch(); void toolGroups.refetch(); },

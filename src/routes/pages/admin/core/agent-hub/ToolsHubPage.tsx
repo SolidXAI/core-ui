@@ -12,7 +12,7 @@ import { ToolGroupConfigurationDialog } from "./ToolGroupConfigurationDialog";
 import { ToolGroupIcon } from "./ToolGroupIcon";
 import { ToolGroupPanel, ToolsPanel, type FailedPublish, type ToolProgress } from "./ToolGroupPanel";
 import {
-  countLabel, groupLabel, groupSetup, groupSource, CATEGORY_COUNTS_QUERY, filtersRelations, groupsByIdQuery, hubGroupsQuery, HUB_CONFIGURED, HUB_PAGE_SIZE, HUB_TEAM, looseToolsQuery, recordFrom,
+  countLabel, groupLabel, groupSetup, groupSource, isPlannedGroup, CATEGORY_COUNTS_QUERY, filtersRelations, groupsByIdQuery, hubGroupsQuery, HUB_CONFIGURED, HUB_PAGE_SIZE, HUB_TEAM, looseToolsQuery, recordFrom,
   sortedByName, TOOL_GROUP_NEW_PATH, TOOL_SOURCE_TABS, toolProposalPath, TOOLS_HUB_SAMPLE_PROMPTS,
   toolStatusPresentation, type NamedRecord, type ToolGroupRecord, type ToolGroupWithTools, type ToolRecord, type HubFilters,
 } from "./toolsHubData";
@@ -131,7 +131,7 @@ export default function ToolsHubPage() {
             {groupRecords.map((group) => <HubCard key={group.id} icon={<ToolGroupIcon group={group} />} title={groupLabel(group)} description={group.description}
               tags={(group.categories ?? []).flatMap((item) => item.name ? [item.name] : [])}
               meta={`${groupSource(group) === "curated" ? "Curated, " : ""}${countLabel(group.tools.length, "tool")}`}
-              pill={groupSetup(group) === "needs-setup" && <span className="agent-hub__pill agent-ed__pill--warn">Needs setup</span>}
+              pill={isPlannedGroup(group) ? <span className="agent-hub__tag">Coming soon</span> : groupSetup(group) === "needs-setup" && <span className="agent-hub__pill agent-ed__pill--warn">Needs setup</span>}
               selected={openGroup?.id === group.id} onOpen={() => updateParams({ group: String(group.id) })} />)}
           </Section>}
           {(builtInTotal > 0 || customRecords.length > 0) && <Section title="Tools without a group" busy={custom.isFetching}

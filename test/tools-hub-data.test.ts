@@ -5,7 +5,7 @@ import { registerHooks } from "node:module";
 
 // The app's bundler adds file extensions; plain Node needs them added here.
 registerHooks({ resolve: (name, context, next) => next(name === "./displayName" ? `${name}.ts` : name, context) });
-const { agentGroupProblems, checksumOf, envVarNameFor, groupImages, toolsToAdd, groupNameFrom, groupSecretsToLink, groupSetup, groupToolPath, groupSource, filtersRelations, hubGroupsQuery, looseToolsQuery, missingSettings, recordFrom, sortedByName, toolGroupIdFromPath, toolDeleteSummary, toolGroupPicker, toolIdFromProposalPath } = await import("../src/routes/pages/admin/core/agent-hub/toolsHubData.ts");
+const { agentGroupProblems, checksumOf, envVarNameFor, groupImages, toolsToAdd, groupNameFrom, groupSecretsToLink, groupSetup, groupToolPath, groupSource, isPlannedGroup, isPlannedTool, toolStatusPresentation, filtersRelations, hubGroupsQuery, looseToolsQuery, missingSettings, recordFrom, sortedByName, toolGroupIdFromPath, toolDeleteSummary, toolGroupPicker, toolIdFromProposalPath } = await import("../src/routes/pages/admin/core/agent-hub/toolsHubData.ts");
 
 describe("tools hub data helpers", () => {
     it("calls a group curated when all its tools are built in", () => {
@@ -35,6 +35,14 @@ describe("tools hub data helpers", () => {
         assert.equal(many.agentsIntro, "10 agents will lose these tools:");
         assert.equal(many.agents, "a0, a1, a2, a3, a4, a5, a6, a7 and 2 more");
         assert.equal(toolDeleteSummary([{ id: 1, name: "x" }], []).agents, "");
+    });
+
+    it("tells built-in tools that are not built yet from drafts", () => {
+        const planned = { id: 1, type: "solidx", status: "inactive" }, draft = { id: 2, type: "custom", status: "inactive" }, ready = { id: 3, type: "solidx", status: "active" };
+        assert.deepEqual([planned, draft, ready].map(isPlannedTool), [true, false, false]);
+        assert.equal(toolStatusPresentation("inactive", "solidx").label, "Coming soon");
+        assert.equal(toolStatusPresentation("inactive", "custom").label, "Draft");
+        assert.deepEqual([[planned], [planned, ready], []].map((tools) => isPlannedGroup({ tools })), [true, false, false]);
     });
 
     it("hashes code like the API does", async () => {

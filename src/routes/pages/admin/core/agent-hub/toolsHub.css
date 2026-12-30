@@ -14,9 +14,9 @@
 .tools-hub__panel-body { display: flex; flex-direction: column; gap: 4px; padding: 16px 20px; }
 .tools-hub__tools { margin: 0; padding: 0; list-style: none; }
 .tools-hub__tools li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin: 0 -20px; padding-right: 20px; transition: background-color 120ms var(--ah-ease); }
-.tools-hub__tools li:hover { background: var(--ah-subtle); }
-.tools-hub__tools li > :not(a) { flex: none; }
-.tools-hub__tools a { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; padding: 10px 0 10px 20px; color: var(--ah-text); overflow-wrap: anywhere; text-decoration: none; }
+.tools-hub__tools li:has(a):hover { background: var(--ah-subtle); }
+.tools-hub__tools li > :not(a, .tools-hub__planned) { flex: none; }
+.tools-hub__tools a, .tools-hub__planned { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; padding: 10px 0 10px 20px; color: var(--ah-text); overflow-wrap: anywhere; text-decoration: none; }
 .tools-hub__tools a:focus-visible { outline: none; box-shadow: inset 0 0 0 3px var(--ah-ring); }
 .tools-hub__tools li + li { border-top: 1px solid var(--ah-border); }
 

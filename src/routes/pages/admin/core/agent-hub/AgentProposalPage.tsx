@@ -14,7 +14,7 @@ import { AgentHubTagsField, agentHubTagsFrom, agentHubTagsPayload } from "../Age
 import { SolidIconPicker, SolidTabGroup } from "../../../../../components/shad-cn-ui";
 import { AddItemsDialog, EditorField, itemLabel, PromptEditor, resourceTypeLabel, type EditorItem, type PromptReference } from "./AgentEditorParts";
 import { PageTopBar, RemovableIcon, BlueprintSection, EditorModal, SidePanel, SkeletonLines, Spinner, WorkingStatus } from "./EditorKit";
-import { toolGroupPicker, type ToolGroupWithTools } from "./toolsHubData";
+import { isPlannedTool, toolGroupPicker, type ToolGroupWithTools } from "./toolsHubData";
 import {
   AGENT_HUB_PATH, agentEditorPath, agentProposalPath, agentStatusPresentation, assignableRoles, isAdminRole, proposalIdFromPath, relativeTime, shortModelLabel,
   summarizeSystemPrompt,
@@ -482,7 +482,7 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
   const addDialog = adding && {
     tools: { noun: "tool", nameOf: displayNameOf, title: `Add tools to ${agentTitle}`, meta: "Pick a whole tool group or single tools.", createUrl: TOOL_NEW_PATH,
       ...(toolGroups.currentData ? toolGroupPicker((toolGroups.currentData.records ?? []) as ToolGroupWithTools[]) : { groupOf: resourceTypeLabel }),
-      options: (toolLibrary.currentData?.records ?? []) as EditorItem[], linkedIds: linkedIds(toolLinks.map((link) => link.agentToolRegistry)), onRefresh: () => { void toolLibrary.refetch(); void toolGroups.refetch(); } },
+      options: ((toolLibrary.currentData?.records ?? []) as EditorItem[]).filter((tool) => !isPlannedTool(tool)), linkedIds: linkedIds(toolLinks.map((link) => link.agentToolRegistry)), onRefresh: () => { void toolLibrary.refetch(); void toolGroups.refetch(); } },
     skills: { noun: "skill", nameOf: displayNameOf, title: `Add skills to ${agentTitle}`, meta: "Pick the know-how this agent can load.", groupOf: resourceTypeLabel, createUrl: SKILL_NEW_PATH,
       options: (skillLibrary.currentData?.records ?? []) as EditorItem[], linkedIds: linkedIds(skillLinks.map((link) => link.agentSkillRegistry)), onRefresh: () => void skillLibrary.refetch() },
     roles: { noun: "role", title: `Add roles to ${agentTitle}`, meta: `Everyone in these roles can use ${agentTitle}.`, groupOf: (item: EditorItem) => item.module?.displayName ?? "Default",

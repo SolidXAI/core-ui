@@ -170,7 +170,7 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
   const builtIn = Boolean(tool && isBuiltInTool(tool));
   const loading = !isNew && !tool && !detail.isError;
   const readOnly = builtIn || loading || detail.isError || saving || preparing || changing !== null;
-  const status = toolStatusPresentation(tool?.status);
+  const status = toolStatusPresentation(tool?.status, tool?.type);
   const createsGroup = form.group === NEW_GROUP;
   const categories = categoryApi.useGetSolidEntitiesQuery(LIST_QUERY, { skip: !createsGroup, refetchOnMountOrArgChange: true });
   // The tool's own group is the fresher copy: it is loaded again while Ozzy works.

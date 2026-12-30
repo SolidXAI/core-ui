@@ -70,7 +70,12 @@ export const groupImages = (group: Pick<ToolGroupRecord, "_media">): { id: numbe
   (group._media?.image ?? []).flatMap((image) => image._full_url ? [{ id: image.id, url: image._full_url }] : []).sort((a, b) => b.id - a.id);
 export const countLabel = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
-export function toolStatusPresentation(status: unknown): { label: string; pill: string } {
+/** A built-in tool that is announced but not built yet. Nobody can open, publish or add it. */
+export const isPlannedTool = (tool: { id?: number; type?: string; status?: string }) => isBuiltInTool(tool) && tool.status === "inactive";
+export const isPlannedGroup = (group: Pick<ToolGroupWithTools, "tools">) => group.tools.length > 0 && group.tools.every(isPlannedTool);
+
+export function toolStatusPresentation(status: unknown, type?: string): { label: string; pill: string } {
+  if (isPlannedTool({ type, status: String(status) })) return { label: "Coming soon", pill: "" };
   if (status === "active") return { label: "Active", pill: " agent-hub__pill--ok" };
   if (status === "load_failed") return { label: "Failed to load", pill: " agent-ed__pill--error" };
   return { label: "Draft", pill: "" };

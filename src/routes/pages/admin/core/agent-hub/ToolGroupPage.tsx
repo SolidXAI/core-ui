@@ -278,7 +278,7 @@ function ToolsCard({ tools, working, onOpen, onAdd }: { tools: ToolRecord[]; wor
       <button type="button" className="agent-hub__btn agent-hub__btn--sm" onClick={onAdd}><Plus size={13} aria-hidden="true" />Add tool</button>
     </CardHead>
     {tools.length ? <div className="tool-group__rows">{tools.map((tool) => {
-      const status = toolStatusPresentation(tool.status);
+      const status = toolStatusPresentation(tool.status, tool.type);
       return <button type="button" className="tool-group__row" key={tool.id} onClick={() => onOpen(tool.name ?? "")}>
         <SolidMaterialSymbol name={tool.iconName?.trim() || "build"} size={18} aria-hidden="true" />
         <span className="agent-ed__row-copy"><span className="agent-ed__name" title={tool.name}>{displayNameOf(tool)}</span><span className="agent-hub__hint tools-hub__clip">{tool.description?.trim() || "No description yet."}</span></span>
@@ -310,7 +310,7 @@ function ToolList({ group, tools, markOf, current, onOpen }: { group: ToolGroupR
       <button type="button" className="agent-ed__icon-btn" aria-label="Cancel new tool" title="Cancel new tool" onClick={() => onOpen("")}><X size={14} aria-hidden="true" /></button></div>}
     {tools.map((tool) => {
       const mark = markOf(tool);
-      const status = toolStatusPresentation(tool.status).label;
+      const status = toolStatusPresentation(tool.status, tool.type).label;
       return <SolidTooltip key={tool.id}><SolidTooltipTrigger asChild><button type="button" className="tool-group__item" aria-current={tool.name === current ? "page" : undefined} aria-label={[displayNameOf(tool), status, mark].filter(Boolean).join(", ")}
         onClick={() => onOpen(tool.name ?? "")}>
         <SolidMaterialSymbol name={tool.iconName?.trim() || "build"} size={16} aria-hidden="true" /><span className="tool-group__item-copy">
