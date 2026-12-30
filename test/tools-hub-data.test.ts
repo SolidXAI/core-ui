@@ -5,12 +5,14 @@ import { registerHooks } from "node:module";
 
 // The app's bundler adds file extensions; plain Node needs them added here.
 registerHooks({ resolve: (name, context, next) => next(name === "./displayName" ? `${name}.ts` : name, context) });
-const { agentGroupProblems, checksumOf, envVarNameFor, groupImages, toolsToAdd, groupNameFrom, groupSecretsToLink, groupSetup, groupToolPath, groupSource, isPlannedGroup, isPlannedTool, toolStatusPresentation, filtersRelations, hubGroupsQuery, looseToolsQuery, missingSettings, recordFrom, sortedByName, toolGroupIdFromPath, toolDeleteSummary, toolGroupPicker, toolIdFromProposalPath } = await import("../src/routes/pages/admin/core/agent-hub/toolsHubData.ts");
+const { agentGroupProblems, checksumOf, envVarNameFor, groupImages, toolsToAdd, groupNameFrom, groupSecretsToLink, groupSetup, groupToolPath, groupSource, isBuiltInGroup, isPlannedGroup, isPlannedTool, toolStatusPresentation, filtersRelations, hubGroupsQuery, looseToolsQuery, missingSettings, recordFrom, sortedByName, toolGroupIdFromPath, toolDeleteSummary, toolGroupPicker, toolIdFromProposalPath } = await import("../src/routes/pages/admin/core/agent-hub/toolsHubData.ts");
 
 describe("tools hub data helpers", () => {
     it("calls a group curated when all its tools are built in", () => {
         const group = (...types: string[]) => ({ tools: types.map((type, id) => ({ id, type })) });
         assert.deepEqual([group("solidx"), group("solidx", "custom"), group()].map(groupSource), ["curated", "team", "team"]);
+        // Read only, also when somebody already added a tool of their own.
+        assert.deepEqual([group("solidx"), group("solidx", "custom"), group("custom"), group(), {}].map(isBuiltInGroup), [true, true, false, false, false]);
     });
 
     it("shows a group's newest image", () => {

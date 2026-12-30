@@ -96,6 +96,8 @@
 .tool-group__row:focus-visible { outline: none; box-shadow: inset 0 0 0 3px var(--ah-ring); }
 .tool-group__row > :not(.agent-ed__row-copy) { flex: none; }
 .tool-group__row > svg { color: var(--ah-muted); }
+.tool-group__row.is-planned { cursor: default; }
+.tool-group__row.is-planned:hover { background: transparent; }
 /* The editor for a group's configuration fields: a table with one line for every field. */
 .tool-fields { display: flex; flex-direction: column; gap: 10px; min-width: 0; max-height: calc(100dvh - 260px); margin: 14px 0 0; padding: 0; border: 0; overflow-y: auto; }
 .tool-fields > * { flex: none; }

@@ -1,5 +1,6 @@
 import { solidAxios } from "../../../../http/solidHttp";
 import { getSession } from "../../../../adapters/auth/getSession";
+import type { AgentInputDefinition } from "../embed/agentEmbedProtocol";
 import { agentIdOf, agentNameOf, toHttpBase } from "./agentUrls";
 
 /**
@@ -22,6 +23,8 @@ export type AgentAuth = {
     wsUrl: string;
     /** Base URL for the REST calls (sessions, history). */
     httpUrl: string;
+    /** What the agent asks for before a chat starts. Missing from an older backend. */
+    requiredInputs?: AgentInputDefinition[];
 };
 
 export type AgentSignInResult = { ok: true } | { ok: false; error: string; status: number; reason?: string };
@@ -39,7 +42,7 @@ const listeners = new Map<string, Set<Listener>>();
 // Embed credentials never enter browser storage or depend on a Solid admin login.
 const external = new Map<string, { auth: AgentAuth | null; renew: () => Promise<AgentAuth>; pending?: Promise<void> }>();
 
-export type AgentBootstrap = Pick<AgentAuth, "agentToken" | "wsUrl" | "httpUrl" | "user">;
+export type AgentBootstrap = Pick<AgentAuth, "agentToken" | "wsUrl" | "httpUrl" | "user" | "requiredInputs">;
 
 export function isExternalAgentAuth(agentUrl: string): boolean { return external.has(loginScope(agentUrl)); }
 
@@ -356,6 +359,7 @@ export async function signInWithApiKey(agentUrl: string, apiKey: string): Promis
                 solidUserId,
                 wsUrl: body.wsUrl,
                 httpUrl: body.httpUrl,
+                ...(Array.isArray(body.requiredInputs) ? { requiredInputs: body.requiredInputs } : {}),
             };
             sessionStorage.setItem(storageKey(agentUrl), JSON.stringify(auth));
             setStoredActiveApiKey(key);

@@ -18,12 +18,13 @@ import { AgentConfigVersionsPanel } from "./AgentConfigVersionsPanel";
 import { AgentOldDataCleanupDialog } from "./AgentOldDataCleanupDialog";
 import { AgentHubTagsField, agentHubTagsFrom, agentHubTagsPayload, type AgentHubTag } from "./AgentHubTagsField";
 import { AgentHubModuleField, agentHubModuleFrom, agentHubModulePayload, type AgentHubModule } from "./AgentHubModuleField";
-import { AccessPanel, AddItemsDialog, ChannelsPanel, EditorField, EditorSwitch, GroupProblemNotices, InputsPanel, InstructionsPanel, itemLabel, ResourcePanel, resourceTypeLabel, SecretsPanel, SectionHead, SettingRow } from "./agent-hub/AgentEditorParts";
+import { AccessPanel, AddItemsDialog, ChannelsPanel, EditorField, EditorSwitch, GroupProblemNotices, InputsPanel, InstructionsPanel, itemLabel, ResourcePanel, resourceTypeLabel, SecretsPanel, SectionHead, SettingRow, type AgentInput } from "./agent-hub/AgentEditorParts";
 import { BackLink, CardHead, EditorModal, EditorSelect, EditorTabs, EmptyState, InfoTip, RemovableIcon, Segmented, SkeletonRows, Spinner, useLeaveGuard } from "./agent-hub/EditorKit";
 import { displayNameOf } from "./agent-hub/displayName";
 import { AgentJobs, AgentProcesses, AgentSessions } from "./agent-hub/AgentActivity";
 import { CliModelPicker, ModelCard, ModelPicker, REASONING_EFFORTS, type TuningField } from "./agent-hub/ModelSettings";
 import { AgentTestDock } from "./agent-hub/AgentTestDock";
+import { CONNECTION_INPUT, connectionInputsError, connectionProperties, unfilledConnections } from "./agent-hub/connectionInputs";
 import { AGENT_HUB_PATH, agentStatusPresentation, assignableRoles, isAdminRole } from "./agent-hub/agentHubData";
 import { ToolGroupConfigurationDialog } from "./agent-hub/ToolGroupConfigurationDialog";
 import { LinkedSecretsNote } from "./agent-hub/agentSecretLinks";
@@ -40,7 +41,7 @@ import "./AgentRegistryEditorPage.css";
 
 type Item = { id: number; name?: string; title?: string; displayName?: string; description?: string; iconName?: string; key?: string; module?: { id?: number; displayName?: string }; [key: string]: any };
 type Link = { id: number; agentSkillRegistry?: Item; agentToolRegistry?: Item; roleMetadata?: Item; secret?: Item; envVarName?: string; alwaysInclude?: boolean; requiresApproval?: boolean };
-type Input = { name: string; description: string; dataType: string; defaultValue?: unknown; optional: boolean };
+type Input = AgentInput;
 type Agent = Item & AgentDeployment & {
   configVersion?: number;
   systemPrompt?: string; requiredInputs?: string; reasoningModelKey?: string; fastModelKey?: string; status?: string;
@@ -173,20 +174,20 @@ function parseInputs(value: unknown): Input[] {
     if (Array.isArray(parsed)) return parsed.map((input) => ({
       name: String(input.name ?? input.variableName ?? ""), description: String(input.description ?? ""),
       dataType: String(input.dataType ?? input.type ?? "string"), defaultValue: input.defaultValue ?? null,
-      optional: input.optional === true,
+      optional: input.optional === true, ...connectionProperties(input),
     }));
     // Existing agent definitions may use a name-keyed object.
     if (parsed && typeof parsed === "object") return Object.entries(parsed).map(([name, definition]: [string, any]) => ({
       name, description: String(definition?.description ?? ""),
       dataType: String(definition?.dataType ?? definition?.type ?? "string"), defaultValue: definition?.defaultValue ?? null,
-      optional: definition?.optional === true,
+      optional: definition?.optional === true, ...connectionProperties(definition),
     }));
   } catch { /* Keep malformed historical values from crashing the editor. */ }
   return [];
 }
 
 function parseDefaultValue(raw: string, dataType: string): unknown {
-  if (dataType === "string" || dataType === "date" || dataType === "datetime") return raw;
+  if (["string", "date", "datetime", CONNECTION_INPUT].includes(dataType)) return raw;
   if (dataType === "boolean") {
     if (raw !== "true" && raw !== "false") throw new Error(`Default value must be true or false for ${dataType}.`);
     return raw === "true";
@@ -550,6 +551,7 @@ export function AgentRegistryEditorPage() {
     }
     if (inputs.some((input) => !input.name.trim() || !input.dataType)) next.inputs = "Each input needs a name and data type.";
     if (new Set(inputs.map((input) => input.name.trim().toLowerCase())).size !== inputs.length) next.inputs = "Input names must be unique.";
+    if (!next.inputs && connectionInputsError(inputs)) next.inputs = connectionInputsError(inputs);
     if (stepLimit < 1 || turnStepLimit < 1 || costLimit < 0) next.limits = "Step limits must be positive and cost limit cannot be negative.";
     if (deployment.minProcesses != null && deployment.maxProcesses != null && deployment.minProcesses > deployment.maxProcesses) next.deployment = "Minimum processes cannot exceed maximum processes.";
     const envNames = secretIds.map((id) => secretEnvVarNames[id] ?? "");
@@ -755,7 +757,8 @@ export function AgentRegistryEditorPage() {
   const linkedTools = linked(toolIds, tools.records, items(record?.agentTools).map((link) => link.agentToolRegistry).filter(Boolean));
   const linkedRoles = linked(roleIds, roles.records, items(record?.agentRoles).map((link) => link.roleMetadata).filter(Boolean));
   const linkedSecrets = linked(secretIds, secrets.records, items(record?.agentSecrets).map((link) => link.secret).filter(Boolean));
-  const groupProblems = agentGroupProblems(items(toolGroups.data?.records) as ToolGroupWithTools[], toolIds, linkedSecrets.map((secret) => String(secret.key ?? "")));
+  const groupProblems = agentGroupProblems(items(toolGroups.data?.records) as ToolGroupWithTools[], toolIds, linkedSecrets.map((secret) => String(secret.key ?? "")),
+    (group) => unfilledConnections(group, inputs));
   /** Tools this agent could not use if it were published now, and why. */
   const unusableTools = linkedTools.flatMap((tool) => {
     if (tool.status && tool.status !== "active") return [{ tool, reason: toolStatusPresentation(tool.status, tool.type).label }];
@@ -804,7 +807,7 @@ export function AgentRegistryEditorPage() {
       </>}
     warningFor={(item) => {
       const problem = groupProblems.find((entry) => entry.toolIds.includes(item.id));
-      return problem && (problem.missingSecrets.length ? "Missing secret" : "Needs setup");
+      return problem && (problem.missingSecrets.length ? "Missing secret" : problem.needsSetup ? "Needs setup" : "No connection");
     }} />;
   const skillsSection = <ResourcePanel kind="skill" items={linkedSkills} linkedCount={skillIds.length} readOnly={isBuiltin}
     meta={'Know-how the agent loads when a task needs it. "Always load" keeps a skill in every prompt.'}
@@ -886,7 +889,7 @@ export function AgentRegistryEditorPage() {
   const areas: EditorArea[] = [
     { value: "build", label: "Build", icon: <Hammer size={14} />, sections: [
       { value: "instructions", label: "Instructions", icon: <FileText size={14} />, errorKeys: ["systemPrompt"], content: () => instructionsSection },
-      { value: "inputs", label: "Inputs", icon: <TextCursorInput size={14} />, errorKeys: ["inputs"], count: inputs.length, content: () => <InputsPanel inputs={inputs} error={errors.inputs} onChange={(next) => { setInputs(next); markError("inputs"); }} /> },
+      { value: "inputs", label: "Inputs", icon: <TextCursorInput size={14} />, errorKeys: ["inputs"], count: inputs.length, content: () => <InputsPanel inputs={inputs} groups={items(toolGroups.data?.records)} error={errors.inputs} onChange={(next) => { setInputs(next); markError("inputs"); }} /> },
       { value: "tools", label: "Tools", icon: <Wrench size={14} />, count: toolIds.length, content: () => toolsSection },
       { value: "skills", label: "Skills", icon: <BookOpen size={14} />, count: skillIds.length, content: () => skillsSection },
       { value: "model", label: "Model", icon: <Cpu size={14} />, errorKeys: ["reasoningModelKey", "fastModelKey", ...generationFields.map(([key]) => key)], content: () => modelsSection },
@@ -894,7 +897,7 @@ export function AgentRegistryEditorPage() {
     { value: "channels", label: "Channels", icon: <Radio size={14} />, sections: [
       { value: "embedding", label: "Channels", adminOnly: true, needsRecord: true, content: () => !record?.id ? null : openChannel ? <>
         <BackLink label="All channels" onClick={() => setOpenChannel(null)} />
-        {openChannel === "webhook" ? webhookSection : <AgentEmbeddingPanel agentId={record.id} fields={parseInputs(record.requiredInputs)} active={record.status === "active"}
+        {openChannel === "webhook" ? webhookSection : <AgentEmbeddingPanel agentId={record.id} fields={parseInputs(record.requiredInputs).filter((input) => input.dataType !== CONNECTION_INPUT)} active={record.status === "active"}
           hubUrl={String(getSettingsMap(settings).solidxAgentHubBackendUrl ?? "")} />}</>
         : <ChannelsPanel active={agentStatus === "active"} webhookUrl={webhookUrl.trim()} onOpenWebChat={() => setOpenChannel("web")} onOpenWebhook={() => setOpenChannel("webhook")} /> },
     ] },

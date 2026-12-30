@@ -1,5 +1,5 @@
 import React from "react";
-import { Brain, Braces, Calendar, ChevronDown, ChevronRight, Ellipsis, Eye, ExternalLink, Hash, KeyRound, List, Pencil, Plus, RefreshCw, Search, Sparkles, ToggleLeft, Trash2, Type, Users, Wrench, X } from "lucide-react";
+import { Brain, Braces, Calendar, ChevronDown, ChevronRight, Ellipsis, Eye, ExternalLink, Hash, KeyRound, Link2, List, Pencil, Plus, RefreshCw, Search, Sparkles, ToggleLeft, Trash2, Type, Users, Wrench, X } from "lucide-react";
 import { SolidDialog, SolidDialogBody, SolidDialogTitle, SolidDropdownMenu, SolidDropdownMenuContent, SolidDropdownMenuItem, SolidDropdownMenuTrigger } from "../../../../../components/shad-cn-ui";
 import { SolidMaterialSymbol } from "../../../../../components/common/SolidMaterialSymbol";
 import { SolidAgentMarkdown } from "../../../../../components/core/solid-agent/SolidAgentMarkdown";
@@ -7,10 +7,12 @@ import { displayNameOf } from "./displayName";
 import { estimatedTokens, insertReference, slashQuery } from "./agentEditorData";
 import { isAdminRole } from "./agentHubData";
 import { countLabel, groupLabel, toolStatusPresentation, type GroupProblem, type PickerGroup, type ToolGroupRecord } from "./toolsHubData";
+import { ConnectionField } from "./ConnectionField";
+import { CONNECTION_INPUT, connectionSettings, settingKey, type ConnectionInputProperties } from "./connectionInputs";
 import { EditorSelect, EmptyState, Reveal, Segmented, SkeletonRows } from "./EditorKit";
 
 export type EditorItem = { id: number; name?: string; title?: string; displayName?: string; description?: string; iconName?: string; key?: string; module?: { id?: number; displayName?: string }; [key: string]: any };
-export type AgentInput = { name: string; description: string; dataType: string; defaultValue?: unknown; optional: boolean };
+export type AgentInput = { name: string; description: string; dataType: string; defaultValue?: unknown; optional: boolean } & ConnectionInputProperties;
 
 export const itemLabel = (item: EditorItem) => String(item.name ?? item.displayName ?? item.key ?? "");
 const itemMatches = (item: EditorItem, query: string, nameOf = itemLabel) => `${nameOf(item)} ${item.name ?? ""} ${item.key ?? ""} ${item.description ?? ""}`.toLowerCase().includes(query);
@@ -149,15 +151,17 @@ const INPUT_TYPES: Record<string, { label: string; icon: React.ReactNode }> = {
   datetime: { label: "Date and time", icon: <Calendar size={15} /> },
   object: { label: "Object", icon: <Braces size={15} /> },
   array: { label: "List", icon: <List size={15} /> },
+  [CONNECTION_INPUT]: { label: "Connection", icon: <Link2 size={15} /> },
 };
 const displayDefault = (value: unknown) => value == null ? "" : typeof value === "string" ? value : JSON.stringify(value);
 
-export function InputsPanel({ inputs, onChange, error }: { inputs: AgentInput[]; onChange: (inputs: AgentInput[]) => void; error?: string }) {
+export function InputsPanel({ inputs, groups, onChange, error }: { inputs: AgentInput[]; groups: ToolGroupRecord[]; onChange: (inputs: AgentInput[]) => void; error?: string }) {
+  const settings = connectionSettings(groups);
   const [editing, setEditing] = React.useState<number | null>(null);
   // A failed save must show the fields that need fixing, not only the message.
   React.useEffect(() => {
     if (!error) return;
-    const incomplete = inputs.findIndex((input) => !input.name.trim() || !input.dataType);
+    const incomplete = inputs.findIndex((input) => !input.name.trim() || !input.dataType || (input.dataType === CONNECTION_INPUT && !input.fills));
     if (incomplete >= 0) setEditing(incomplete);
   }, [error]);
   const update = (index: number, patch: Partial<AgentInput>) => onChange(inputs.map((input, i) => i === index ? { ...input, ...patch } : input));
@@ -181,10 +185,12 @@ export function InputsPanel({ inputs, onChange, error }: { inputs: AgentInput[];
         </button>
         <Reveal open={open}><div className="agent-ed__row-form">
           <EditorField label="Name" required><input className="agent-ed__input agent-ed__input--mono" autoFocus={!input.name} value={input.name} placeholder="application_ids" onChange={(event) => update(index, { name: event.target.value })} /></EditorField>
-          <EditorField label="Type"><EditorSelect label="Type" value={input.dataType} onChange={(dataType) => update(index, { dataType })}
+          <EditorField label="Type"><EditorSelect label="Type" value={input.dataType} onChange={(dataType) => update(index, { dataType, providerCode: undefined, fills: undefined,
+            access: dataType === CONNECTION_INPUT ? "read" : undefined, ...(CONNECTION_INPUT === dataType || CONNECTION_INPUT === input.dataType ? { defaultValue: null } : {}) })}
             options={Object.entries(INPUT_TYPES).map(([value, option]) => ({ value, label: option.label }))} /></EditorField>
           <EditorField label="Description"><input className="agent-ed__input" value={input.description} placeholder="The customer to help" onChange={(event) => update(index, { description: event.target.value })} /></EditorField>
-          <EditorField label="Default value"><input className="agent-ed__input" value={fallback} placeholder="None" onChange={(event) => update(index, { defaultValue: event.target.value })} /></EditorField>
+          {input.dataType === CONNECTION_INPUT ? <ConnectionInputFields input={input} settings={settings} onChange={(patch) => update(index, patch)} />
+            : <EditorField label="Default value"><input className="agent-ed__input" value={fallback} placeholder="None" onChange={(event) => update(index, { defaultValue: event.target.value })} /></EditorField>}
           <div className="agent-ed__row-form-foot">
             <span className="agent-ed__switch-field"><EditorSwitch checked={!input.optional} label={`Require ${name}`} onChange={(required) => update(index, { optional: !required })} /><span className="agent-hub__hint">Required</span></span>
             <button type="button" className="agent-hub__btn agent-hub__btn--danger agent-hub__btn--sm" onClick={() => { onChange(inputs.filter((_, i) => i !== index)); setEditing(null); }}><Trash2 size={13} />Remove input</button>
@@ -196,24 +202,45 @@ export function InputsPanel({ inputs, onChange, error }: { inputs: AgentInput[];
   </>;
 }
 
+/** The user picks a connection for each chat. It replaces the shared one in the settings of a tool group. */
+function ConnectionInputFields({ input, settings, onChange }: { input: AgentInput; settings: ReturnType<typeof connectionSettings>; onChange: (patch: Partial<AgentInput>) => void }) {
+  const chosen = settingKey(input.fills);
+  // A setting that was removed or renamed stays readable.
+  const options = chosen && !settings.some((setting) => setting.value === chosen)
+    ? [{ value: chosen, label: `${input.fills!.toolGroup}: ${input.fills!.setting} (not found)` }, ...settings] : settings;
+  return <>
+    <EditorField label="Tool group setting it fills" required hint={settings.length ? "The tools of this group then use the connection the user picks." : "No tool group has a connection setting yet."}>
+      <EditorSelect label="Tool group setting it fills" value={chosen} disabled={!options.length} options={options}
+        onChange={(value) => { const setting = settings.find((item) => item.value === value); if (setting) onChange({ fills: setting.fills, providerCode: setting.providerCode, defaultValue: null }); }} />
+    </EditorField>
+    <EditorField label="Access the agent needs" hint="Users can pick only connections where they have this access.">
+      <EditorSelect label="Access the agent needs" value={input.access ?? "read"} onChange={(access) => onChange({ access: access as "read" | "write" })}
+        options={[{ value: "read", label: "Read" }, { value: "write", label: "Read and make changes" }]} />
+    </EditorField>
+    {input.providerCode && <ConnectionField field={{ name: "defaultValue", displayName: "Default connection", providerCode: input.providerCode, description: "Selected in advance, and used by jobs and MCP clients that name none." }}
+      value={typeof input.defaultValue === "string" ? input.defaultValue : ""} disabled={false} onChange={(defaultValue) => onChange({ defaultValue: defaultValue || null })} />}
+  </>;
+}
+
 /** Tells what a tool group still needs before this agent can use its tools. */
 export function GroupProblemNotices({ problems, availableSecretKeys, onLink, onConfigure, manageUrl }: {
   problems: GroupProblem[]; availableSecretKeys: string[]; onLink: (secretKeys: string[]) => void; onConfigure: (group: ToolGroupRecord) => void; manageUrl: string;
 }) {
   const keyList = (keys: string[]) => keys.map((key, index) => <React.Fragment key={key}>{index > 0 && ", "}<span className="agent-ed__mono-name">{key}</span></React.Fragment>);
-  return <>{problems.map(({ group, missingSecrets, needsSetup }) => {
+  return <>{problems.map(({ group, missingSecrets, needsSetup, needsConnections }) => {
     const linkable = missingSecrets.filter((key) => availableSecretKeys.includes(key));
     const unavailable = missingSecrets.filter((key) => !availableSecretKeys.includes(key));
     const name = groupLabel(group);
     return <div className="agent-ed__callout agent-ed__callout--titled is-warn" role="status" key={group.id}><KeyRound size={14} aria-hidden="true" />
       <div className="agent-ed__row-copy">
-        <span className="agent-ed__callout-title">{missingSecrets.length ? `${name} needs ${countLabel(missingSecrets.length, "secret")} this agent cannot use yet` : `${name} is not set up yet`}</span>
+        <span className="agent-ed__callout-title">{missingSecrets.length ? `${name} needs ${countLabel(missingSecrets.length, "secret")} this agent cannot use yet` : needsSetup ? `${name} is not set up yet` : `${name} has no connection`}</span>
         {linkable.length > 0 && <span>Link {keyList(linkable)} to use its tools. All tools of this agent can then read {linkable.length === 1 ? "it" : "them"}.</span>}
         {unavailable.length > 0 && <span>{keyList(unavailable)} cannot be linked. Check that {unavailable.length === 1 ? "it exists" : "they exist"} in <a href={manageUrl} target="_blank" rel="noopener noreferrer">Secrets</a>.</span>}
         {needsSetup && <span>Fill in and save the settings of the tool group, or its tools may fail.</span>}
+        {!needsSetup && needsConnections.length > 0 && <span>Choose a shared connection in the configuration of the tool group, or add an input of type Connection to this agent so that users pick one.</span>}
       </div>
       {linkable.length > 0 && <button type="button" className="agent-hub__btn agent-hub__btn--sm" onClick={() => onLink(linkable)}>Link {linkable.length === 1 ? "secret" : `${linkable.length} secrets`}</button>}
-      {needsSetup && <button type="button" className="agent-hub__btn agent-hub__btn--sm" aria-haspopup="dialog" onClick={() => onConfigure(group)}>Configuration</button>}
+      {(needsSetup || needsConnections.length > 0) && <button type="button" className="agent-hub__btn agent-hub__btn--sm" aria-haspopup="dialog" onClick={() => onConfigure(group)}>Configuration</button>}
     </div>;
   })}</>;
 }

@@ -60,6 +60,10 @@ export const TOOLS_HUB_SAMPLE_PROMPTS: { label: string; icon: string; prompt: st
 ];
 
 export const isBuiltInTool = (tool: Pick<ToolRecord, "type">) => tool.type === "solidx";
+/** Whether the group came with SolidX. The agent manager resets it when it starts, so only its values can be changed. */
+export const isBuiltInGroup = (group: { tools?: Pick<ToolRecord, "type">[] }) => (group.tools ?? []).some(isBuiltInTool);
+/** The ids of the groups that came with SolidX. */
+export const BUILT_IN_GROUPS_QUERY = "offset=0&limit=1000&fields[0]=id&filters[tools][type][$eq]=solidx";
 export const groupLabel = (group: Pick<ToolGroupRecord, "title" | "name">) => {
   const title = group.title?.trim();
   // Groups made along with a tool used to get its technical name as their title.
@@ -174,14 +178,16 @@ export function toolGroupPicker(groups: ToolGroupWithTools[]): { groupOf: (tool:
   };
 }
 
-export type GroupProblem = { group: ToolGroupRecord; toolIds: number[]; missingSecrets: string[]; needsSetup: boolean };
+export type GroupProblem = { group: ToolGroupRecord; toolIds: number[]; missingSecrets: string[]; needsSetup: boolean; needsConnections: string[] };
 
-/** What stops an agent's tools from working: secrets of their group it cannot use, or group settings nobody filled in. */
-export function agentGroupProblems(groups: ToolGroupWithTools[], toolIds: number[], linkedSecretKeys: string[]): GroupProblem[] {
+/** What stops an agent's tools from working: secrets of their group it cannot use, group settings nobody filled in, or no
+ * connection. `connectionsMissing` names the connection settings of a group that neither the group nor the agent fills. */
+export function agentGroupProblems(groups: ToolGroupWithTools[], toolIds: number[], linkedSecretKeys: string[], connectionsMissing: (group: ToolGroupRecord) => string[] = () => []): GroupProblem[] {
   return groups.map((group) => ({
     group, toolIds: (group.tools ?? []).map((tool) => tool.id).filter((id) => toolIds.includes(id)),
     missingSecrets: groupSecretKeys(group).filter((key) => !linkedSecretKeys.includes(key)), needsSetup: groupSetup(group) === "needs-setup",
-  })).filter((problem) => problem.toolIds.length && (problem.missingSecrets.length || problem.needsSetup));
+    needsConnections: connectionsMissing(group),
+  })).filter((problem) => problem.toolIds.length && (problem.missingSecrets.length || problem.needsSetup || problem.needsConnections.length));
 }
 
 /** A valid environment variable name for a secret key, e.g. "jira-token" becomes "jira_token". */
