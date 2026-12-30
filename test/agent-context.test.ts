@@ -25,6 +25,33 @@ const compacted = {
     archived_items: 4, context_window: 20_000, trigger_tokens: 15_000, step: 7,
 };
 
+describe("connections of a chat", () => {
+    const mail = { input: "mailbox", providerCode: "google", name: "My mail", externalAccountName: "me@acme.test" };
+
+    it("shows what the chat was started with, also when it is opened again", () => {
+        const state = createThreadState();
+        applyAgentEvent(state, frame("InputsResolved", { inputs: {}, connections: [mail] }));
+        assert.deepEqual(state.connections, [mail]);
+        const reopened = createThreadState();
+        applyAgentEvent(reopened, frame("session_started", {}, { connections: [mail] }));
+        assert.deepEqual(reopened.connections, [mail]);
+        applyAgentEvent(reopened, frame("session_started")); // an older agent does not say
+        assert.deepEqual(reopened.connections, [mail]);
+    });
+
+    it("asks again each time an input is missing, but not because of old history", () => {
+        const state = createThreadState();
+        applyAgentEvent(state, frame("InputsMissing", { names: ["mailbox"] }), true);
+        assert.equal(state.inputRequests, 0);
+        applyAgentEvent(state, frame("InputsMissing", { names: ["mailbox"] }));
+        applyAgentEvent(state, frame("InputsMissing", { names: ["mailbox"] }));
+        assert.equal(state.inputRequests, 2);
+        applyAgentEvent(state, frame("InputsResolved", { inputs: {} }));
+        assert.equal(state.inputRequests, 0);
+        assert.equal(state.items.length, 0);
+    });
+});
+
 describe("context window usage", () => {
     it("takes the window and compaction threshold from session_started", () => {
         const state = createThreadState();

@@ -145,6 +145,9 @@
 @keyframes embedSpin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .embedSpinner { animation-duration: 1.8s; } }
 
+.chatConnections { display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; padding: 0.35rem 0.9rem; border-bottom: 1px solid var(--agent-border, #e2e8f0); color: var(--agent-muted, #64748b); font-size: 0.75rem; }
+.chatConnections span { display: inline-flex; align-items: center; gap: 0.35rem; min-width: 0; overflow-wrap: anywhere; }
+
 .inputDialogOverlay { z-index: 1300 !important; }
 .inputDialog {
   z-index: 1301 !important;
@@ -167,7 +170,7 @@
 .inputField :global(.solid-input), .inputField select, .inputField textarea { width: 100%; min-height: 2.5rem; box-sizing: border-box; padding: 0.55rem 0.7rem; border: 1px solid var(--agent-border, #e2e8f0); border-radius: 0.5rem; background: var(--agent-bg, #fff); color: var(--agent-fg, #172033); font: inherit; font-weight: 400; }
 .inputField textarea { min-height: 5rem; resize: vertical; font-family: var(--agent-mono); font-size: var(--solid-font-size-ui-control); }
 .inputField :global(.solid-input):focus-visible, .inputField select:focus, .inputField textarea:focus { outline: 2px solid color-mix(in srgb, var(--agent-primary, #722ed1) 28%, transparent); border-color: var(--agent-primary, #722ed1); }
-.inputError { margin: 0; color: var(--agent-err); font-size: 0.82rem; }
+.inputForm > .inputError { margin: 0; color: var(--agent-err); font-size: 0.82rem; }
 .inputActions { display: flex; justify-content: flex-end; gap: 0.6rem; padding-top: 0.25rem; }
 
 @media (max-width: 767px) {

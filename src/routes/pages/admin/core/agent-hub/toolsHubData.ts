@@ -164,14 +164,16 @@ export function toolGroupPicker(groups: ToolGroupWithTools[]): { groupOf: (tool:
   };
 }
 
-export type GroupProblem = { group: ToolGroupRecord; toolIds: number[]; missingSecrets: string[]; needsSetup: boolean };
+export type GroupProblem = { group: ToolGroupRecord; toolIds: number[]; missingSecrets: string[]; needsSetup: boolean; needsConnections: string[] };
 
-/** What stops an agent's tools from working: secrets of their group it cannot use, or group settings nobody filled in. */
-export function agentGroupProblems(groups: ToolGroupWithTools[], toolIds: number[], linkedSecretKeys: string[]): GroupProblem[] {
+/** What stops an agent's tools from working: secrets of their group it cannot use, group settings nobody filled in, or no
+ * connection. `connectionsMissing` names the connection settings of a group that neither the group nor the agent fills. */
+export function agentGroupProblems(groups: ToolGroupWithTools[], toolIds: number[], linkedSecretKeys: string[], connectionsMissing: (group: ToolGroupRecord) => string[] = () => []): GroupProblem[] {
   return groups.map((group) => ({
     group, toolIds: (group.tools ?? []).map((tool) => tool.id).filter((id) => toolIds.includes(id)),
     missingSecrets: groupSecretKeys(group).filter((key) => !linkedSecretKeys.includes(key)), needsSetup: groupSetup(group) === "needs-setup",
-  })).filter((problem) => problem.toolIds.length && (problem.missingSecrets.length || problem.needsSetup));
+    needsConnections: connectionsMissing(group),
+  })).filter((problem) => problem.toolIds.length && (problem.missingSecrets.length || problem.needsSetup || problem.needsConnections.length));
 }
 
 /** A valid environment variable name for a secret key, e.g. "jira-token" becomes "jira_token". */
