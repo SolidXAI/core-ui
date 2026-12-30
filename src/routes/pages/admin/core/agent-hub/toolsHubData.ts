@@ -211,7 +211,7 @@ const byText = (left?: string | null, right?: string | null) => String(left ?? "
 export const sortedByDisplayName = <T extends NamedRecord & { displayName?: string | null }>(records: T[]): T[] => [...records].sort((a, b) => byText(displayNameOf(a), displayNameOf(b)));
 export const sortedByName = <T extends NamedRecord>(records: T[]): T[] => [...records].sort((a, b) => byText(a.name, b.name));
 
-export const HUB_PAGE_SIZE = 12;
+export const HUB_PAGE_SIZE = 24;
 /** Entries of the hub's menu that are not a category. */
 export const HUB_TEAM = "team";
 export const HUB_CONFIGURED = "configured";

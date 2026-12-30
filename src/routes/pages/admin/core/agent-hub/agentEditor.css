@@ -253,9 +253,9 @@ textarea.agent-ed__input { height: auto; min-height: 76px; padding: 8px 11px; li
 .agent-ed__library-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--ah-border); }
 .agent-ed__library-head .solid-radix-dialog-title { font-size: 15px; line-height: 21px; font-weight: 600; }
 .agent-ed__library-main { display: flex; flex: 1; min-height: 0; }
-.agent-ed__library-nav { display: flex; flex: 0 0 190px; flex-direction: column; gap: 2px; padding: 16px 12px; overflow: auto; border-right: 1px solid var(--ah-border); }
+.agent-ed__library-nav { display: flex; flex: 0 0 222px; flex-direction: column; gap: 2px; padding: 16px 12px; overflow: auto; border-right: 1px solid var(--ah-border); }
 .agent-ed__library-nav .agent-hub__label { padding: 0 10px 8px; }
-.agent-ed__library-nav button { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; padding: 4px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ah-muted); font: inherit; font-size: 13px; font-weight: 500; text-align: left; cursor: pointer; }
+.agent-ed__library-nav button { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; min-height: 32px; padding: 4px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ah-muted); font: inherit; font-size: 13px; font-weight: 500; text-align: left; cursor: pointer; }
 .agent-ed__library-nav button:hover { background: var(--ah-subtle); }
 .agent-ed__library-nav button[aria-pressed="true"] { background: var(--ah-accent-soft); color: var(--ah-accent-text); }
 .agent-ed__library-nav button span { font-size: 12px; font-variant-numeric: tabular-nums; }

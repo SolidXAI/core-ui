@@ -58,7 +58,7 @@ describe("tools hub data helpers", () => {
     it("asks the API for one page of the groups that match", () => {
         const query = (filters: Partial<Parameters<typeof hubGroupsQuery>[0]>, offset = 0) =>
             qs.parse(hubGroupsQuery({ search: "", source: "all", category: "", ...filters }, offset), { depth: 10 }) as any;
-        assert.deepEqual(query({}, 12), { offset: "12", limit: "12", sort: ["title:asc"], populate: ["tools", "categories"], populateMedia: ["image"] });
+        assert.deepEqual(query({}, 12), { offset: "12", limit: "24", sort: ["title:asc"], populate: ["tools", "categories"], populateMedia: ["image"] });
         const custom = { tools: { type: { $ne: "solidx" } } };
         assert.deepEqual(query({ search: "a&b", source: "curated", category: "7" }).filters.$and, [
             { $or: [{ title: { $containsi: "a&b" } }, { name: { $containsi: "a&b" } }, { description: { $containsi: "a&b" } },
