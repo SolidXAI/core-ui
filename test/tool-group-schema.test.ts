@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 
 // The app's bundler adds file extensions; plain Node needs them added here.
-registerHooks({ resolve: (name, context, next) => next(name.startsWith("./tool") ? `${name}.ts` : name, context) });
+registerHooks({ resolve: (name, context, next) => next(name === "./displayName" || name.startsWith("./tool") ? `${name}.ts` : name, context) });
 const { canBeReadOnly, emptyRow, fieldFrom, fieldTypeLabel, keyFromLabel, rowErrors, rowFrom, withoutOption, withoutRow, withOption, withReadOnly, withType } = await import("../src/routes/pages/admin/core/agent-hub/toolGroupSchema.ts");
 
 const fields = [

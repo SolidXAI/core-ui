@@ -1,31 +1,8 @@
 /* Tools hub. Uses the .agent-hub tokens and primitives from agentHub.css and agentEditor.css. */
-.agent-hub.tools-hub { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; container-type: inline-size; background: var(--ah-bg); }
-.tools-hub__rail { display: flex; flex: 0 0 200px; flex-direction: column; gap: 2px; padding: 22px 12px; overflow-y: auto; border-right: 1px solid var(--ah-border); background: var(--ah-card); }
-.tools-hub__rail .agent-hub__label { padding: 0 10px 8px; }
-.tools-hub__rail .agent-hub__divider { flex: none; margin: 10px; }
-.tools-hub__rail button, .tools-hub__rail a { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; padding: 4px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--ah-muted); font: inherit; font-size: 13px; line-height: 18px; font-weight: 550; text-align: left; text-decoration: none; cursor: pointer; transition: background-color 120ms var(--ah-ease), color 120ms var(--ah-ease); }
-.tools-hub__rail button:hover, .tools-hub__rail a:hover { background: var(--ah-subtle); color: var(--ah-text); }
-.tools-hub__rail button[aria-pressed="true"] { background: var(--ah-subtle-2); color: var(--ah-text); }
-.tools-hub__rail small { color: var(--ah-muted); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.tools-hub__rail button:focus-visible, .tools-hub__rail a:focus-visible, .tools-hub__card:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ah-ring); }
-.tools-hub__main { flex: 1; min-width: 0; overflow-y: auto; }
-.tools-hub__page { display: flex; flex-direction: column; gap: 20px; max-width: 1280px; margin: 0 auto; padding: 22px 28px 40px; }
-.tools-hub__search { flex: 1 1 240px; width: auto; }
-.tools-hub__section { display: flex; flex-direction: column; gap: 10px; }
-.tools-hub__section.is-busy .tools-hub__grid { opacity: .6; }
-.tools-hub__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 12px; }
-.tools-hub__card { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 16px; color: var(--ah-text); font: inherit; text-align: left; cursor: pointer; transition: border-color 120ms var(--ah-ease), box-shadow 120ms var(--ah-ease); }
-.tools-hub__card:hover { border-color: var(--ah-border-strong); }
-.tools-hub__card.is-selected { border-color: var(--ah-accent); box-shadow: 0 0 0 3px var(--ah-ring); }
-.tools-hub__card-copy { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
-.tools-hub__card-copy b { overflow: hidden; font-size: 14px; line-height: 20px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.tools-hub__card-copy .agent-ed__mono-name { font-size: 13px; }
-.tools-hub__card-copy .agent-hub__meta, .tools-hub__clip { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .tools-hub__tags { gap: 6px; }
-.tools-hub__card-skeleton { height: 148px; border-radius: 12px; }
 
 /* Open group */
-.tools-hub__panel { display: flex; flex: 0 0 340px; flex-direction: column; min-height: 0; overflow-y: auto; border-left: 1px solid var(--ah-border); background: var(--ah-card); }
+.tools-hub__panel { display: flex; flex: 0 0 340px; flex-direction: column; min-height: 0; overflow-y: auto; border-left: 1px solid var(--ah-border); background: var(--ah-card); animation: agent-ed-slide 180ms var(--ah-ease) backwards; }
 .tools-hub__panel-head { display: flex; flex: none; flex-direction: column; gap: 14px; padding: 20px; border-bottom: 1px solid var(--ah-border); }
 .tools-hub__panel-title { display: flex; align-items: center; gap: 12px; }
 .tools-hub__panel-title .agent-ed__icon-btn { align-self: flex-start; }
@@ -46,10 +23,6 @@
 @container (max-width: 1099px) {
   .tools-hub__panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 20; width: min(360px, 100%); box-shadow: var(--ah-shadow-lg); }
 }
-@container (max-width: 719px) {
-  .tools-hub__rail { display: none; }
-  .tools-hub__page { padding: 16px; }
-}
 
 /* Tool page: chat, then the code with a drawer for checks below it */
 .tool-studio__pill { margin-left: 6px; }
@@ -61,6 +34,9 @@
 .tool-studio__code { display: flex; flex: 999 1 440px; flex-direction: column; min-width: 0; min-height: 0; }
 .tool-studio__bar { display: flex; flex: none; align-items: center; height: 44px; padding: 0 16px; border-bottom: 1px solid var(--ah-border); background: var(--ah-card); }
 .tool-studio__bar .agent-ed__tabs { align-self: stretch; }
+/* In a narrow pane the names matter more than the icons. */
+.tool-studio__bar { container-type: inline-size; }
+@container (max-width: 639px) { .tool-studio__bar .agent-ed__tab-icon { display: none; } }
 .tool-studio--in-group { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
 .tool-studio__editor { flex: 1; min-height: 0; padding: 12px 16px 16px; }
 .tool-studio__editor .tool-studio__monaco { box-sizing: border-box; height: 100%; border-color: var(--ah-border) !important; }

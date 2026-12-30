@@ -22,6 +22,7 @@ import { EditorModal, EditorSelect, PageTopBar, RemovableIcon, Segmented, Spinne
 import {
   formatMarkdown, isBuiltInSkill, skillIdFromPath, skillPath, SKILLS_HUB_PATH, textSize, type MarkdownFormat, type SkillRecord,
 } from "./skillsHubData";
+import { displayNameOf, displayNameToSave, nameFromTechnical } from "./displayName";
 import { FRESH } from "./freshOnOpen";
 import { agentsFromLinks, countLabel, recordFrom } from "./toolsHubData";
 import { useDraftChat, useDraftScreenKey, useLaunchPrompt } from "./useDraftChat";
@@ -47,12 +48,12 @@ type FormState = ReturnType<typeof formFrom>;
 
 function formFrom(skill?: SkillRecord) {
   return {
-    name: skill?.name ?? "", description: skill?.description ?? "", iconName: skill?.iconName ?? "", body: skill?.body ?? "",
+    name: skill?.name ?? "", displayName: skill?.displayName ?? "", description: skill?.description ?? "", iconName: skill?.iconName ?? "", body: skill?.body ?? "",
     type: skill?.type ?? "custom", module: agentHubModuleFrom(skill?.module), tags: agentHubTagsFrom(skill?.tags),
   };
 }
 const formKey = (form: FormState) => JSON.stringify([
-  form.name, form.description, form.iconName, form.body, form.type, form.module?.id ?? null, form.tags.map((tag) => tag.id).sort(),
+  form.name, form.displayName, form.description, form.iconName, form.body, form.type, form.module?.id ?? null, form.tags.map((tag) => tag.id).sort(),
 ]);
 
 /** Formats the selection in the editor and keeps it selected. */
@@ -150,6 +151,10 @@ function SkillScreen({ id, onDrafted }: { id: string; onDrafted: (skillId: numbe
   const loading = !isNew && !skill && !detail.isError;
   const readOnly = builtIn || loading || detail.isError || busy !== null;
   const blocked = readOnly || working || creatingTag || !agentsKnown;
+  // Built-in skills can be renamed too: a display name changes nothing for agents.
+  const renamesOnly = Boolean(skillId) && dirty && formKey({ ...form, displayName: saved.displayName }) === formKey(saved);
+  const nameLocked = loading || detail.isError || busy !== null;
+  const saveBlocked = renamesOnly ? nameLocked || working : blocked;
   const waitHint = working ? "Wait for Ozzy to finish" : undefined;
   const size = textSize(form.body);
   const errors = {
@@ -164,19 +169,19 @@ function SkillScreen({ id, onDrafted }: { id: string; onDrafted: (skillId: numbe
     setBusy("save");
     try {
       // The API trims these too, so the form has to hold the same text after saving.
-      const written = { ...form, name: form.name.trim(), description: form.description.trim(), body: form.body.trim() };
+      const written = { ...form, name: form.name.trim(), displayName: displayNameToSave(form.displayName, form.name) ?? "", description: form.description.trim(), body: form.body.trim() };
       const payload = {
-        name: written.name, description: written.description, body: written.body, type: written.type, iconName: written.iconName || null,
+        name: written.name, displayName: written.displayName || null, description: written.description, body: written.body, type: written.type, iconName: written.iconName || null,
         ...agentHubTagsPayload(written.tags), ...agentHubModulePayload(written.module),
       };
       const savedId = skillId ?? recordFrom(await solidPost("/agent-skill-registry", payload))?.id;
       if (!savedId) throw new Error("The skill was saved but could not be opened. Open it from the Skills list.");
-      if (skillId) await solidPatch(`/agent-skill-registry/${skillId}`, payload);
+      if (skillId) await solidPatch(`/agent-skill-registry/${skillId}`, renamesOnly ? { displayName: payload.displayName } : payload);
       setSaved(written);
       setForm(written);
       setShowErrors(false);
       dispatch(skillApi.util.invalidateTags([{ type: "agentSkillRegistry", id: "LIST" }]));
-      dispatch(showToast({ severity: "success", summary: "Skill saved", detail: `${written.name} was saved.` }));
+      dispatch(showToast({ severity: "success", summary: "Skill saved", detail: `${displayNameOf(written)} was saved.` }));
       if (skillId) {
         refetchSkill();
         void links.refetch();
@@ -192,12 +197,12 @@ function SkillScreen({ id, onDrafted }: { id: string; onDrafted: (skillId: numbe
     }
   };
   const requestSave = () => {
-    const problems = Object.values(errors).filter(Boolean);
+    const problems = renamesOnly ? [] : Object.values(errors).filter(Boolean);
     if (problems.length) {
       setShowErrors(true);
       setHistoryOpen(false);
       dispatch(showToast({ severity: "error", summary: "Something is missing", detail: problems.join(" ") }));
-    } else if (liveAgents.length) setConfirm("save");
+    } else if (liveAgents.length && !renamesOnly) setConfirm("save");
     else void save();
   };
   const discard = () => { setForm(outdated && latest ? latest : saved); if (outdated && latest) setSaved(latest); setShowErrors(false); };
@@ -223,7 +228,7 @@ function SkillScreen({ id, onDrafted }: { id: string; onDrafted: (skillId: numbe
     try {
       await solidDelete(`/agent-skill-registry/${skill.id}`);
       dispatch(skillApi.util.invalidateTags([{ type: "agentSkillRegistry", id: "LIST" }]));
-      dispatch(showToast({ severity: "success", summary: "Skill deleted", detail: `${skill.name} was deleted.` }));
+      dispatch(showToast({ severity: "success", summary: "Skill deleted", detail: `${displayNameOf(skill)} was deleted.` }));
       navigate(SKILLS_HUB_PATH, { replace: true, state: null });
     } catch (error) {
       dispatch(showToast({ severity: "error", summary: "Skill not deleted", detail: errorMessage(error) }));
@@ -235,7 +240,7 @@ function SkillScreen({ id, onDrafted }: { id: string; onDrafted: (skillId: numbe
     return <main className="agent-hub agent-hub-page"><div className="agent-hub__empty" role="alert">This skill link is not valid. <Link to={SKILLS_HUB_PATH}>Back to skills</Link></div></main>;
   }
 
-  const title = form.name.trim() || (loading ? "Loading…" : isNew ? "New skill" : "Skill");
+  const title = displayNameOf(form) || (loading ? "Loading…" : isNew ? "New skill" : "Skill");
   const agentNames = (list: typeof agents) => list.map((agent) => agent.title?.trim() || agent.name).join(", ");
 
   const details = <aside className="skill-page__details" aria-label="Skill details">
@@ -250,7 +255,13 @@ function SkillScreen({ id, onDrafted }: { id: string; onDrafted: (skillId: numbe
           </RemovableIcon>
           {!readOnly && <SolidIconPicker removable={false} value={form.iconName} onChange={(iconName: string) => set({ iconName })} />}
         </div>
-        <EditorField label="Name" required error={shownError("name")}>
+        <EditorField label="Display name" hint="What people see. Leave it empty to use the technical name.">
+          <input
+            className="agent-ed__input" value={form.displayName} disabled={nameLocked} placeholder={nameFromTechnical(form.name) || "Application Review"}
+            onChange={(event) => set({ displayName: event.target.value })}
+          />
+        </EditorField>
+        <EditorField label="Technical name" required hint="Agents and other skills use this." error={shownError("name")}>
           <input
             className="agent-ed__input agent-ed__input--mono" value={form.name} disabled={readOnly} placeholder="application_review"
             aria-invalid={Boolean(shownError("name"))} onChange={(event) => set({ name: event.target.value })}
@@ -346,12 +357,13 @@ function SkillScreen({ id, onDrafted }: { id: string; onDrafted: (skillId: numbe
     </PageTopBar>
     <header className="tool-studio__head">
       <span className="agent-hub__icon-tile agent-hub__icon-tile--sm" aria-hidden="true"><SolidMaterialSymbol name={form.iconName.trim() || "menu_book"} size={16} /></span>
-      <b className={form.name.trim() ? "agent-ed__mono-name" : undefined}>{title}</b>
+      <b className="agent-ed__clip" title={form.name.trim() || undefined}>{title}</b>
       <div className="agent-hub__row tool-studio__actions">
-        {builtIn ? <span className="agent-hub__tag">Built-in, read only</span> : <>
+        {builtIn && <span className="agent-hub__tag" title="You can change its display name">Built-in, read only</span>}
+        {(!builtIn || dirty) && <>
           {dirty && <button type="button" className="agent-hub__btn agent-hub__btn--ghost agent-hub__btn--sm" disabled={busy !== null} onClick={discard}>Discard</button>}
           <button
-            type="button" className="agent-hub__btn agent-hub__btn--primary agent-hub__btn--sm" disabled={blocked || !dirty}
+            type="button" className="agent-hub__btn agent-hub__btn--primary agent-hub__btn--sm" disabled={saveBlocked || !dirty}
             aria-busy={busy === "save"} title={waitHint} onClick={requestSave}
           >
             {busy === "save" && <Spinner />}{busy === "save" ? "Saving…" : "Save"}
@@ -391,7 +403,7 @@ function SkillScreen({ id, onDrafted }: { id: string; onDrafted: (skillId: numbe
     </div>
 
     {addingToAgent && skill && (agentLibrary.data || agentLibrary.isError) && <AddItemsDialog
-      noun="agent" title={`Add ${skill.name} to agents`} options={agentOptions} linkedIds={agents.map((agent) => agent.id)}
+      noun="agent" title={`Add ${displayNameOf(skill)} to agents`} options={agentOptions} linkedIds={agents.map((agent) => agent.id)}
       meta={agentLibrary.isError ? "Agents could not be loaded. Refresh to try again." : "Live agents go back to draft until you publish them again."}
       groupOf={(agent) => agentStatusPresentation(agent.status).label} onRefresh={() => void agentLibrary.refetch()}
       onClose={() => setAddingToAgent(false)} onConfirm={(ids) => void addToAgents(ids)}
@@ -403,7 +415,7 @@ function SkillScreen({ id, onDrafted }: { id: string; onDrafted: (skillId: numbe
         <button type="button" className="agent-hub__btn agent-hub__btn--danger" onClick={() => { setLeave(null); leave?.(); }}>Discard and leave</button>
       </>}
     >
-      <p className="agent-ed__modal-text">{isNew ? "This new skill" : <b>{saved.name}</b>} has changes you have not saved.</p>
+      <p className="agent-ed__modal-text">{isNew ? "This new skill" : <b>{displayNameOf(saved)}</b>} has changes you have not saved.</p>
     </EditorModal>
     <EditorModal
       open={confirm === "save"} title="Save these changes?" onClose={() => setConfirm(null)}
@@ -415,7 +427,7 @@ function SkillScreen({ id, onDrafted }: { id: string; onDrafted: (skillId: numbe
       <p className="agent-ed__modal-text">Live agents that use this skill go back to draft until you publish them again: <b>{agentNames(liveAgents)}</b>.</p>
     </EditorModal>
     {skill && <EditorModal
-      open={confirm === "delete"} title={`Delete ${skill.name}?`} onClose={() => { if (!busy) setConfirm(null); }}
+      open={confirm === "delete"} title={`Delete ${displayNameOf(skill)}?`} onClose={() => { if (!busy) setConfirm(null); }}
       footer={<>
         <button type="button" className="agent-hub__btn agent-hub__btn--ghost" disabled={busy !== null} onClick={() => setConfirm(null)}>Cancel</button>
         <button type="button" className="agent-hub__btn agent-hub__btn--danger" disabled={busy !== null} aria-busy={busy === "delete"} onClick={() => void deleteSkill()}>

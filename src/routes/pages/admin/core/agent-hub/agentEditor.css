@@ -27,6 +27,9 @@
 .agent-ed__tab:hover::before { background: var(--ah-subtle-2); }
 .agent-ed__tab:focus-visible { outline: none; }
 .agent-ed__tab:focus-visible::before { box-shadow: inset 0 0 0 2px var(--ah-accent); }
+.agent-ed__tab-icon { display: inline-flex; flex: none; color: var(--ah-faint); transition: color 120ms var(--ah-ease); }
+.agent-ed__tab:hover .agent-ed__tab-icon { color: var(--ah-text); }
+.agent-ed__tab[aria-selected="true"] .agent-ed__tab-icon { color: var(--ah-accent); }
 .agent-ed__tabs-ink { position: absolute; bottom: 0; left: 0; height: 2px; border-radius: 2px; background: var(--ah-accent); pointer-events: none; transition: transform 260ms var(--ah-ease), width 260ms var(--ah-ease); }
 .agent-ed__problem { flex: none; width: 7px; height: 7px; border-radius: 999px; background: var(--ah-err); }
 .agent-ed__count { height: 18px; padding: 0 6px; border-radius: 999px; background: var(--ah-subtle-2); color: var(--ah-muted); font-size: 11px; line-height: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -72,6 +75,7 @@ a.agent-hub__btn { text-decoration: none; }
 .agent-ed__seg button { position: relative; z-index: 1; height: 26px; padding: 0 11px; border: 0; border-radius: 6px; background: transparent; color: var(--ah-muted); font: inherit; font-size: 12.5px; line-height: 1; font-weight: 500; white-space: nowrap; cursor: pointer; transition: color 180ms var(--ah-ease); }
 .agent-ed__seg button:hover:not(:disabled), .agent-ed__seg button[aria-pressed="true"] { color: var(--ah-text); }
 .agent-ed__seg button[aria-pressed="true"] { font-weight: 550; }
+.agent-ed__seg-count { margin-left: 6px; color: var(--ah-muted); font-weight: 500; font-variant-numeric: tabular-nums; }
 .agent-ed__seg button:disabled { cursor: not-allowed; opacity: .6; }
 .agent-ed__seg button:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ah-ring); }
 .agent-ed__seg-thumb { position: absolute; top: 2px; bottom: 2px; left: 0; border-radius: 6px; background: var(--ah-card); box-shadow: 0 0 0 1px var(--ah-border-strong), 0 1px 2px rgba(16, 16, 24, .06); transition: transform 180ms var(--ah-ease), width 180ms var(--ah-ease); }
@@ -328,6 +332,8 @@ textarea.agent-ed__input { height: auto; min-height: 76px; padding: 8px 11px; li
 @media (max-width: 999px) {
   .agent-ed__dock:not(.is-maximized) { position: absolute; top: 0; right: 0; bottom: 0; z-index: 20; max-width: 100%; box-shadow: var(--ah-shadow-lg); }
 }
+/* One row holds the name, areas and actions; the area names come before their icons. */
+@container (min-width: 861px) and (max-width: 1180px) { .agent-ed__top .agent-ed__tab-icon { display: none; } }
 @container (max-width: 860px) {
   .agent-ed__top { flex-wrap: wrap; padding: 0 16px 0 12px; }
   .agent-ed__top > :not(.agent-ed__tabs) { margin-top: 10px; }
@@ -351,6 +357,9 @@ textarea.agent-ed__input { height: auto; min-height: 76px; padding: 8px 11px; li
 @media (prefers-reduced-motion: reduce) {
   .agent-hub *, .agent-hub *::before, .agent-hub *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
 }
+
+/* Hub cards while loading */
+.agent-ed__card-skeleton { display: flex; flex-direction: column; gap: 12px; min-height: 148px; padding: 16px; }
 
 /* The checks a tool goes through before it is published */
 .tool-check-list { border: 1px solid var(--ah-border); border-radius: 12px; background: var(--ah-card); }

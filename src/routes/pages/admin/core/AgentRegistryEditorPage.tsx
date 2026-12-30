@@ -1,5 +1,7 @@
 import React from "react";
-import { Archive, Check, ChevronLeft, Cpu, Ellipsis, FlaskConical, History, ListChecks, Pencil, RefreshCw, Rocket, Trash2, TriangleAlert, Zap } from "lucide-react";
+import {
+  Activity, Archive, BookOpen, Brain, Check, ChevronLeft, Cpu, Database, Ellipsis, FileText, FlaskConical, Gauge, GitBranch, Hammer, History, KeyRound, ListChecks, MessagesSquare, Pencil, Radio, RefreshCw, Rocket, Server, Settings, SlidersHorizontal, TextCursorInput, Trash2, TriangleAlert, Users, Wrench, Zap,
+} from "lucide-react";
 import { useDispatch } from "react-redux";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { createSolidEntityApi } from "../../../../redux/api/solidEntityApi";
@@ -18,6 +20,7 @@ import { AgentHubTagsField, agentHubTagsFrom, agentHubTagsPayload, type AgentHub
 import { AgentHubModuleField, agentHubModuleFrom, agentHubModulePayload, type AgentHubModule } from "./AgentHubModuleField";
 import { AccessPanel, AddItemsDialog, ChannelsPanel, EditorField, EditorSwitch, GroupProblemNotices, InputsPanel, InstructionsPanel, itemLabel, KnowledgePanel, MemoryPanel, ResourcePanel, resourceTypeLabel, SecretsPanel, SectionHead } from "./agent-hub/AgentEditorParts";
 import { BackLink, CardHead, EditorModal, EditorSelect, EditorTabs, EmptyState, InfoTip, RemovableIcon, SkeletonRows, Spinner, useLeaveGuard } from "./agent-hub/EditorKit";
+import { displayNameOf } from "./agent-hub/displayName";
 import { AgentSessionsTable } from "./agent-hub/AgentSessionsTable";
 import { AgentTestDock } from "./agent-hub/AgentTestDock";
 import { AGENT_HUB_PATH, agentStatusPresentation, assignableRoles, isAdminRole } from "./agent-hub/agentHubData";
@@ -195,7 +198,7 @@ const agentRoleApi = createSolidEntityApi("agentRole");
 const agentSecretApi = createSolidEntityApi("agentSecret");
 const jobApi = createSolidEntityApi("agentJob");
 
-const skillFields = ["id", "name", "iconName", "description", "type"];
+const skillFields = ["id", "name", "displayName", "iconName", "description", "type"];
 const toolFields = [...skillFields, "status", "lastLoadError"];
 
 function fieldsQuery(fields: string[]): string {
@@ -317,7 +320,7 @@ function ResourcePreviewDialog({ item, kind, onClose }: { item: Item; kind: "ski
   const record = recordFrom(currentData);
   const content = record?.[field] ?? "";
 
-  return <SolidDialog open onOpenChange={(open) => { if (!open) onClose(); }} header={item.name ?? `View ${kind}`}
+  return <SolidDialog open onOpenChange={(open) => { if (!open) onClose(); }} header={displayNameOf(item) || `View ${kind}`}
     style={{ width: "min(64rem, 94vw)", maxWidth: "94vw" }}>
     <SolidDialogBody className="agent-editor__resource-preview-body">
       {isFetching ? <div className="agent-editor__empty" role="status">Loading {kind}…</div>
@@ -1033,41 +1036,41 @@ export function AgentRegistryEditorPage() {
   </>;
 
   // Areas, each with its own sections. `wide` sections hold tables and use the full width.
-  type EditorSection = { value: string; label: string; count?: number; errorKeys?: string[]; adminOnly?: boolean; needsRecord?: boolean; wide?: boolean; content: () => React.ReactNode };
-  type EditorArea = { value: string; label: string; sections: EditorSection[] };
+  type EditorSection = { value: string; label: string; icon?: React.ReactNode; count?: number; errorKeys?: string[]; adminOnly?: boolean; needsRecord?: boolean; wide?: boolean; content: () => React.ReactNode };
+  type EditorArea = { value: string; label: string; icon: React.ReactNode; sections: EditorSection[] };
   const areas: EditorArea[] = [
-    { value: "build", label: "Build", sections: [
-      { value: "instructions", label: "Instructions", errorKeys: ["systemPrompt"], content: () => instructionsSection },
-      { value: "inputs", label: "Inputs", errorKeys: ["inputs"], count: inputs.length, content: () => <InputsPanel inputs={inputs} error={errors.inputs} onChange={(next) => { setInputs(next); markError("inputs"); }} /> },
-      { value: "tools", label: "Tools", count: toolIds.length, content: () => toolsSection },
-      { value: "skills", label: "Skills", count: skillIds.length, content: () => skillsSection },
-      { value: "knowledge", label: "Knowledge", content: () => <KnowledgePanel /> },
-      { value: "model", label: "Model", errorKeys: ["reasoningModelKey", "fastModelKey", ...generationFields.map(([key]) => key)], content: () => modelsSection },
-      { value: "memory", label: "Memory", content: () => <MemoryPanel /> },
+    { value: "build", label: "Build", icon: <Hammer size={14} />, sections: [
+      { value: "instructions", label: "Instructions", icon: <FileText size={14} />, errorKeys: ["systemPrompt"], content: () => instructionsSection },
+      { value: "inputs", label: "Inputs", icon: <TextCursorInput size={14} />, errorKeys: ["inputs"], count: inputs.length, content: () => <InputsPanel inputs={inputs} error={errors.inputs} onChange={(next) => { setInputs(next); markError("inputs"); }} /> },
+      { value: "tools", label: "Tools", icon: <Wrench size={14} />, count: toolIds.length, content: () => toolsSection },
+      { value: "skills", label: "Skills", icon: <BookOpen size={14} />, count: skillIds.length, content: () => skillsSection },
+      { value: "knowledge", label: "Knowledge", icon: <Database size={14} />, content: () => <KnowledgePanel /> },
+      { value: "model", label: "Model", icon: <Cpu size={14} />, errorKeys: ["reasoningModelKey", "fastModelKey", ...generationFields.map(([key]) => key)], content: () => modelsSection },
+      { value: "memory", label: "Memory", icon: <Brain size={14} />, content: () => <MemoryPanel /> },
     ] },
-    { value: "channels", label: "Channels", sections: [
+    { value: "channels", label: "Channels", icon: <Radio size={14} />, sections: [
       { value: "embedding", label: "Channels", adminOnly: true, needsRecord: true, wide: true, content: () => !record?.id ? null : webChatOpen ? <>
         <BackLink label="All channels" onClick={() => setWebChatOpen(false)} />
         <AgentEmbeddingPanel agentId={record.id} fields={parseInputs(record.requiredInputs)} active={record.status === "active"}
           hubUrl={String(getSettingsMap(settings).solidxAgentHubBackendUrl ?? "")} /></>
         : <ChannelsPanel agentName={displayTitle} active={agentStatus === "active"} webhookUrl={webhookUrl.trim()} onOpenWebChat={() => setWebChatOpen(true)} onOpenWebhook={() => setTab("settings.limits")} /> },
     ] },
-    { value: "sessions", label: "Sessions", sections: [
-      { value: "sessions", label: "Sessions", adminOnly: true, needsRecord: true, wide: true, content: () => record?.id ? <AgentSessionsTable key={cleanupVersion} agentId={record.id} agentName={displayTitle} /> : null },
-      { value: "jobs", label: "Jobs", adminOnly: true, needsRecord: true, wide: true, content: () => jobsSection },
-      { value: "processes", label: "Processes", adminOnly: true, needsRecord: true, wide: true, content: () => record?.id ? <AgentProcessesPanel key={cleanupVersion} agentId={record.id} agentLabel={record.name ?? record.title} /> : null },
+    { value: "sessions", label: "Sessions", icon: <MessagesSquare size={14} />, sections: [
+      { value: "sessions", label: "Sessions", icon: <MessagesSquare size={14} />, adminOnly: true, needsRecord: true, wide: true, content: () => record?.id ? <AgentSessionsTable key={cleanupVersion} agentId={record.id} agentName={displayTitle} /> : null },
+      { value: "jobs", label: "Jobs", icon: <ListChecks size={14} />, adminOnly: true, needsRecord: true, wide: true, content: () => jobsSection },
+      { value: "processes", label: "Processes", icon: <Activity size={14} />, adminOnly: true, needsRecord: true, wide: true, content: () => record?.id ? <AgentProcessesPanel key={cleanupVersion} agentId={record.id} agentLabel={record.name ?? record.title} /> : null },
     ] },
-    { value: "versions", label: "Versions", sections: [
+    { value: "versions", label: "Versions", icon: <GitBranch size={14} />, sections: [
       { value: "history", label: "Versions", needsRecord: true, wide: true, content: () => record?.id ? <AgentConfigVersionsPanel agentId={record.id} active={tab === "versions.history"}
         liveVersion={agentStatus === "active" ? record.configVersion : null} isDraft={agentStatus === "draft"} publishDisabled={publishDisabled} onPublish={openActivateDialog} /> : null },
     ] },
-    { value: "settings", label: "Settings", sections: [
-      { value: "general", label: "General", errorKeys: ["name", "title", "module"], content: () => generalSection },
-      { value: "access", label: "Access", adminOnly: true, content: () => <AccessPanel roles={linkedRoles} agentName={displayTitle} onAdd={() => setAdding("roles")} onRemove={(roleId) => toggle(setRoleIds, roleId)} /> },
-      { value: "secrets", label: "Secrets", errorKeys: ["secrets"], count: secretIds.length, content: () => <SecretsPanel secrets={linkedSecrets} envNameOf={(secretId) => secretEnvVarNames[secretId] ?? ""} error={errors.secrets} manageUrl={SECRETS_LIST_PATH}
+    { value: "settings", label: "Settings", icon: <Settings size={14} />, sections: [
+      { value: "general", label: "General", icon: <SlidersHorizontal size={14} />, errorKeys: ["name", "title", "module"], content: () => generalSection },
+      { value: "access", label: "Access", icon: <Users size={14} />, adminOnly: true, content: () => <AccessPanel roles={linkedRoles} agentName={displayTitle} onAdd={() => setAdding("roles")} onRemove={(roleId) => toggle(setRoleIds, roleId)} /> },
+      { value: "secrets", label: "Secrets", icon: <KeyRound size={14} />, errorKeys: ["secrets"], count: secretIds.length, content: () => <SecretsPanel secrets={linkedSecrets} envNameOf={(secretId) => secretEnvVarNames[secretId] ?? ""} error={errors.secrets} manageUrl={SECRETS_LIST_PATH}
         onAdd={() => setAdding("secrets")} onEditName={beginSecretEnvVarEdit} onRemove={(secretId) => { toggle(setSecretIds, secretId); markError("secrets"); }} /> },
-      { value: "limits", label: "Limits", errorKeys: ["limits"], adminOnly: true, content: () => limitsSection },
-      { value: "deployment", label: "Deployment", errorKeys: ["deployment"], content: () => <AgentDeploymentPanel value={deployment} agentName={displayTitle} error={errors.deployment}
+      { value: "limits", label: "Limits", icon: <Gauge size={14} />, errorKeys: ["limits"], adminOnly: true, content: () => limitsSection },
+      { value: "deployment", label: "Deployment", icon: <Server size={14} />, errorKeys: ["deployment"], content: () => <AgentDeploymentPanel value={deployment} agentName={displayTitle} error={errors.deployment}
         onChange={(value) => { setDeployment(value); markError("deployment"); }} onOpenProcesses={isAdmin && record?.id ? () => setTab("sessions.processes") : undefined} /> },
     ] },
   ];
@@ -1080,12 +1083,12 @@ export function AgentRegistryEditorPage() {
   const status = agentStatusPresentation(agentStatus);
   const typeOf = (item: Item) => resourceTypeLabel(item);
   const addDialogs = {
-    tools: { title: `Add tools to ${displayTitle}`, meta: "Pick a whole tool group or single tools.", noun: "tool", mono: true, options: tools.records, linkedIds: toolIds,
+    tools: { title: `Add tools to ${displayTitle}`, meta: "Pick a whole tool group or single tools.", noun: "tool", nameOf: displayNameOf, options: tools.records, linkedIds: toolIds,
       ...(toolGroups.data ? toolGroupPicker(items(toolGroups.data.records) as ToolGroupWithTools[]) : { groupOf: typeOf }),
       createUrl: `${TOOL_EDITOR_PATH}/new`,
       onRefresh: () => { void tools.refetch(); void toolGroups.refetch(); },
       onConfirm: (ids: number[]) => { addAll(setToolIds, ids); linkSecretsOfTools(ids); } },
-    skills: { title: `Add skills to ${displayTitle}`, meta: "Pick the know-how this agent can load.", noun: "skill", options: skills.records, linkedIds: skillIds, groupOf: typeOf,
+    skills: { title: `Add skills to ${displayTitle}`, meta: "Pick the know-how this agent can load.", noun: "skill", nameOf: displayNameOf, options: skills.records, linkedIds: skillIds, groupOf: typeOf,
       createUrl: `${SKILL_EDITOR_PATH}/new`, onRefresh: () => void skills.refetch(), onConfirm: (ids: number[]) => addAll(setSkillIds, ids) },
     roles: { title: "Add roles", meta: `Everyone in these roles can use ${displayTitle}.`, noun: "role", options: assignableRoles(roles.records), linkedIds: roleIds, groupOf: (item: Item) => item.module?.displayName ?? "Default",
       onRefresh: () => void roles.refetch(), onConfirm: (ids: number[]) => addAll(setRoleIds, ids) },
@@ -1112,7 +1115,7 @@ export function AgentRegistryEditorPage() {
       {record?.id && <span className={`agent-hub__pill agent-hub__pill--${status.tone}`}>{status.label}{record.configVersion != null ? ` v${record.configVersion}` : ""}</span>}
       {isBuiltin && <span className="agent-hub__tag">Built-in</span>}</div>
     <EditorTabs label="Agent" value={activeArea.value} onChange={(value) => openTab(`${value}.${visibleAreas.find((area) => area.value === value)?.sections[0].value}`)}
-      tabs={visibleAreas.map((area) => ({ value: area.value, label: area.label, problem: area.value !== activeArea.value && area.sections.some(hasProblem) }))} />
+      tabs={visibleAreas.map((area) => ({ value: area.value, label: area.label, icon: area.icon, problem: area.value !== activeArea.value && area.sections.some(hasProblem) }))} />
     <div className="agent-ed__actions">
       {auditVersion > 0 && !isDirty && !saving && !isFetching && <span className="agent-ed__saved" role="status"><Check size={13} aria-hidden="true" />Saved</span>}
       {isDirty && !saving && <><span className="agent-ed__saved" role="status">Unsaved changes</span>
@@ -1147,7 +1150,7 @@ export function AgentRegistryEditorPage() {
     </div>
   </header>
   {activeArea.sections.length > 1 && <div className="agent-ed__subtabs"><EditorTabs label={`${activeArea.label} sections`} value={activeSection.value} onChange={(value) => openTab(`${activeArea.value}.${value}`)}
-    tabs={activeArea.sections.map((section) => ({ value: section.value, label: section.label, count: section.count, problem: hasProblem(section) }))} /></div>}
+    tabs={activeArea.sections.map((section) => ({ value: section.value, label: section.label, icon: section.icon, count: section.count, problem: hasProblem(section) }))} /></div>}
     {isLoading ? <div className="agent-ed__body"><div className="agent-ed__pane"><SkeletonRows label="Loading agent" count={5} /></div></div> : isError || (id !== "new" && !record?.id) ?
     <div className="agent-ed__body"><div className="agent-ed__pane"><EmptyState alert icon={<Archive size={20} />} title="This agent could not be loaded" action={<button type="button" className="agent-hub__btn" onClick={() => void refetch()}>Try again</button>}>It may have been deleted, or you may not have access to it.</EmptyState></div></div> : record?.id ?
     <AgentRegistryAuditPanel modelSingularName="agentRegistry" recordId={record.id} refreshVersion={auditVersion} modelUserKey={record.name} open={auditOpen} onOpenChange={setAuditOpen}>{content}</AgentRegistryAuditPanel> : content}
@@ -1182,7 +1185,7 @@ export function AgentRegistryEditorPage() {
         <div className="agent-ed__publish-issues-head"><TriangleAlert size={14} aria-hidden="true" />
           {unusableTools.length === 1 ? "1 tool will not work yet" : `${unusableTools.length} tools will not work yet`}</div>
         <ul>{unusableTools.map(({ tool, reason }) => <li key={tool.id}>
-          <span className="agent-ed__mono-name" title={itemLabel(tool)}>{itemLabel(tool)}</span>
+          <span className="agent-ed__name" title={tool.name}>{displayNameOf(tool)}</span>
           <span className="agent-hub__tag">{reason}</span>
           <a className="agent-hub__btn agent-hub__btn--sm" href={toolProposalPath(tool.id)} target="_blank" rel="noopener noreferrer">Open tool</a>
         </li>)}</ul>

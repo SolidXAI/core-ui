@@ -3,6 +3,7 @@ import { Brain, Braces, Calendar, Database, Ellipsis, Eye, ExternalLink, Hash, K
 import { SolidDialog, SolidDialogBody, SolidDialogTitle, SolidDropdownMenu, SolidDropdownMenuContent, SolidDropdownMenuItem, SolidDropdownMenuTrigger } from "../../../../../components/shad-cn-ui";
 import { SolidMaterialSymbol } from "../../../../../components/common/SolidMaterialSymbol";
 import { SolidAgentMarkdown } from "../../../../../components/core/solid-agent/SolidAgentMarkdown";
+import { displayNameOf } from "./displayName";
 import { estimatedTokens, insertReference, slashQuery } from "./agentEditorData";
 import { isAdminRole } from "./agentHubData";
 import { countLabel, groupLabel, toolStatusPresentation, type GroupProblem, type PickerGroup, type ToolGroupRecord } from "./toolsHubData";
@@ -12,7 +13,7 @@ export type EditorItem = { id: number; name?: string; title?: string; displayNam
 export type AgentInput = { name: string; description: string; dataType: string; defaultValue?: unknown; optional: boolean };
 
 export const itemLabel = (item: EditorItem) => String(item.name ?? item.displayName ?? item.key ?? "");
-const itemMatches = (item: EditorItem, query: string) => `${itemLabel(item)} ${item.key ?? ""} ${item.description ?? ""}`.toLowerCase().includes(query);
+const itemMatches = (item: EditorItem, query: string, nameOf = itemLabel) => `${nameOf(item)} ${item.name ?? ""} ${item.key ?? ""} ${item.description ?? ""}`.toLowerCase().includes(query);
 const TYPE_LABELS: Record<string, string> = { solidx: "Built-in", thirdparty: "Third party", custom: "Custom" };
 export const resourceTypeLabel = (item: EditorItem) => TYPE_LABELS[String(item.type ?? "")] ?? String(item.type ?? "");
 const SOON = "Not available yet";
@@ -230,7 +231,7 @@ export function ResourcePanel({ kind, items, linkedCount, meta, footnote, isOn, 
 }) {
   const [search, setSearch] = React.useState("");
   const query = search.trim().toLowerCase();
-  const visible = items.filter((item) => itemMatches(item, query));
+  const visible = items.filter((item) => itemMatches(item, query, displayNameOf));
   const title = kind === "tool" ? "Tools" : "Skills";
   const plural = title.toLowerCase();
   return <>
@@ -241,14 +242,14 @@ export function ResourcePanel({ kind, items, linkedCount, meta, footnote, isOn, 
     {notice}
     {items.length > 6 && <div className="agent-ed__search"><Search size={14} aria-hidden="true" /><input className="agent-ed__input" value={search} placeholder={`Search linked ${plural}`} aria-label={`Search linked ${plural}`} onChange={(event) => setSearch(event.target.value)} /></div>}
     {visible.length ? <div className="agent-hub__card agent-ed__rows">{visible.map((item) => {
-      const name = itemLabel(item);
+      const name = displayNameOf(item);
       const on = isOn(item);
       const failed = item.status === "load_failed";
       const warning = warningFor?.(item);
       return <div className="agent-ed__row" key={item.id}>
         <span className="agent-hub__icon-tile agent-hub__icon-tile--sm"><SolidMaterialSymbol name={item.iconName?.trim() || (kind === "tool" ? "build" : "psychology")} size={16} aria-hidden="true" /></span>
         <div className="agent-ed__row-copy">
-          <span className="agent-hub__row"><span className={kind === "tool" ? "agent-ed__mono-name" : "agent-ed__name"} title={name}>{name}</span>
+          <span className="agent-hub__row"><span className="agent-ed__name" title={item.name}>{name}</span>
             {resourceTypeLabel(item) && <span className="agent-hub__tag">{resourceTypeLabel(item)}</span>}
             {item.status && item.status !== "active" && <span className={`agent-hub__tag${failed ? " agent-ed__tag--error" : ""}`}>{failed ? "Failed to load" : String(item.status).replace(/_/g, " ")}</span>}
             {warning && <span className="agent-hub__tag agent-ed__tag--warn">{warning}</span>}</span>
@@ -280,8 +281,10 @@ function GroupCheckbox({ checked, some, label, onChange }: { checked: boolean; s
 }
 
 /** Library picker used for tools, skills, roles and secrets. With `groupInfo`, rows sit under their group and a group can be picked as a whole. */
-export function AddItemsDialog({ title, meta, noun, options, linkedIds, groupOf, groupInfo, mono = false, codeOf, verb = "Add", createUrl, onRefresh, onClose, onConfirm }: {
-  title: string; meta: string; noun: string; options: EditorItem[]; linkedIds: number[]; groupOf: (item: EditorItem) => string; groupInfo?: (key: string) => PickerGroup; mono?: boolean;
+export function AddItemsDialog({ title, meta, noun, options, linkedIds, groupOf, groupInfo, nameOf = itemLabel, codeOf, verb = "Add", createUrl, onRefresh, onClose, onConfirm }: {
+  title: string; meta: string; noun: string; options: EditorItem[]; linkedIds: number[]; groupOf: (item: EditorItem) => string; groupInfo?: (key: string) => PickerGroup; 
+  /** What to call an item. Tools and skills have a display name. */
+  nameOf?: (item: EditorItem) => string;
   /** The identifier behind a readable name, such as a secret's key. Shown only when it differs from the name. */
   codeOf?: (item: EditorItem) => string; verb?: "Add" | "Link";
   createUrl?: string; onRefresh?: () => void; onClose: () => void; onConfirm: (ids: number[]) => void;
@@ -297,7 +300,7 @@ export function AddItemsDialog({ title, meta, noun, options, linkedIds, groupOf,
     .sort((a, b) => Number(groupInfo?.(a).last ?? false) - Number(groupInfo?.(b).last ?? false) || labelOf(a).localeCompare(labelOf(b)));
   // Searching for a group by its name shows everything in it.
   const visible = available.filter((item) => (!group || groupOf(item) === group)
-    && (itemMatches(item, query) || Boolean(groupInfo) && labelOf(groupOf(item)).toLowerCase().includes(query)));
+    && (itemMatches(item, query, nameOf) || Boolean(groupInfo) && labelOf(groupOf(item)).toLowerCase().includes(query)));
   const allPicked = (items: EditorItem[]) => items.length > 0 && items.every((item) => picked.includes(item.id));
   const toggle = (id: number) => setPicked((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
   const toggleAll = (items: EditorItem[]) => {
@@ -305,7 +308,7 @@ export function AddItemsDialog({ title, meta, noun, options, linkedIds, groupOf,
     setPicked((current) => allPicked(items) ? current.filter((id) => !ids.includes(id)) : Array.from(new Set([...current, ...ids])));
   };
   const row = (item: EditorItem) => {
-    const name = itemLabel(item);
+    const name = nameOf(item);
     const code = codeOf?.(item) ?? "";
     // Many records repeat their name as the description.
     const description = item.description?.trim().toLowerCase() === name.toLowerCase() ? "" : item.description?.trim();
@@ -314,7 +317,7 @@ export function AddItemsDialog({ title, meta, noun, options, linkedIds, groupOf,
       <input type="checkbox" checked={picked.includes(item.id)} onChange={() => toggle(item.id)} />
       {item.iconName && <span className="agent-hub__icon-tile agent-hub__icon-tile--sm"><SolidMaterialSymbol name={item.iconName} size={16} aria-hidden="true" /></span>}
       <span className="agent-ed__row-copy">
-        <span className={mono || code === name ? "agent-ed__mono-name" : "agent-ed__name"}>{name}</span>
+        <span title={item.name} className={code === name ? "agent-ed__mono-name" : "agent-ed__name"}>{name}</span>
         {description && <span className="agent-hub__hint agent-ed__clip" title={description}>{description}</span>}
       </span>
       {code && code !== name && <span className="agent-hub__mono agent-ed__library-code" title={code}>{code}</span>}
@@ -338,7 +341,7 @@ export function AddItemsDialog({ title, meta, noun, options, linkedIds, groupOf,
       {items.map(row)}
     </section>;
   };
-  const canCreate = Boolean(createUrl && typed) && !options.some((item) => itemLabel(item).toLowerCase() === query);
+  const canCreate = Boolean(createUrl && typed) && !options.some((item) => [nameOf(item), item.name].some((name) => name?.toLowerCase() === query));
   const added = verb === "Link" ? "linked" : "added";
   const count = `${picked.length} ${noun}${picked.length === 1 ? "" : "s"}`;
   return <SolidDialog

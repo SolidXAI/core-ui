@@ -1,8 +1,4 @@
 /* Skills hub and skill page. Uses the .agent-hub tokens and primitives, and the tool pages' cards and header. */
-.skills-hub__custom { border-color: transparent; background: var(--ah-accent-soft); color: var(--ah-accent-text); }
-.skills-hub__card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 33px; padding-top: 12px; border-top: 1px solid var(--ah-border); }
-.skills-hub__card-foot > .agent-hub__hint { flex: none; }
-.skills-hub__tags { gap: 6px; min-width: 0; overflow: hidden; }
 
 /* Skill page: chat, then the text, then its details */
 .skill-page .agent-proposal__chat { flex: 1 1 300px; max-width: 400px; }

@@ -21,6 +21,7 @@ import {
 } from "./agentHubData";
 import { SKILL_NEW_PATH } from "./skillsHubData";
 import { LinkedSecretsNote } from "./agentSecretLinks";
+import { displayNameOf } from "./displayName";
 import { FRESH } from "./freshOnOpen";
 import "./agentHub.css";
 
@@ -75,22 +76,22 @@ function errorMessage(error: any): string {
 
 const linkName = (item?: Named) => item?.name ?? item?.displayName ?? (item ? `#${item.id}` : "");
 
-function LinkChip({ icon, name, mono = false, title, tag, busy, onRemove }: {
-  icon: string; name: string; mono?: boolean; title?: string; tag?: string; busy: boolean; onRemove?: () => void;
+function LinkChip({ icon, name, title, tag, busy, onRemove }: {
+  icon: string; name: string; title?: string; tag?: string; busy: boolean; onRemove?: () => void;
 }) {
   return <span className="agent-hub__chip" title={title} aria-busy={busy}>
     <SolidMaterialSymbol name={icon} size={13} aria-hidden="true" />
-    <span className={mono ? "agent-hub__mono" : undefined}>{name}</span>
+    <span>{name}</span>
     {tag && <span className="agent-hub__tag">{tag}</span>}
     {onRemove && <button type="button" className="agent-proposal__chip-remove" aria-label={`Remove ${name}`} title="Remove" disabled={busy} onClick={onRemove}>{busy ? <Spinner /> : <X size={12} />}</button>}
   </span>;
 }
 
-function LinkedResource({ item, defaultIcon, mono = false, tag }: { item?: Named; defaultIcon: string; mono?: boolean; tag?: string }) {
+function LinkedResource({ item, defaultIcon, tag }: { item?: Named; defaultIcon: string; tag?: string }) {
   return <li className="agent-proposal__resource">
     <span className="agent-hub__icon-tile agent-hub__icon-tile--sm" aria-hidden="true"><SolidMaterialSymbol name={item?.iconName?.trim() || defaultIcon} size={15} /></span>
     <div className="agent-proposal__resource-copy">
-      <span className={mono ? "agent-hub__mono" : undefined}>{linkName(item)}</span>
+      <span title={item?.name}>{displayNameOf(item)}</span>
       {item?.description && <p className="agent-hub__hint">{item.description}</p>}
     </div>
     {tag && <span className="agent-hub__tag">{tag}</span>}
@@ -156,7 +157,7 @@ function InstructionsSidePanel(props: PanelProps & {
         label: `Tools (${props.toolLinks.length})`,
         content: <div className="agent-proposal__instruction-resources">
           {props.toolLinks.length ? <ul className="agent-proposal__resources">
-            {props.toolLinks.map((link) => <LinkedResource key={link.id} item={link.agentToolRegistry} defaultIcon="build" mono
+            {props.toolLinks.map((link) => <LinkedResource key={link.id} item={link.agentToolRegistry} defaultIcon="build"
               tag={link.requiresApproval ? "Needs approval" : undefined} />)}
           </ul> : <p className="agent-hub__hint">No tools linked.</p>}
         </div>,
@@ -479,10 +480,10 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
   const linkedIds = (linked: ({ id: number } | undefined)[]) => linked.flatMap((item) => item ? [item.id] : []);
   const agentTitle = title || "this agent";
   const addDialog = adding && {
-    tools: { noun: "tool", mono: true, title: `Add tools to ${agentTitle}`, meta: "Pick a whole tool group or single tools.", createUrl: TOOL_NEW_PATH,
+    tools: { noun: "tool", nameOf: displayNameOf, title: `Add tools to ${agentTitle}`, meta: "Pick a whole tool group or single tools.", createUrl: TOOL_NEW_PATH,
       ...(toolGroups.currentData ? toolGroupPicker((toolGroups.currentData.records ?? []) as ToolGroupWithTools[]) : { groupOf: resourceTypeLabel }),
       options: (toolLibrary.currentData?.records ?? []) as EditorItem[], linkedIds: linkedIds(toolLinks.map((link) => link.agentToolRegistry)), onRefresh: () => { void toolLibrary.refetch(); void toolGroups.refetch(); } },
-    skills: { noun: "skill", title: `Add skills to ${agentTitle}`, meta: "Pick the know-how this agent can load.", groupOf: resourceTypeLabel, createUrl: SKILL_NEW_PATH,
+    skills: { noun: "skill", nameOf: displayNameOf, title: `Add skills to ${agentTitle}`, meta: "Pick the know-how this agent can load.", groupOf: resourceTypeLabel, createUrl: SKILL_NEW_PATH,
       options: (skillLibrary.currentData?.records ?? []) as EditorItem[], linkedIds: linkedIds(skillLinks.map((link) => link.agentSkillRegistry)), onRefresh: () => void skillLibrary.refetch() },
     roles: { noun: "role", title: `Add roles to ${agentTitle}`, meta: `Everyone in these roles can use ${agentTitle}.`, groupOf: (item: EditorItem) => item.module?.displayName ?? "Default",
       options: assignableRoles((roleLibrary.currentData?.records ?? []) as EditorItem[]), linkedIds: linkedIds(roleLinks.map((link) => link.roleMetadata)), onRefresh: () => void roleLibrary.refetch() },
@@ -571,7 +572,7 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
 
             <BlueprintSection label="Tools" count={agent ? toolLinks.length : undefined}>
               {agent ? <div className="agent-proposal__chips">
-                {toolLinks.slice(0, LINK_PREVIEW_LIMIT).map((link) => <LinkChip key={link.id} mono icon={link.agentToolRegistry?.iconName?.trim() || "build"} name={linkName(link.agentToolRegistry)} title={link.agentToolRegistry?.description}
+                {toolLinks.slice(0, LINK_PREVIEW_LIMIT).map((link) => <LinkChip key={link.id} icon={link.agentToolRegistry?.iconName?.trim() || "build"} name={displayNameOf(link.agentToolRegistry)} title={link.agentToolRegistry?.description}
                   tag={link.requiresApproval ? "Needs approval" : undefined} busy={busyLinks.includes(`tools:${link.id}`)} onRemove={editable ? () => void removeLink("tools", link.id) : undefined} />)}
                 {toolLinks.length > LINK_PREVIEW_LIMIT && <button type="button" className="agent-ed__link" aria-haspopup="dialog"
                   aria-label={`View ${toolLinks.length - LINK_PREVIEW_LIMIT} more linked tools`}
@@ -583,7 +584,7 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
 
             <BlueprintSection label="Skills" count={agent ? skillLinks.length : undefined}>
               {agent ? <div className="agent-proposal__chips">
-                {skillLinks.slice(0, LINK_PREVIEW_LIMIT).map((link) => <LinkChip key={link.id} icon={link.agentSkillRegistry?.iconName?.trim() || "menu_book"} name={linkName(link.agentSkillRegistry)} title={link.agentSkillRegistry?.description}
+                {skillLinks.slice(0, LINK_PREVIEW_LIMIT).map((link) => <LinkChip key={link.id} icon={link.agentSkillRegistry?.iconName?.trim() || "menu_book"} name={displayNameOf(link.agentSkillRegistry)} title={link.agentSkillRegistry?.description}
                   tag={link.alwaysInclude === false ? "When needed" : undefined} busy={busyLinks.includes(`skills:${link.id}`)} onRemove={editable ? () => void removeLink("skills", link.id) : undefined} />)}
                 {skillLinks.length > LINK_PREVIEW_LIMIT && <button type="button" className="agent-ed__link" aria-haspopup="dialog"
                   aria-label={`View ${skillLinks.length - LINK_PREVIEW_LIMIT} more linked skills`}

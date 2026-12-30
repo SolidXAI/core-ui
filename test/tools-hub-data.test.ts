@@ -1,7 +1,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import qs from "qs";
-import { agentGroupProblems, checksumOf, envVarNameFor, groupImages, toolsToAdd, groupNameFrom, groupSecretsToLink, groupSetup, groupToolPath, groupSource, filtersRelations, hubGroupsQuery, looseToolsQuery, missingSettings, recordFrom, sortedByName, toolGroupIdFromPath, toolDeleteSummary, toolGroupPicker, toolIdFromProposalPath } from "../src/routes/pages/admin/core/agent-hub/toolsHubData.ts";
+import { registerHooks } from "node:module";
+
+// The app's bundler adds file extensions; plain Node needs them added here.
+registerHooks({ resolve: (name, context, next) => next(name === "./displayName" ? `${name}.ts` : name, context) });
+const { agentGroupProblems, checksumOf, envVarNameFor, groupImages, toolsToAdd, groupNameFrom, groupSecretsToLink, groupSetup, groupToolPath, groupSource, filtersRelations, hubGroupsQuery, looseToolsQuery, missingSettings, recordFrom, sortedByName, toolGroupIdFromPath, toolDeleteSummary, toolGroupPicker, toolIdFromProposalPath } = await import("../src/routes/pages/admin/core/agent-hub/toolsHubData.ts");
 
 describe("tools hub data helpers", () => {
     it("calls a group curated when all its tools are built in", () => {
@@ -23,11 +27,11 @@ describe("tools hub data helpers", () => {
 
     it("names the tools and affected agents before a delete", () => {
         const one = toolDeleteSummary([{ id: 1, name: "jira_search" }], [{ id: 5, name: "helper", title: "Helper", status: "active" }]);
-        assert.deepEqual(one, { title: "Delete tool?", tools: "jira_search", agentsIntro: "1 agent will lose this tool, and live ones go back to draft:", agents: "Helper" });
+        assert.deepEqual(one, { title: "Delete tool?", tools: "Jira Search", agentsIntro: "1 agent will lose this tool, and live ones go back to draft:", agents: "Helper" });
         const agents = Array.from({ length: 10 }, (_, id) => ({ id, name: `a${id}`, status: "draft" }));
         const many = toolDeleteSummary([{ id: 1, name: "x" }, { id: 2 }], agents);
         assert.equal(many.title, "Delete 2 tools?");
-        assert.equal(many.tools, "x, tool #2");
+        assert.equal(many.tools, "X, tool #2");
         assert.equal(many.agentsIntro, "10 agents will lose these tools:");
         assert.equal(many.agents, "a0, a1, a2, a3, a4, a5, a6, a7 and 2 more");
         assert.equal(toolDeleteSummary([{ id: 1, name: "x" }], []).agents, "");
@@ -50,7 +54,7 @@ describe("tools hub data helpers", () => {
         const custom = { tools: { type: { $ne: "solidx" } } };
         assert.deepEqual(query({ search: "a&b", source: "curated", category: "7" }).filters.$and, [
             { $or: [{ title: { $containsi: "a&b" } }, { name: { $containsi: "a&b" } }, { description: { $containsi: "a&b" } },
-                { tools: { name: { $containsi: "a&b" } } }, { tools: { description: { $containsi: "a&b" } } }] },
+                { tools: { displayName: { $containsi: "a&b" } } }, { tools: { name: { $containsi: "a&b" } } }, { tools: { description: { $containsi: "a&b" } } }] },
             { tools: { type: { $eq: "solidx" } } }, { categories: { id: { $eq: "7" } } },
         ]);
         assert.deepEqual(query({ category: "team" }).filters.$and, [custom]);
@@ -67,7 +71,7 @@ describe("tools hub data helpers", () => {
     it("asks the API for tools without a group", () => {
         const filters = (...args: Parameters<typeof looseToolsQuery>) => (qs.parse(looseToolsQuery(...args), { depth: 10 }).filters as any).$and;
         assert.deepEqual(filters("custom", "", 0), [{ toolGroup: { id: { $null: "true" } } }, { type: { $ne: "solidx" } }]);
-        assert.deepEqual(filters("built-in", "mail", 0).slice(1), [{ type: { $eq: "solidx" } }, { $or: [{ name: { $containsi: "mail" } }, { description: { $containsi: "mail" } }] }]);
+        assert.deepEqual(filters("built-in", "mail", 0).slice(1), [{ type: { $eq: "solidx" } }, { $or: [{ displayName: { $containsi: "mail" } }, { name: { $containsi: "mail" } }, { description: { $containsi: "mail" } }] }]);
     });
 
     it("takes the setup state from the API's flag", () => {

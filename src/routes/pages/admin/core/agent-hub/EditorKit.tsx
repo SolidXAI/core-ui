@@ -66,11 +66,11 @@ const moveWithArrows = (event: React.KeyboardEvent<HTMLElement>) => {
   next?.click();
 };
 
-export function EditorTabs({ label, tabs, value, onChange }: { label: string; tabs: { value: string; label: string; count?: number; problem?: boolean }[]; value: string; onChange: (value: string) => void }) {
+export function EditorTabs({ label, tabs, value, onChange }: { label: string; tabs: { value: string; label: string; icon?: React.ReactNode; count?: number; problem?: boolean }[]; value: string; onChange: (value: string) => void }) {
   const { ref, box } = useSelectedBox(value);
   return <div className="agent-ed__tabs" role="tablist" aria-label={label} ref={ref} onKeyDown={moveWithArrows}>
     {tabs.map((tab) => <button type="button" role="tab" className="agent-ed__tab" key={tab.value} data-selected={tab.value === value} aria-selected={tab.value === value} tabIndex={tab.value === value ? 0 : -1}
-      onClick={() => onChange(tab.value)}>{tab.label}{tab.problem ? <span className="agent-ed__problem" role="img" aria-label="Needs attention" title="Needs attention" /> : tab.count ? <span className="agent-ed__count">{tab.count}</span> : null}</button>)}
+      onClick={() => onChange(tab.value)}>{tab.icon && <span className="agent-ed__tab-icon" aria-hidden="true">{tab.icon}</span>}{tab.label}{tab.problem ? <span className="agent-ed__problem" role="img" aria-label="Needs attention" title="Needs attention" /> : tab.count ? <span className="agent-ed__count">{tab.count}</span> : null}</button>)}
     <span className="agent-ed__tabs-ink" aria-hidden="true" style={{ width: box.width, transform: `translateX(${box.left}px)` }} />
   </div>;
 }
@@ -118,6 +118,16 @@ export function EmptyState({ icon, title, children, action, alert = false }: { i
     <p className="agent-ed__empty-title">{title}</p>
     {children && <p className="agent-ed__empty-body">{children}</p>}
     {action}
+  </div>;
+}
+
+/** Placeholder cards shaped like the hub cards they stand in for. */
+export function SkeletonCards({ label, count = 6, className }: { label: string; count?: number; className: string }) {
+  return <div className={className} role="status" aria-label={label}>
+    {Array.from({ length: count }, (_, index) => <div className="agent-hub__card agent-ed__card-skeleton" key={index}>
+      <span className="agent-hub__row"><i className="agent-ed__skeleton" style={{ width: 36, height: 36, borderRadius: 10 }} /><i className="agent-ed__skeleton" style={{ width: "46%" }} /></span>
+      <i className="agent-ed__skeleton" style={{ width: "92%", height: 9 }} /><i className="agent-ed__skeleton" style={{ width: "64%", height: 9 }} />
+    </div>)}
   </div>;
 }
 

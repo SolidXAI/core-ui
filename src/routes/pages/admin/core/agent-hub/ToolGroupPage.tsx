@@ -14,13 +14,14 @@ import { errorMessage } from "../AgentToolActivationDialog";
 import { agentEditorPath, agentProposalPath, agentStatusPresentation, relativeTime } from "./agentHubData";
 import { EditorField } from "./AgentEditorParts";
 import { PageTopBar, RemovableIcon, BlueprintSection, CardHead, EditorModal, EmptyState, SkeletonLines, SkeletonRows, Spinner, WorkingStatus } from "./EditorKit";
+import { displayNameOf } from "./displayName";
 import { describeSetting, valuesKeptBySchemaChange } from "./toolGroupConfiguration";
 import { SetupPill, ToolGroupConfigurationDialog } from "./ToolGroupConfigurationDialog";
 import { ToolGroupFieldsDialog } from "./ToolGroupFieldsDialog";
 import { ToolGroupIcon } from "./ToolGroupIcon";
 import { ToolProposalScreen } from "./ToolProposalPage";
 import {
-  configurationFields, configurationValues, countLabel, groupImages, groupLabel, groupNameFrom, groupSetup, groupToolPath, isBuiltInTool, isFieldVisible, missingSettings, NEW_TOOL_PARAM, recordFrom,
+  sortedByDisplayName, configurationFields, configurationValues, countLabel, groupImages, groupLabel, groupNameFrom, groupSetup, groupToolPath, isBuiltInTool, isFieldVisible, missingSettings, NEW_TOOL_PARAM, recordFrom,
   toolGroupIdFromPath, toolGroupPath, toolProposalPath, TOOLS_HUB_PATH, toolStatusPresentation,
   agentsFromLinks, groupAgentsQuery, type ConfigurationField, type LinkedAgent, type NamedRecord, type ToolGroupRecord, type ToolRecord,
 } from "./toolsHubData";
@@ -280,7 +281,7 @@ function ToolsCard({ tools, working, onOpen, onAdd }: { tools: ToolRecord[]; wor
       const status = toolStatusPresentation(tool.status);
       return <button type="button" className="tool-group__row" key={tool.id} onClick={() => onOpen(tool.name ?? "")}>
         <SolidMaterialSymbol name={tool.iconName?.trim() || "build"} size={18} aria-hidden="true" />
-        <span className="agent-ed__row-copy"><span className="agent-ed__mono-name">{tool.name}</span><span className="agent-hub__hint tools-hub__clip">{tool.description?.trim() || "No description yet."}</span></span>
+        <span className="agent-ed__row-copy"><span className="agent-ed__name" title={tool.name}>{displayNameOf(tool)}</span><span className="agent-hub__hint tools-hub__clip">{tool.description?.trim() || "No description yet."}</span></span>
         <span className={`agent-hub__pill${status.pill}`}>{status.label}</span><ChevronRight size={14} aria-hidden="true" /></button>;
     })}</div>
     : <p className="agent-hub__meta tool-group__card-body">{working ? "Ozzy is working. New tools show up here." : "No tools yet. Ask Ozzy for the tools you need, or add one yourself."}</p>}
@@ -310,12 +311,12 @@ function ToolList({ group, tools, markOf, current, onOpen }: { group: ToolGroupR
     {tools.map((tool) => {
       const mark = markOf(tool);
       const status = toolStatusPresentation(tool.status).label;
-      return <SolidTooltip key={tool.id}><SolidTooltipTrigger asChild><button type="button" className="tool-group__item" aria-current={tool.name === current ? "page" : undefined} aria-label={[tool.name, status, mark].filter(Boolean).join(", ")}
+      return <SolidTooltip key={tool.id}><SolidTooltipTrigger asChild><button type="button" className="tool-group__item" aria-current={tool.name === current ? "page" : undefined} aria-label={[displayNameOf(tool), status, mark].filter(Boolean).join(", ")}
         onClick={() => onOpen(tool.name ?? "")}>
         <SolidMaterialSymbol name={tool.iconName?.trim() || "build"} size={16} aria-hidden="true" /><span className="tool-group__item-copy">
-          <span className="agent-ed__clip agent-ed__mono-name">{tool.name}</span>
+          <span className="agent-ed__clip agent-ed__name">{displayNameOf(tool)}</span>
           <span className="tool-group__item-status"><i className={`tool-group__dot is-${tool.status ?? "inactive"}`} aria-hidden="true" /><span>{status}</span>{mark && <span className="agent-hub__tag tool-group__mark">{mark}</span>}</span></span>{arrow}</button></SolidTooltipTrigger>
-        <SolidTooltipContent side="right" className="tool-group__tooltip"><b>{tool.name}</b>{tool.description?.trim() && <span>{tool.description.trim()}</span>}</SolidTooltipContent></SolidTooltip>;
+        <SolidTooltipContent side="right" className="tool-group__tooltip"><b>{displayNameOf(tool)}</b><span className="agent-hub__mono">{tool.name}</span>{tool.description?.trim() && <span>{tool.description.trim()}</span>}</SolidTooltipContent></SolidTooltip>;
     })}
   </nav>;
 }
@@ -340,7 +341,7 @@ function ToolGroupScreen({ id, onDrafted }: { id: string; onDrafted: (groupId: n
 
   const detail = groupApi.useGetSolidEntityByIdQuery({ id: groupId, qs: DETAIL_QUERY }, { skip, refetchOnMountOrArgChange: true });
   const group = recordFrom(detail.currentData) as GroupDetail | undefined;
-  const tools = [...(group?.tools ?? [])].sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const tools = sortedByDisplayName(group?.tools ?? []);
   const refetchGroup = React.useCallback(() => { if (!skip) void detail.refetch(); }, [skip, detail.refetch]);
   const links = agentToolApi.useGetSolidEntitiesQuery(groupAgentsQuery(groupId), { skip, refetchOnMountOrArgChange: true });
   /** The chat can change the group and link its tools to agents. */
