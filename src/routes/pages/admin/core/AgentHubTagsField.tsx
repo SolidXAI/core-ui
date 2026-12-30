@@ -34,7 +34,7 @@ type FieldProps = {
 };
 
 export function AgentHubTagsField(props: FieldProps) {
-  return <NamedRecordsField {...props} api={tagApi} noun="tag" plural="tags" label="Tags" hint="Tags are shared across agents, skills, and tools." />;
+  return <NamedRecordsField {...props} api={tagApi} noun="tag" plural="tags" label="Tags" hint="Tags are shared across agents, skills and tools." />;
 }
 
 export function ToolCategoriesField(props: FieldProps) {

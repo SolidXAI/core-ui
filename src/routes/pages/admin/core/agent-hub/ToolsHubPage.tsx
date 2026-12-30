@@ -123,20 +123,20 @@ export default function ToolsHubPage() {
         <HubSearch label="Search groups and tools" value={search} onChange={setSearch} />
       </div>
 
-      {failed ? <EmptyState alert icon={<Wrench size={20} />} title="Tools could not be loaded" action={<button type="button" className="agent-hub__btn" onClick={retry}>Retry</button>} />
+      {failed ? <EmptyState alert icon={<Wrench size={20} />} title="Tools could not be loaded" action={<button type="button" className="agent-hub__btn" onClick={retry}>Try again</button>} />
         : loading ? <SkeletonCards label="Loading tools" className="hub__grid" />
         : <>
           {groupRecords.length > 0 && <Section title={sectionTitle} hint={countLabel(totalOf(groups), "group")} busy={groups.isFetching || reloadedGroups.isFetching}
             pager={<HubPager label="Tool group pages" offset={groupsOffset} total={totalOf(groups)} pageSize={HUB_PAGE_SIZE} busy={groups.isFetching} onChange={setGroupsOffset} />}>
             {groupRecords.map((group) => <HubCard key={group.id} icon={<ToolGroupIcon group={group} />} title={groupLabel(group)} description={group.description}
               tags={(group.categories ?? []).flatMap((item) => item.name ? [item.name] : [])}
-              meta={`${groupSource(group) === "curated" ? "Curated, " : ""}${countLabel(group.tools.length, "tool")}`}
-              pill={isPlannedGroup(group) ? <span className="agent-hub__tag">Coming soon</span> : groupSetup(group) === "needs-setup" && <span className="agent-hub__pill agent-ed__pill--warn">Needs setup</span>}
+              meta={countLabel(group.tools.length, "tool")}
+              pill={isPlannedGroup(group) ? <span className="agent-hub__tag">Coming soon</span> : groupSetup(group) === "needs-setup" && <span className="agent-hub__pill agent-ed__pill--warn">Needs setup</span> || groupSource(group) === "curated" && <span className="agent-hub__tag">Built-in</span>}
               selected={openGroup?.id === group.id} onOpen={() => updateParams({ group: String(group.id) })} />)}
           </Section>}
           {(builtInTotal > 0 || customRecords.length > 0) && <Section title="Tools without a group" busy={custom.isFetching}
             pager={showCustom && <HubPager label="Tool pages" offset={customOffset} total={totalOf(custom)} pageSize={HUB_PAGE_SIZE} busy={custom.isFetching} onChange={setCustomOffset} />}>
-            {builtInTotal > 0 && <HubCard icon={<HubIcon name="inventory_2" />} title="Built-in tools" description="Tools that come with SolidX and have no group yet." meta={`Curated, ${countLabel(builtInTotal, "tool")}`}
+            {builtInTotal > 0 && <HubCard icon={<HubIcon name="inventory_2" />} title="Built-in tools" description="Tools that come with SolidX and have no group yet." meta={countLabel(builtInTotal, "tool")}
               selected={openKey === BUILT_IN} onOpen={() => updateParams({ group: BUILT_IN })} />}
             {customRecords.map((tool) => {
               const status = toolStatusPresentation(tool.status);

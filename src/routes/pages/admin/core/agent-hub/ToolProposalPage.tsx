@@ -473,7 +473,7 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
                     <SolidMaterialSymbol name={form.iconName.trim() || "build"} size={22} />
                   </span>
                 </RemovableIcon>
-                {!readOnly && <SolidIconPicker removable={false} value={form.iconName} onChange={(iconName: string) => set({ iconName })} />}</div>
+                {!readOnly && <SolidIconPicker removable={false} dialogClassName="agent-hub agent-ed__modal agent-ed__icons" value={form.iconName} onChange={(iconName: string) => set({ iconName })} />}</div>
               <div className="agent-ed__grid">
                 <EditorField label="Display name" hint="What people see. Leave it empty to use the technical name.">
                   <input
@@ -492,7 +492,7 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
               {/* Inside its group's page the group is known, and shown in the breadcrumb. */}
               {!inGroup && <EditorField label="Group" required={isNew} hint={createsGroup ? "A new group with the same name as the tool." : "Tools in a group share its configuration."}>
                 <EditorSelect label="Group" value={String(form.group)} disabled={readOnly} onChange={(group) => set({ group, categoryId: "" })} options={[
-                  ...(saved.group ? [] : [{ value: "", label: "Not in a group yet" }]),
+                  ...(saved.group ? [] : [{ value: "", label: "No group yet" }]),
                   ...(builtIn ? [] : [{ value: NEW_GROUP, label: "New group for this tool" }]),
                   ...(chosenGroup && !groupOptions.some((group) => group.id === chosenGroup.id) ? [chosenGroup, ...groupOptions] : groupOptions).map((group) => ({ value: String(group.id), label: groupLabel(group) })),
                 ]} /></EditorField>}

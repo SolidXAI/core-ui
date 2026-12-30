@@ -224,7 +224,7 @@ function ResourcePreviewDialog({ item, kind, onClose }: { item: Item; kind: "ski
     style={{ width: "min(64rem, 94vw)", maxWidth: "94vw" }}>
     <SolidDialogBody className="agent-editor__resource-preview-body">
       {isFetching ? <div className="agent-editor__empty" role="status">Loading {kind}…</div>
-        : isError || !record ? <div className="agent-editor__empty"><p role="alert">This {kind} could not be loaded.</p><SolidButton variant="secondary" onClick={() => void refetch()}>Retry</SolidButton></div>
+        : isError || !record ? <div className="agent-editor__empty"><p role="alert">This {kind} could not be loaded.</p><SolidButton variant="secondary" onClick={() => void refetch()}>Try again</SolidButton></div>
         : !content ? <div className="agent-editor__empty">No {kind === "skill" ? "skill body" : "source code"} available.</div>
         : kind === "skill" ? <SolidAgentMarkdown text={content} />
         : <SolidCodeEditor value={content} language="python" readOnly fontSize={12} height="min(65vh, 42rem)" />}
@@ -699,7 +699,7 @@ export function AgentRegistryEditorPage() {
   const commitSecretEnvVar = () => {
     const value = secretEnvVarDraft.trim();
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(value)) {
-      setSecretEnvVarError("Use a valid environment variable name (letters, numbers, and underscores; it cannot start with a number).");
+      setSecretEnvVarError("Use a valid environment variable name (letters, numbers and underscores; it cannot start with a number).");
       return;
     }
     if (["APP_ENCRYPTION_KEY", "DATABASE_URL", "AGENT_HUB_MANAGER_INTERNAL_TOKEN", "AGENT_HUB_BRIDGE_PROCESS_KEY"].includes(value)) {
@@ -847,7 +847,7 @@ export function AgentRegistryEditorPage() {
           <RemovableIcon label="Remove icon" onRemove={iconName.trim() ? () => setIconName("") : undefined}>
             <span className="agent-ed__avatar" aria-hidden="true"><SolidMaterialSymbol name={iconName.trim() || "smart_toy"} size={22} /></span>
           </RemovableIcon>
-          <SolidIconPicker removable={false} value={iconName} onChange={setIconName} />
+          <SolidIconPicker removable={false} dialogClassName="agent-hub agent-ed__modal agent-ed__icons" value={iconName} onChange={setIconName} />
         </div>
         <div className="agent-ed__grid">
           <EditorField label="Title" required hint="The name people see." error={errors.title}><input className="agent-ed__input" value={title} aria-invalid={Boolean(errors.title)} onChange={(event) => { setTitle(event.target.value); markError("title"); }} /></EditorField>
@@ -892,7 +892,7 @@ export function AgentRegistryEditorPage() {
       { value: "model", label: "Model", icon: <Cpu size={14} />, errorKeys: ["reasoningModelKey", "fastModelKey", ...generationFields.map(([key]) => key)], content: () => modelsSection },
     ] },
     { value: "channels", label: "Channels", icon: <Radio size={14} />, sections: [
-      { value: "embedding", label: "Channels", adminOnly: true, needsRecord: true, wide: openChannel === "web", content: () => !record?.id ? null : openChannel ? <>
+      { value: "embedding", label: "Channels", adminOnly: true, needsRecord: true, content: () => !record?.id ? null : openChannel ? <>
         <BackLink label="All channels" onClick={() => setOpenChannel(null)} />
         {openChannel === "webhook" ? webhookSection : <AgentEmbeddingPanel agentId={record.id} fields={parseInputs(record.requiredInputs)} active={record.status === "active"}
           hubUrl={String(getSettingsMap(settings).solidxAgentHubBackendUrl ?? "")} />}</>

@@ -196,7 +196,7 @@ function IdentitySidePanel(props: PanelProps) {
         <RemovableIcon label="Remove icon" onRemove={form.iconName.trim() ? () => set({ iconName: "" }) : undefined}>
           <span className="agent-ed__avatar" aria-hidden="true"><SolidMaterialSymbol name={form.iconName.trim() || "smart_toy"} size={22} /></span>
         </RemovableIcon>
-        <SolidIconPicker removable={false} value={form.iconName} onChange={(iconName: string) => set({ iconName })} />
+        <SolidIconPicker removable={false} dialogClassName="agent-hub agent-ed__modal agent-ed__icons" value={form.iconName} onChange={(iconName: string) => set({ iconName })} />
       </div>
       <EditorField label="Title" required hint="The name people see."><input className="agent-ed__input" data-autofocus value={form.title} aria-invalid={!form.title.trim()} onChange={(event) => set({ title: event.target.value })} /></EditorField>
       <EditorField label="Name" required hint="The unique id used by code and integrations."><input className="agent-ed__input agent-ed__input--mono" value={form.name} aria-invalid={!form.name.trim()} onChange={(event) => set({ name: event.target.value })} /></EditorField>
@@ -547,7 +547,7 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
       <div className="agent-ed__work">
         <div className="agent-ed__main agent-proposal__main">
           {!isNew && <section className={`agent-ed__body agent-proposal__draft${startedNew ? " is-arriving" : ""}`} aria-label="Agent draft" ref={blueprintRef}><div className="agent-proposal__sheet">
-            {detail.isError ? <EmptyState alert icon={<Bot size={20} />} title="This proposed agent could not be loaded" action={<button type="button" className="agent-hub__btn" onClick={refetchAll}>Retry</button>}>It may have been discarded.</EmptyState>
+            {detail.isError ? <EmptyState alert icon={<Bot size={20} />} title="This proposed agent could not be loaded" action={<button type="button" className="agent-hub__btn" onClick={refetchAll}>Try again</button>}>It may have been discarded.</EmptyState>
               : !agent ? <SkeletonRows label="Loading the agent" count={5} />
               : <>
             {alreadyCreated && <div className="agent-ed__callout" role="status"><span className="agent-ed__row-copy">This agent has already been created. Change it in the editor.</span></div>}

@@ -126,7 +126,7 @@ export function HubPager({ label, offset, total, pageSize, busy, onChange }: { l
   React.useEffect(() => { if (!busy && offset > lastOffset) onChange(lastOffset); });
   if (total <= pageSize) return null;
   return <nav className="agent-hub-page__pager" aria-label={label}>
-    <span className="agent-hub__hint" role="status">{offset + 1} to {Math.min(offset + pageSize, total)} of {total}</span>
+    <span className="agent-hub__hint" role="status">{offset + 1}–{Math.min(offset + pageSize, total)} of {total}</span>
     <div className="agent-hub__row">
       <button type="button" className="agent-hub__btn agent-hub__btn--sm" disabled={!offset || busy} onClick={() => onChange(offset - pageSize)}>Previous</button>
       <button type="button" className="agent-hub__btn agent-hub__btn--sm" disabled={offset >= lastOffset || busy} onClick={() => onChange(offset + pageSize)}>Next</button>

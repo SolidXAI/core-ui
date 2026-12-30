@@ -281,14 +281,14 @@ function ToolsCard({ tools, working, markOf, onOpen, onAdd, onAskOzzy }: { tools
       </div>}>{working ? "New tools show up here." : "Describe the tools you need to Ozzy, or write one yourself."}</EmptyState>;
   }
   return <section className="agent-hub__card" aria-label="Tools">
-    <CardHead icon={<Wrench size={15} />} title="Tools" sub={`${countLabel(tools.length, "tool")}, ${tools.filter((tool) => tool.status === "active").length} active`}>
+    <CardHead icon={<Wrench size={15} />} title="Tools" sub={`${countLabel(tools.length, "tool")} · ${tools.filter((tool) => tool.status === "active").length} active`}>
       <button type="button" className="agent-hub__btn agent-hub__btn--sm" onClick={onAdd}><Plus size={13} aria-hidden="true" />Add tool</button>
     </CardHead>
     <div className="tool-group__rows">{tools.map((tool) => {
       const status = toolStatusPresentation(tool.status, tool.type);
       const mark = markOf(tool);
       return <button type="button" className="tool-group__row" key={tool.id} onClick={() => onOpen(tool.name ?? "")}>
-        <SolidMaterialSymbol name={tool.iconName?.trim() || "build"} size={18} aria-hidden="true" />
+        <span className="agent-hub__icon-tile agent-hub__icon-tile--sm" aria-hidden="true"><SolidMaterialSymbol name={tool.iconName?.trim() || "build"} size={16} /></span>
         <span className="agent-ed__row-copy"><span className="agent-ed__name" title={tool.name}>{displayNameOf(tool)}</span><span className="agent-hub__hint tools-hub__clip">{tool.description?.trim() || "No description yet."}</span></span>
         {mark && <span className="agent-hub__tag tool-group__mark">{mark}</span>}
         {tool.status !== "active" && <span className={`agent-hub__pill${status.pill}`}>{status.label}</span>}<ChevronRight size={14} aria-hidden="true" /></button>;
@@ -504,7 +504,7 @@ function ToolGroupScreen({ id, onDrafted }: { id: string; onDrafted: (groupId: n
         }} />
       : <div className={`agent-ed__body tool-group__view${wasInTool.current ? " is-back" : ""}`}><div className="tool-group__content">
         {toolParam && group && <div className="agent-ed__callout is-warn" role="status"><span className="agent-ed__row-copy">There is no tool named {toolParam} in this group. It may have been renamed or deleted.</span></div>}
-        {detail.isError ? <EmptyState alert icon={<Wrench size={20} />} title="This tool group could not be loaded" action={<button type="button" className="agent-hub__btn" onClick={refetchGroup}>Retry</button>}>It may have been deleted.</EmptyState>
+        {detail.isError ? <EmptyState alert icon={<Wrench size={20} />} title="This tool group could not be loaded" action={<button type="button" className="agent-hub__btn" onClick={refetchGroup}>Try again</button>}>It may have been deleted.</EmptyState>
           : isNew ? <>
             {turnEndedWithoutRecord && !working && <div className="agent-ed__callout is-warn" role="status"><span className="agent-ed__row-copy">Ozzy has not created the group yet. Reply in the chat to answer its questions or ask it to create the group.</span></div>}
             {working ? <div className="agent-hub__card agent-proposal__bp-card">

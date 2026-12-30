@@ -49,7 +49,7 @@ export type ToolGroupWithTools = ToolGroupRecord & { tools: ToolRecord[] };
 export type ToolSource = "all" | "curated" | "team";
 
 export const TOOL_SOURCE_TABS: { value: ToolSource; label: string }[] = [
-  { value: "all", label: "All" }, { value: "curated", label: "Curated" }, { value: "team", label: "Your team" },
+  { value: "all", label: "All" }, { value: "team", label: "Custom" }, { value: "curated", label: "Built-in" },
 ];
 
 /** Sample prompts offered under the hub composer. */
@@ -168,7 +168,7 @@ export function toolGroupPicker(groups: ToolGroupWithTools[]): { groupOf: (tool:
     groupOf: (tool) => keyByTool.get(tool.id) ?? NO_GROUP,
     groupInfo: (key) => {
       const group = byKey.get(key);
-      if (!group) return { label: "Not in a group", iconName: "inventory_2", last: true };
+      if (!group) return { label: "Without a group", iconName: "inventory_2", last: true };
       return { label: groupLabel(group), iconName: group.iconName?.trim() || "handyman", description: group.description?.trim(), tag: groupSetup(group) === "needs-setup" ? "Needs setup" : undefined };
     },
   };

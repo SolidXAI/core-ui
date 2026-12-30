@@ -79,7 +79,7 @@ export default function AgentsHubPage() {
       <HubSearch label="Search agents" value={search} onChange={setSearch} />
     </div>
 
-    {list.isError ? <EmptyState alert icon={<Bot size={20} />} title="Agents could not be loaded" action={<button type="button" className="agent-hub__btn" onClick={() => void list.refetch()}>Retry</button>} />
+    {list.isError ? <EmptyState alert icon={<Bot size={20} />} title="Agents could not be loaded" action={<button type="button" className="agent-hub__btn" onClick={() => void list.refetch()}>Try again</button>} />
       : !list.currentData ? <SkeletonCards label="Loading agents" className="hub__grid" />
       : !total ? <EmptyState icon={<Bot size={20} />} title={appliedSearch ? `No agents match "${appliedSearch}"` : "No agents here yet"}>
         {appliedSearch ? "Try another name." : "Describe one above to get started."}</EmptyState>

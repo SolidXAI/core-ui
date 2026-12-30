@@ -161,7 +161,7 @@ export function RefreshButton({ what, busy, onClick }: { what: string; busy: boo
 /** Previous and next below a list, only when it has more than one page. */
 export function Pager({ offset, pageSize, total, busy, onChange }: { offset: number; pageSize: number; total: number; busy: boolean; onChange: (offset: number) => void }) {
   if (total <= pageSize) return null;
-  return <div className="agent-ed__pager"><span className="agent-hub__hint">{offset + 1}-{Math.min(offset + pageSize, total)} of {total}</span>
+  return <div className="agent-ed__pager"><span className="agent-hub__hint">{offset + 1}–{Math.min(offset + pageSize, total)} of {total}</span>
     <button type="button" className="agent-hub__btn agent-hub__btn--sm" disabled={!offset || busy} onClick={() => onChange(Math.max(0, offset - pageSize))}>Previous</button>
     <button type="button" className="agent-hub__btn agent-hub__btn--sm" disabled={offset + pageSize >= total || busy} onClick={() => onChange(offset + pageSize)}>Next</button></div>;
 }

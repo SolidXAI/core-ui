@@ -437,7 +437,7 @@ export function ChannelsPanel({ active, webhookUrl, onOpenWebChat, onOpenWebhook
   return <>
     <SectionHead title="Channels" meta="Where people and systems can reach this agent. They all follow its access rules." />
     <div className="agent-hub__card agent-ed__rows">{channels.map((channel) => <button type="button" className="agent-ed__row agent-ed__row--button" key={channel.name} onClick={channel.onOpen}>
-      <span className="agent-hub__icon-tile"><SolidMaterialSymbol name={channel.icon} size={18} aria-hidden="true" /></span>
+      <span className="agent-hub__icon-tile agent-hub__icon-tile--sm"><SolidMaterialSymbol name={channel.icon} size={16} aria-hidden="true" /></span>
       <span className="agent-ed__row-copy"><span className="agent-ed__name">{channel.name}</span><span className="agent-hub__hint">{channel.hint}</span></span>
       {channel.live ? <span className="agent-hub__pill agent-hub__pill--ok">{channel.status}</span> : <span className="agent-hub__hint">{channel.status}</span>}
       <ChevronRight className="agent-ed__row-chevron is-go" size={15} aria-hidden="true" />

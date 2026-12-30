@@ -20,7 +20,7 @@ export type SkillRecord = NamedRecord & {
 
 export const SKILLS_HUB_SAMPLE_PROMPTS: { label: string; icon: string; prompt: string }[] = [
   { label: "Review checklist", icon: "fact_check", prompt: "Write a skill for reviewing an application: what to check, what evidence is needed and how to recommend a decision." },
-  { label: "Reply style", icon: "forum", prompt: "Write a skill for replying to customers: tone, structure, and when to hand over to a person." },
+  { label: "Reply style", icon: "forum", prompt: "Write a skill for replying to customers: tone, structure and when to hand over to a person." },
   { label: "Weekly report", icon: "summarize", prompt: "Write a skill for the weekly status report: which sections it has, what goes in each and how long it should be." },
 ];
 

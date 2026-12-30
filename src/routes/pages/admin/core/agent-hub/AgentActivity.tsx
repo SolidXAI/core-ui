@@ -242,7 +242,8 @@ export function AgentProcesses({ agentId, agentName }: { agentId: number; agentN
   const processes: any[] = currentData?.records ?? [];
   const isLive = (process: any) => ["ready", "starting", "draining"].includes(process.status);
   const summary = (process: any) => joined(RUNNERS[process.runner ?? ""] ?? process.runner ?? "Default runner", process.configVersion > 0 && `v${process.configVersion}`, `Started ${startedAt(process.startedAt)}`,
-    isLive(process) ? `up ${between(process.startedAt, null)}` : process.stoppedAt && `ran ${between(process.startedAt, process.stoppedAt)}`);
+    isLive(process) ? `up ${between(process.startedAt, null)}` : process.stoppedAt && `ran ${between(process.startedAt, process.stoppedAt)}`,
+    isLive(process) && `${Number(process.openSessions ?? 0)} of ${Number(process.maxSessions ?? 0)} sessions`);
   if (open && session) return <SessionDetail session={session} backLabel={`Process #${open.id}`} onBack={() => setSession(null)} />;
   if (open) return <>
     <BackLink label="All processes" onClick={() => setOpen(null)} />
@@ -258,7 +259,6 @@ export function AgentProcesses({ agentId, agentName }: { agentId: number; agentN
       : !processes.length ? <EmptyState icon={<Server size={20} />} title="No processes yet">One starts when the agent gets its first session.</EmptyState>
       : <div className="agent-hub__card agent-ed__rows">{processes.map((process) => <button type="button" className="agent-ed__row agent-ed__row--button" key={process.id} title={process.processId ?? undefined} onClick={() => setOpen(process)}>
         <span className="agent-ed__row-copy"><span className="agent-ed__name">Process #{process.id}</span><span className="agent-hub__hint">{summary(process)}</span></span>
-        {isLive(process) && <span className="agent-hub__hint">{Number(process.openSessions ?? 0)} of {Number(process.maxSessions ?? 0)} sessions</span>}
         <StatusPill status={processStatus(process.status)} /><ChevronRight className="agent-ed__row-chevron is-go" size={15} aria-hidden="true" /></button>)}
         <Pager offset={offset} pageSize={PAGE_SIZE} total={Number(currentData?.meta?.totalRecords ?? processes.length)} busy={isFetching} onChange={setOffset} /></div>}
   </>;

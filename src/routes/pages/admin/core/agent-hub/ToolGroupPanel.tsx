@@ -25,7 +25,7 @@ const groupApi = createSolidEntityApi("agentToolGroup");
 const AGENTS_QUERY = "offset=0&limit=1000&fields[0]=id&fields[1]=name&fields[2]=title&fields[3]=status&fields[4]=isBuiltin";
 
 const agentLabel = (agent: LinkedAgent) => agent.title?.trim() || agent.name || "Untitled agent";
-export const sourceLabel = (group: ToolGroupWithTools) => groupSource(group) === "curated" ? "Curated" : "Your team";
+export const sourceLabel = (group: ToolGroupWithTools) => groupSource(group) === "curated" ? "Built-in" : "Custom";
 
 const nameAndUse = (tool: ToolRecord) => <>
   <span className="agent-ed__name">{displayNameOf(tool)}</span>

@@ -158,7 +158,7 @@ describe("tool group helpers", () => {
     it("sorts picker rows under their tool group", () => {
         const picker = toolGroupPicker([{ id: 4, name: "jira", title: "Jira", configurationSchema: '[{"name":"url","required":true}]', tools: [{ id: 1 }] }]);
         assert.deepEqual([1, 2].map((id) => picker.groupOf({ id })), ["4", "none"]);
-        assert.deepEqual([picker.groupInfo("4").label, picker.groupInfo("4").tag, picker.groupInfo("none").label], ["Jira", "Needs setup", "Not in a group"]);
+        assert.deepEqual([picker.groupInfo("4").label, picker.groupInfo("4").tag, picker.groupInfo("none").label], ["Jira", "Needs setup", "Without a group"]);
     });
 
     it("links the secrets of added tools once, under a free name", () => {

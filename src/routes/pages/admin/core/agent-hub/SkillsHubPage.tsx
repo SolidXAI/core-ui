@@ -44,7 +44,7 @@ export default function SkillsHubPage() {
       <HubSearch label="Search skills" value={search} onChange={setSearch} />
     </div>
 
-    {list.isError ? <EmptyState alert icon={<BookOpen size={20} />} title="Skills could not be loaded" action={<button type="button" className="agent-hub__btn" onClick={() => void list.refetch()}>Retry</button>} />
+    {list.isError ? <EmptyState alert icon={<BookOpen size={20} />} title="Skills could not be loaded" action={<button type="button" className="agent-hub__btn" onClick={() => void list.refetch()}>Try again</button>} />
       : !list.currentData ? <SkeletonCards label="Loading skills" className="hub__grid" />
       : !total ? <EmptyState icon={<BookOpen size={20} />} title={appliedSearch ? `No skills match "${appliedSearch}"` : "No skills here yet"}>
         {appliedSearch ? "Try another name." : "Describe one above to get started."}</EmptyState>

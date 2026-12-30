@@ -2,16 +2,16 @@
 
 /* Skill page: its text, with details or Ozzy beside it */
 .skill-page__top.agent-ed__top > * { margin-top: 0; }
-.agent-ed__work .skill-page__main { display: flex; flex-direction: column; gap: 16px; height: 100%; box-sizing: border-box; padding-top: 24px; animation: agent-ed-fade 180ms var(--ah-ease) backwards; }
+.agent-ed__work .skill-page__main { display: flex; flex-direction: column; gap: 16px; height: 100%; box-sizing: border-box; padding-top: 24px; animation: agent-ed-fade var(--ah-d-2) var(--ah-ease) backwards; }
 .skill-page__main > * { flex: none; width: 100%; max-width: 860px; margin-inline: auto; }
-.skill-page__main > .skill-page__text { display: flex; flex: 1 0 320px; flex-direction: column; min-height: 320px; overflow: hidden; transition: border-color 120ms var(--ah-ease), box-shadow 120ms var(--ah-ease); }
+.skill-page__main > .skill-page__text { display: flex; flex: 1 0 320px; flex-direction: column; min-height: 320px; overflow: hidden; transition: border-color var(--ah-d-1) var(--ah-ease), box-shadow var(--ah-d-1) var(--ah-ease); }
 .skill-page__text:has(.skill-page__editor:focus-within) { border-color: var(--ah-accent); box-shadow: 0 0 0 3px var(--ah-ring); }
 .skill-page__text[data-invalid="true"] { border-color: var(--ah-err); }
 .skill-page__toolbar { display: flex; flex: none; align-items: center; gap: 2px; padding: 8px 10px; border-bottom: 1px solid var(--ah-border); }
 .skill-page__toolbar .agent-ed__seg { margin-left: auto; }
-.skill-page__editor { flex: 1; min-height: 0; animation: agent-ed-fade 180ms var(--ah-ease) backwards; }
+.skill-page__editor { flex: 1; min-height: 0; animation: agent-ed-fade var(--ah-d-2) var(--ah-ease) backwards; }
 .skill-page__editor .skill-page__monaco { height: 100%; border: 0 !important; border-radius: 0 !important; }
-.skill-page__preview { flex: 1; min-height: 0; padding: 16px 20px; overflow-y: auto; overflow-wrap: anywhere; animation: agent-ed-fade 180ms var(--ah-ease) backwards; }
+.skill-page__preview { flex: 1; min-height: 0; padding: 16px 20px; overflow-y: auto; overflow-wrap: anywhere; animation: agent-ed-fade var(--ah-d-2) var(--ah-ease) backwards; }
 .skill-page__text .agent-ed__prompt-foot { flex: none; }
 .skill-page__details { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow-y: auto; }
 .skill-page__details > section { display: flex; flex-direction: column; flex: none; gap: 14px; padding: 18px 16px; }

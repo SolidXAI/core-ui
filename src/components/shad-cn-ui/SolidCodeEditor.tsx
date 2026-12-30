@@ -76,6 +76,7 @@ export function SolidCodeEditor({
       <Editor
         width="100%"
         height={height}
+        loading={<span className="solid-code-editor__loading">Loading…</span>}
         theme={editorTheme}
         language={language}
         value={value}

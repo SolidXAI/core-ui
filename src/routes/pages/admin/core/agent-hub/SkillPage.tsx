@@ -270,7 +270,7 @@ function SkillScreen({ id, onDrafted }: { id: string; onDrafted: (skillId: numbe
               <SolidMaterialSymbol name={form.iconName.trim() || "menu_book"} size={22} />
             </span>
           </RemovableIcon>
-          {!readOnly && <SolidIconPicker removable={false} value={form.iconName} onChange={(iconName: string) => set({ iconName })} />}
+          {!readOnly && <SolidIconPicker removable={false} dialogClassName="agent-hub agent-ed__modal agent-ed__icons" value={form.iconName} onChange={(iconName: string) => set({ iconName })} />}
         </div>
         <EditorField label="Display name" hint="What people see. Leave it empty to use the technical name.">
           <input
@@ -299,7 +299,7 @@ function SkillScreen({ id, onDrafted }: { id: string; onDrafted: (skillId: numbe
     </section>
     {!isNew && <section aria-label="Used by">
       <h2 className="agent-hub__label">{agentsKnown ? `Used by ${countLabel(agents.length, "agent")}` : "Used by"}</h2>
-      {links.isError ? <p className="agent-ed__error" role="alert">Agents could not be loaded. <button type="button" className="agent-ed__link" onClick={() => void links.refetch()}>Retry</button></p>
+      {links.isError ? <p className="agent-ed__error" role="alert">Agents could not be loaded. <button type="button" className="agent-ed__link" onClick={() => void links.refetch()}>Try again</button></p>
         : agents.map((agent) => {
           const status = agentStatusPresentation(agent.status);
           return <Link className="tool-studio__agent" key={agent.id} to={agent.status === "proposed" ? agentProposalPath(agent.id) : agentEditorPath(agent.id)}>

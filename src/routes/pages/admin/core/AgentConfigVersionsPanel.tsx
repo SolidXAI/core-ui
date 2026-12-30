@@ -63,7 +63,6 @@ export function AgentConfigVersionsPanel({ agentId, active, liveVersion, isDraft
       : <div className="agent-ed__versions">
         <div className="agent-hub__card agent-ed__version-list">
           {versions.map((version) => <button type="button" className="agent-ed__version" aria-pressed={version.id === selected.id} key={version.id} onClick={() => select(version.id)}>
-            <span className="agent-ed__mono-name">v{version.versionNumber}</span>
             <span className="agent-ed__row-copy"><span className="agent-ed__name">{version.name || `Version ${version.versionNumber}`}</span><time className="agent-hub__hint" dateTime={version.createdAt}>{formatConfigDate(version.createdAt)}</time></span>
             {version.versionNumber === liveVersion && <span className="agent-hub__pill agent-hub__pill--ok">Live</span>}
           </button>)}

@@ -26,7 +26,8 @@ function CodeBlock({ code, language, onError }: { code: string; language: string
   // Short samples show in full; long ones scroll.
   const height = `${Math.min(code.split("\n").length * 18 + 20, 380)}px`;
   return <div className="agent-ed__code">
-    <SolidCodeEditor readOnly value={code} language={language} fontSize={12} height={height} lineNumbers="off" />
+    <SolidCodeEditor readOnly value={code} language={language} fontSize={12} height={height} lineNumbers="off"
+      onMount={(editor) => editor.updateOptions({ padding: { top: 10, bottom: 10 }, renderLineHighlight: "none", hideCursorInOverviewRuler: true, overviewRulerLanes: 0, links: false, folding: false, lineDecorationsWidth: 12 })} />
     <button type="button" className="agent-hub__btn agent-hub__btn--sm" onClick={() => void copy()}>{copied ? <Check size={13} /> : <Copy size={13} />}{copied ? "Copied" : "Copy"}</button>
   </div>;
 }
