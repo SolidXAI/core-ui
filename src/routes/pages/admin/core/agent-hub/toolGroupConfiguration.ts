@@ -1,4 +1,5 @@
 /** Pure helpers behind the tool group configuration form. */
+import { SHARED_CONNECTION } from "./toolGroupConnections";
 import { isPastedSecret } from "./toolGroupSecrets";
 import { isBlank, isFieldVisible, type ConfigurationField } from "./toolsHubData";
 
@@ -116,6 +117,7 @@ function isNewlyFixed(field: ConfigurationField, changed: ConfigurationField): b
 /** Whether a saved value can stay after its field changed. The API applies the same rule when it saves. */
 function stillFits(value: unknown, field: ConfigurationField, changed: ConfigurationField | undefined): boolean {
   if (!changed || changed.type !== field.type) return false;
+  if (changed.type === SHARED_CONNECTION && changed.providerCode !== field.providerCode) return false;
   if (isNewlyFixed(field, changed)) return isSame(value, changed.defaultValue);
   if (changed.type !== "selectionStatic") return true;
   const offered = selectionOptions(changed).map((option) => option.value);

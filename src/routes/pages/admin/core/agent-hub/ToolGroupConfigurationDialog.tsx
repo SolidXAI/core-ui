@@ -3,9 +3,11 @@ import { useDispatch } from "react-redux";
 import { solidPatch } from "../../../../../http/solidHttp";
 import { showToast } from "../../../../../redux/features/toastSlice";
 import { errorMessage } from "../AgentToolActivationDialog";
+import { ConnectionField } from "./ConnectionField";
 import { EditorSwitch } from "./AgentEditorParts";
 import { EditorModal, EditorSelect, Spinner } from "./EditorKit";
 import { savePastedSecrets, SecretField, secretApi } from "./SecretField";
+import { SHARED_CONNECTION } from "./toolGroupConnections";
 import { draftFrom, readDraft, selectionOptions } from "./toolGroupConfiguration";
 import { configurationFields, configurationValues, groupLabel, groupSetup, recordFrom, type ConfigurationField, type ToolGroupRecord } from "./toolsHubData";
 import "./toolsHub.css";
@@ -27,6 +29,7 @@ function Setting({ group, field, value, error, disabled, onChange }: SettingProp
   const label = field.displayName || field.name;
   const locked = disabled || Boolean(field.readonly);
   if (field.type === "secret") return <SecretField group={group} field={field} value={value} error={error} disabled={locked} onChange={onChange} />;
+  if (field.type === SHARED_CONNECTION) return <ConnectionField field={field} value={String(value ?? "")} error={error} disabled={locked} onChange={onChange} />;
 
   // Help only shows in an empty box, so the form stays quiet.
   const placeholder = field.placeholder || field.description;
@@ -90,7 +93,7 @@ export function ToolGroupConfigurationDialog({ group, onClose, onSaved, onApply 
       if (onApply) { onApply(stored); onClose(); return; }
       const updated = recordFrom(await solidPatch(`/agent-tool-group/${group.id}`, { configurationValues: JSON.stringify(stored) }));
       dispatch(showToast(updated?.configured === false
-        ? { severity: "warn", summary: "Saved, but not set up yet", detail: "A chosen secret is missing or not active. Check it in Secrets, then save the configuration again." }
+        ? { severity: "warn", summary: "Saved, but not set up yet", detail: "A chosen secret is missing or not active, or the provider of a connection is switched off. Check it, then save the configuration again." }
         : { severity: "success", summary: "Configuration saved", detail: "Restart running agents that use these tools to apply it." }));
       onSaved?.();
       onClose();

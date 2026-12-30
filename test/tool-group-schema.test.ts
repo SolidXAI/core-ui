@@ -80,3 +80,16 @@ describe("tool group field editor", () => {
         assert.equal(left[0], rows[0]);
     });
 });
+
+describe("connection fields", () => {
+    it("need a provider, and are never read only", () => {
+        const row = withType(emptyRow(), "sharedExternalConnection");
+        row.field.displayName = "Mailbox"; row.field.name = "mailbox";
+        assert.deepEqual(Object.keys(errorsOf([row])[0]), ["provider"]);
+        const chosen = { ...row, field: { ...row.field, providerCode: "google" } };
+        assert.deepEqual(errorsOf([chosen]), [{}]);
+        assert.equal(canBeReadOnly(chosen.field), false);
+        assert.equal(fieldTypeLabel("sharedExternalConnection"), "Connection");
+        assert.equal("providerCode" in withType(chosen, "shortText").field, false);
+    });
+});

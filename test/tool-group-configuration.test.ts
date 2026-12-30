@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 
 // The app's bundler adds file extensions; plain Node needs them added here.
-registerHooks({ resolve: (name, context, next) => next(["./toolsHubData", "./toolGroupSecrets"].includes(name) ? `${name}.ts` : name, context) });
+registerHooks({ resolve: (name, context, next) => next(["./toolsHubData", "./toolGroupSecrets", "./toolGroupConnections"].includes(name) ? `${name}.ts` : name, context) });
 const { describeSetting, draftFrom, readDraft, valuesKeptBySchemaChange, valuesLostBySchemaChange } = await import("../src/routes/pages/admin/core/agent-hub/toolGroupConfiguration.ts");
 
 const fields = [
@@ -73,5 +73,22 @@ describe("tool group configuration form", () => {
             { text: "Not set", state: "empty" }, { text: "JIRA", state: "set" }, { text: "OAuth: v2", state: "set" },
             { text: "Not set", state: "empty" }, { text: "50", state: "default" }, { text: "Off", state: "set" },
         ]);
+    });
+});
+
+describe("shared connection settings", () => {
+    const mailbox = { name: "mailbox", displayName: "Mailbox", type: "sharedExternalConnection", providerCode: "google" };
+
+    it("saves the slug, or nothing", () => {
+        assert.deepEqual(readDraft([mailbox], { mailbox: "team-mail" }, {}).values, { mailbox: "team-mail" });
+        assert.deepEqual(readDraft([mailbox], { mailbox: "" }, { mailbox: "team-mail" }).values, {});
+        assert.ok(readDraft([{ ...mailbox, required: true }], { mailbox: "" }, {}).errors.mailbox);
+        assert.deepEqual(describeSetting(mailbox, { mailbox: "team-mail" }), { text: "team-mail", state: "set" });
+    });
+
+    it("drops the choice when the provider changes, as the API does", () => {
+        const values = { mailbox: "team-mail" };
+        assert.deepEqual(valuesLostBySchemaChange([mailbox], [{ ...mailbox, providerCode: "github" }], values), ["Mailbox"]);
+        assert.deepEqual(valuesKeptBySchemaChange([mailbox], [{ ...mailbox, displayName: "Inbox" }], values), values);
     });
 });

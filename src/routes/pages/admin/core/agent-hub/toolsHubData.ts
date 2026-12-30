@@ -99,6 +99,8 @@ export type ConfigurationField = {
   name: string; displayName?: string; type?: string; description?: string; required?: boolean; defaultValue?: unknown;
   visible?: boolean; visibleWhen?: Record<string, unknown>; readonly?: boolean; placeholder?: string; min?: number; max?: number;
   regexPattern?: string; regexPatternNotMatchingErrorMsg?: string; selectionStaticValues?: string[]; isMultiSelect?: boolean;
+  /** For a `sharedExternalConnection`: which provider's connections fit, such as "google". */
+  providerCode?: string;
 };
 
 /** The settings a group asks for. */
