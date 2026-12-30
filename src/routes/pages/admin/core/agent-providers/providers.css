@@ -1,6 +1,6 @@
 /*
  * The providers page: a list on the left, the chosen provider on the right. Buttons, inputs, switches, tags, messages,
- * panels and the install dialog are SolidX components, and sizes come from the SolidX tokens (--solid-space-*,
+ * panels and dialogs are SolidX components, and sizes come from the SolidX tokens (--solid-space-*,
  * --solid-font-size-*, --solid-control-*: solid-custom.css and stylesheets/_main.scss). This file holds only what
  * those do not cover.
  */
@@ -64,19 +64,15 @@
 .agent-providers .prov-settings small { color: var(--muted-foreground); font-size: var(--solid-font-size-caption); font-weight: 400; }
 .agent-providers .prov-mono { width: 100%; font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--solid-font-size-caption); }
 .agent-providers .prov-actions { display: flex; justify-content: flex-end; gap: var(--solid-control-gap); }
-.agent-providers .prov-actions.is-start { justify-content: flex-start; }
 .agent-providers .prov-hint { margin: 0; color: var(--muted-foreground); font-size: var(--solid-font-size-body-small); }
 .agent-providers .prov-command { display: flex; align-items: center; gap: var(--solid-control-gap); }
-.agent-providers .prov-command code { flex: 1; padding: var(--solid-space-1) var(--solid-space-2); }
+/* Tinted from the text colour, so it stays readable in every theme (--muted is a text grey in some). */
+.agent-providers .prov-command code { flex: 1; padding: var(--solid-space-1) var(--solid-space-2); background: color-mix(in srgb, var(--foreground) 6%, transparent); color: var(--foreground); }
 .agent-providers .prov-link { display: inline-flex; align-items: center; gap: var(--solid-space-1); color: var(--primary); font-size: var(--solid-font-size-body-small); }
 .agent-providers .prov-models { list-style: none; margin: 0; padding: 0; font-size: var(--solid-font-size-body-small); }
 .agent-providers .prov-models li { display: flex; justify-content: space-between; align-items: center; gap: var(--solid-space-3); padding: var(--solid-space-1) 0; border-bottom: 1px solid var(--border); }
 .agent-providers .prov-models li:last-child { border-bottom: 0; }
 
-/* The install dialog's text (the dialog is portalled outside the page). */
-.prov-dialog-text { display: grid; gap: var(--solid-space-2); }
-.prov-dialog-text p { margin: 0; }
-.prov-dialog-text code { font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--solid-font-size-caption); padding: var(--solid-space-1) var(--solid-space-2); border-radius: var(--solid-space-1); background: var(--muted); overflow-wrap: anywhere; }
 .agent-providers .prov-pages { margin-top: var(--solid-space-3); }
 .agent-providers .prov-page { display: grid; gap: var(--solid-space-3); padding-top: var(--solid-space-3); }
 

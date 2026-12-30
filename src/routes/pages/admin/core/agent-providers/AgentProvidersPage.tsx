@@ -2,11 +2,10 @@ import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } fr
 import { Check, Copy, ExternalLink, RefreshCw } from "lucide-react";
 import { checkedAgo } from "../../../../../components/core/solid-agent/AgentProviderDropdown";
 import type { AgentProviderInfo, ProviderModelInfo } from "../../../../../components/core/solid-agent/types";
-import { SolidButton, SolidDialog, SolidDialogBody, SolidDialogClose, SolidDialogFooter, SolidDialogHeader, SolidDialogTitle,
-  SolidInput, SolidMessage, SolidPanel, SolidSpinner, SolidSwitch, SolidTabGroup, SolidTag } from "../../../../../components/shad-cn-ui";
+import { SolidButton, SolidInput, SolidMessage, SolidPanel, SolidSpinner, SolidSwitch, SolidTabGroup, SolidTag } from "../../../../../components/shad-cn-ui";
 import { LlmEngineSetupPanel } from "./LlmEngineSetupPanel";
-import { cancelProviderInstall, checkProvider, installRunning, listProviders, problem, providerInstall, providerModels, providerSettings,
-  saveProviderSettings, startProviderInstall, type ProviderInstallInfo, type ProviderSettingsInfo } from "./providersApi";
+import { checkProvider, listProviders, problem, providerInstall, providerModels, providerSettings,
+  saveProviderSettings, type ProviderInstallInfo, type ProviderSettingsInfo } from "./providersApi";
 import "./providers.css";
 
 type Tone = "ok" | "warn" | "err" | "off" | "busy";
@@ -169,87 +168,31 @@ function CopyCommand({ command }: { command: string }) {
 }
 
 /**
- * How to install the provider's CLI. Claude and Codex: an Install button that has AgentHub run the vendor's own
- * script on its server (admins only), as T3 Code does. The others: the vendor's command to copy, and its docs.
+ * How to install a provider's CLI that is missing: the vendor's command to copy, and its docs. The page never runs an
+ * installer itself: whoever manages the AgentHub server decides what runs there.
  */
-function Install({ provider, onDone }: { provider: AgentProviderInfo; onDone: () => void }) {
+function Install({ provider }: { provider: AgentProviderInfo }) {
   const [info, setInfo] = useState<ProviderInstallInfo | null | undefined>();
-  const [confirming, setConfirming] = useState(false);
-  const [error, setError] = useState("");
-  const running = installRunning(info);
 
   useEffect(() => {
+    if (provider.installed) return;
     let alive = true;
-    setInfo(undefined); setConfirming(false); setError("");
+    setInfo(undefined);
     providerInstall(provider.id).then(data => { if (alive) setInfo(data); }, () => { if (alive) setInfo(null); });
     return () => { alive = false; };
-  }, [provider.id]);
+  }, [provider.id, provider.installed]);
 
-  // While it runs, follow it; once it ends, check the provider again to show the new CLI. ``onDone`` is read from a
-  // ref: the page passes a new function on every render, and depending on it would restart the timer each time.
-  const onDoneRef = useRef(onDone);
-  onDoneRef.current = onDone;
-  useEffect(() => {
-    if (!running) return;
-    let alive = true;  // an answer arriving after a provider switch (or after leaving the page) is dropped
-    const timer = setTimeout(() => {
-      providerInstall(provider.id).then(next => {
-        if (!alive) return;
-        setInfo(next);
-        if (!installRunning(next)) onDoneRef.current();
-      }, () => undefined);
-    }, POLL_MS);
-    return () => { alive = false; clearTimeout(timer); };
-  }, [info, running, provider.id]);
-
+  if (provider.installed) return null;
   if (info === undefined) return <Loading label="Loading install" />;
   if (info === null) return <Note tone="err">Could not load how to install this provider.</Note>;
-  if (provider.installed && info.phase === "idle") return null;
-
-  const start = async () => {
-    setConfirming(false); setError("");
-    try { setInfo(await startProviderInstall(provider.id)); }
-    catch (err) { setError(problem(err, "The install did not start.")); }
-  };
-  const stop = async () => {
-    try { setInfo(await cancelProviderInstall(provider.id)); onDone(); }
-    catch (err) { setError(problem(err, "The install could not be stopped.")); }
-  };
-  const tone = info.phase === "succeeded" ? "ok" : info.phase === "failed" ? "err" : running ? "busy" : "off";
 
   return <div className="prov-settings">
-    {info.phase !== "idle" && <Note tone={tone}>{info.message}</Note>}
-    {info.button && info.canInstall && !running && !provider.installed && <div className="prov-actions is-start">
-      <SolidButton type="button" variant="primary" size="sm" onClick={() => setConfirming(true)}>
-        {info.phase === "failed" ? "Try again" : `Install ${provider.name}`}</SolidButton>
-    </div>}
-    <SolidDialog open={confirming} onOpenChange={open => { if (!open) setConfirming(false); }}>
-      <SolidDialogHeader>
-        <SolidDialogTitle>{`Install ${provider.name}?`}</SolidDialogTitle>
-        <SolidDialogClose aria-label="Close" />
-      </SolidDialogHeader>
-      <SolidDialogBody>{info.method === "registry"
-        ? <p className="prov-dialog-text">AgentHub will download {provider.name} from the ACP Registry into its own tools folder
-            (<code>~/.agenthub/tools</code>) on its server. Nothing is installed system-wide.</p>
-        : <div className="prov-dialog-text"><p>AgentHub will run {provider.name}'s own installer on its server:</p><code>{info.command}</code></div>}
-      </SolidDialogBody>
-      <SolidDialogFooter>
-        <SolidButton type="button" variant="outline" onClick={() => setConfirming(false)}>Cancel</SolidButton>
-        <SolidButton type="button" variant="primary" onClick={() => void start()}>Install</SolidButton>
-      </SolidDialogFooter>
-    </SolidDialog>
-    {running && info.canInstall && <div className="prov-actions is-start">
-      <SolidButton type="button" variant="outline" size="sm" onClick={() => void stop()}>Stop</SolidButton>
-    </div>}
-    {!provider.installed && !running && (!info.button || !info.canInstall) && <>
-      {info.command
-        ? <><p className="prov-hint">{info.button ? "Only admins can install from here. To install it yourself, run this on the AgentHub server:" : "Run this on the AgentHub server, then press Check again:"}</p>
-            <CopyCommand command={info.command} /></>
-        : <p className="prov-hint">Follow {provider.name}'s own install instructions on the AgentHub server, then press Check again.</p>}
-    </>}
-    {!provider.installed && info.docs_url && <a className="prov-link" href={info.docs_url} target="_blank" rel="noreferrer noopener">
+    {info.command
+      ? <><p className="prov-hint">Run this on the AgentHub server, then press Check again:</p>
+          <CopyCommand command={info.command} /></>
+      : <p className="prov-hint">Follow {provider.name}'s own install instructions on the AgentHub server, then press Check again.</p>}
+    {info.docs_url && <a className="prov-link" href={info.docs_url} target="_blank" rel="noreferrer noopener">
       {provider.name} install docs <ExternalLink size={12} aria-hidden /></a>}
-    {error && <Note tone="err" alert>{error}</Note>}
   </div>;
 }
 
@@ -287,7 +230,7 @@ function Detail({ provider, checking, onCheck, now, tab, onTab }: {
     <SolidTabGroup className="prov-tabs" value={shown} onValueChange={value => onTab(value as DetailTab)} tabs={[
       { value: "overview", label: "Overview", content: <div className="prov-tab">
           <dl className="prov-facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-          <Install provider={provider} onDone={onCheck} />
+          <Install provider={provider} />
         </div> },
       { value: "settings", label: "Settings", content: <div className="prov-tab"><Settings providerId={provider.id} onSaved={onCheck} /></div> },
       ...(hasModels ? [{ value: "models", label: "Models", content: <div className="prov-tab"><Models provider={provider} /></div> }] : []),
