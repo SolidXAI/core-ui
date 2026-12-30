@@ -18,7 +18,8 @@
 
 .agent-ed__saved--brief { animation: agent-ed-brief 3s var(--ah-ease) both; }
 @keyframes agent-ed-brief { from, to { opacity: 0; } 6%, 80% { opacity: 1; } }
-.agent-ed__appear { animation: agent-ed-fade 180ms var(--ah-ease) both; }
+/* Not "both": that would keep a disabled button at full opacity. */
+.agent-ed__appear { animation: agent-ed-fade 180ms var(--ah-ease) backwards; }
 .agent-ed__test.is-working::after { content: ""; width: 6px; height: 6px; border-radius: 999px; background: var(--ah-accent); animation: agent-hub-pulse 1.6s ease-in-out infinite; }
 .agent-ed__test[aria-pressed="true"] { border-color: transparent; background: var(--ah-accent-soft); color: var(--ah-accent-text); }
 .agent-ed__sr { position: absolute; overflow: hidden; width: 1px; height: 1px; margin: -1px; clip-path: inset(50%); white-space: nowrap; }
@@ -219,6 +220,10 @@ textarea.agent-ed__input { height: auto; min-height: 76px; padding: 8px 11px; li
 .agent-ed__prompt-grow::after, .agent-ed__prompt-grow > textarea { grid-area: 1 / 1; min-width: 0; margin: 0; padding: 18px 20px; border: 0; font: inherit; font-size: 14px; line-height: 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .agent-ed__prompt-grow > textarea { width: 100%; height: 100%; overflow: hidden; resize: none; outline: 0; background: transparent; color: var(--ah-text); }
 .agent-ed__prompt-preview { min-height: 380px; padding: 18px 20px; font-size: 14px; line-height: 24px; }
+.skill-page__preview, .agent-ed__prompt-preview { font-size: 14px; line-height: 24px; }
+:is(.skill-page__preview, .agent-ed__prompt-preview) :is(p, ul, ol, pre, blockquote) { margin-block: 0 12px; }
+:is(.skill-page__preview, .agent-ed__prompt-preview) :is(h1, h2, h3, h4):not(:first-child) { margin-top: 20px; }
+:is(.skill-page__preview, .agent-ed__prompt-preview) :is(h1, h2, h3, h4) { margin-bottom: 6px; }
 .agent-ed__prompt-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 14px; border-top: 1px solid var(--ah-border); border-radius: 0 0 11px 11px; background: var(--ah-subtle); }
 .agent-ed__prompt-foot kbd { padding: 0 5px; border: 1px solid var(--ah-border); border-radius: 4px; background: var(--ah-subtle); font-family: var(--ah-mono); font-size: 11px; }
 .agent-ed__slash { position: sticky; bottom: 8px; z-index: 5; display: flex; flex-direction: column; width: min(320px, calc(100% - 28px)); max-height: 240px; margin: 0 14px 10px; padding: 4px; overflow: auto; border: 1px solid var(--ah-border); border-radius: 10px; background: var(--ah-card); box-shadow: var(--ah-shadow-lg); }

@@ -24,16 +24,11 @@
   .tools-hub__panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 20; width: min(360px, 100%); box-shadow: var(--ah-shadow-lg); }
 }
 
-/* Tool page: its code or details across the page, with a drawer for checks below. The skill page shares a few of these. */
-.tool-studio__actions { margin-left: auto; }
+/* Tool page: its code or details across the page, with a drawer for checks below. */
 .tool-studio__icon { display: inline-grid; flex: none; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--ah-border-strong); border-radius: 8px; background: var(--ah-card); color: var(--ah-muted); cursor: pointer; transition: background-color 120ms var(--ah-ease), color 120ms var(--ah-ease); }
 .tool-studio__icon:hover:not(:disabled) { background: var(--ah-subtle); color: var(--ah-text); }
 .tool-studio__icon:disabled { cursor: default; }
 .tool-studio__icon:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ah-ring); }
-.tool-studio .agent-proposal__chat { flex: 1 1 320px; max-width: 420px; }
-.tool-studio__head { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--ah-border); font-size: 13px; }
-.tool-studio__head > b { min-width: 0; overflow-wrap: anywhere; }
-@container (max-width: 1079px) { .tool-studio .agent-proposal__chat { flex: 0 0 min(70dvh, 560px); max-width: none; } }
 @keyframes tool-studio-in { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
 @keyframes tool-studio-back { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
 @keyframes tool-studio-up { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }

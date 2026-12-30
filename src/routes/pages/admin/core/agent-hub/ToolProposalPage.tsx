@@ -454,7 +454,7 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
           <button type="button" className="agent-ed__link" aria-haspopup="dialog" onClick={() => setConfiguring(true)}>Configuration</button></div>}
 
         {tab === "code" && <div className="tool-studio__editor"><SolidCodeEditor className="tool-studio__monaco" language="python" height="100%" fontSize={13} value={form.sourceCode} readOnly={readOnly}
-          onMount={(editor) => editor.updateOptions({ padding: { top: 16, bottom: 24 } })} onChange={(value) => set({ sourceCode: value ?? "" })} /></div>}
+          onMount={(editor) => editor.updateOptions({ padding: { top: 16, bottom: 24 }, hideCursorInOverviewRuler: true })} onChange={(value) => set({ sourceCode: value ?? "" })} /></div>}
         {tab === "secrets" && <div className="agent-ed__body tool-studio__pane">{secrets.length ? <><p className="agent-hub__meta">Secrets this tool asks for. Add their values in Secrets, using the same key.</p>
             <div className="agent-hub__card agent-ed__rows">{secrets.map((name) => {
               const missing = report?.config.missingSecrets?.includes(name);

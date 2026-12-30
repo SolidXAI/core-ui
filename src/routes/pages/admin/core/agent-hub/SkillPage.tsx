@@ -1,7 +1,7 @@
 import React from "react";
 import { useDispatch } from "react-redux";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { Bold, ChevronRight, Code, Ellipsis, History, Italic, List, Trash2 } from "lucide-react";
+import { Bold, ChevronLeft, ChevronRight, Code, Ellipsis, History, Italic, List, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { solidDelete, solidPatch, solidPost } from "../../../../../http/solidHttp";
 import { createSolidEntityApi } from "../../../../../redux/api/solidEntityApi";
 import { showToast } from "../../../../../redux/features/toastSlice";
@@ -10,7 +10,6 @@ import {
   SolidCodeEditor, SolidDropdownMenu, SolidDropdownMenuContent, SolidDropdownMenuItem, SolidDropdownMenuSeparator,
   SolidDropdownMenuTrigger, SolidIconPicker,
 } from "../../../../../components/shad-cn-ui";
-import { SolidAgentEmbedded } from "../../../../../components/core/solid-agent/SolidAgentEmbedded";
 import { SolidAgentMarkdown } from "../../../../../components/core/solid-agent/SolidAgentMarkdown";
 import { AgentHubModuleField, agentHubModuleFrom, agentHubModulePayload } from "../AgentHubModuleField";
 import { AgentHubTagsField, agentHubTagsFrom, agentHubTagsPayload } from "../AgentHubTagsField";
@@ -22,6 +21,8 @@ import { EditorModal, EditorSelect, PageTopBar, RemovableIcon, Segmented, Spinne
 import {
   formatMarkdown, isBuiltInSkill, skillIdFromPath, skillPath, SKILLS_HUB_PATH, textSize, type MarkdownFormat, type SkillRecord,
 } from "./skillsHubData";
+import { ChatDock } from "./ChatDock";
+import { OzzyDock, ozzyStartsOpen, OzzyToggle } from "./OzzyDock";
 import { displayNameOf, displayNameToSave, nameFromTechnical } from "./displayName";
 import { FRESH } from "./freshOnOpen";
 import { agentsFromLinks, countLabel, recordFrom } from "./toolsHubData";
@@ -78,7 +79,7 @@ function applyFormat(editor: any, format: MarkdownFormat) {
 }
 
 /**
- * Skill page: Ozzy on the left, the skill's Markdown beside it and its details on the right. On `editor/new`
+ * Skill page: the skill's text takes the page. Its details, Ozzy and the audit trail share one place beside it, one at a time. On `editor/new`
  * Ozzy (or the form) creates the skill. Each skill has its own conversation, so opening another one remounts the
  * page, except when `editor/new` moves to the skill it just created.
  */
@@ -134,7 +135,8 @@ function SkillScreen({ id, onDrafted }: { id: string; onDrafted: (skillId: numbe
   useLeaveGuard(dirty, (run) => setLeave(() => run));
 
   const [view, setView] = React.useState<"edit" | "preview">("edit");
-  const [historyOpen, setHistoryOpen] = React.useState(false);
+  const [panel, setPanel] = React.useState<"details" | "ozzy" | "audit" | null>(() => ozzyStartsOpen(isNew, Boolean(initialPrompt)) ? "ozzy" : null);
+  const showPanel = (name: "details" | "ozzy" | "audit") => (open: boolean) => setPanel((current) => open ? name : current === name ? null : current);
   const [historyVersion, setHistoryVersion] = React.useState(0);
   const [busy, setBusy] = React.useState<"save" | "delete" | "link" | null>(null);
   const [creatingTag, setCreatingTag] = React.useState(false);
@@ -200,12 +202,25 @@ function SkillScreen({ id, onDrafted }: { id: string; onDrafted: (skillId: numbe
     const problems = renamesOnly ? [] : Object.values(errors).filter(Boolean);
     if (problems.length) {
       setShowErrors(true);
-      setHistoryOpen(false);
+      if (errors.name || errors.module) setPanel("details");
+      if (errors.body) { editor.current = null; setView("edit"); }
       dispatch(showToast({ severity: "error", summary: "Something is missing", detail: problems.join(" ") }));
     } else if (liveAgents.length && !renamesOnly) setConfirm("save");
     else void save();
   };
-  const discard = () => { setForm(outdated && latest ? latest : saved); if (outdated && latest) setSaved(latest); setShowErrors(false); };
+  const discard = () => setLeave(() => () => { setForm(outdated && latest ? latest : saved); if (outdated && latest) setSaved(latest); setShowErrors(false); });
+  // Ctrl or Cmd + S saves, and never opens the browser's own dialog.
+  const saveShortcut = React.useRef<() => void>(() => undefined);
+  saveShortcut.current = () => { if (dirty && !saveBlocked && !confirm && !leave && !addingToAgent) requestSave(); };
+  React.useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== "s") return;
+      event.preventDefault();
+      saveShortcut.current();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const addToAgents = async (agentIds: number[]) => {
     if (!skillId || busy) return;
@@ -243,9 +258,11 @@ function SkillScreen({ id, onDrafted }: { id: string; onDrafted: (skillId: numbe
   const title = displayNameOf(form) || (loading ? "Loading…" : isNew ? "New skill" : "Skill");
   const agentNames = (list: typeof agents) => list.map((agent) => agent.title?.trim() || agent.name).join(", ");
 
-  const details = <aside className="skill-page__details" aria-label="Skill details">
-    <section>
-      <h2 className="agent-hub__label">Details</h2>
+  const goBack = () => { const run = () => navigate(SKILLS_HUB_PATH); if (dirty) setLeave(() => run); else run(); };
+  const found = isNew || Boolean(skill);
+
+  const details = <div className="skill-page__details">
+    <section aria-label="Details">
       <div className="agent-ed__form">
         <div className="agent-ed__icon-picker">
           <RemovableIcon label="Remove icon" onRemove={!readOnly && form.iconName.trim() ? () => set({ iconName: "" }) : undefined}>
@@ -280,7 +297,7 @@ function SkillScreen({ id, onDrafted }: { id: string; onDrafted: (skillId: numbe
         <AgentHubTagsField value={form.tags} onChange={(tags) => set({ tags })} module={form.module} disabled={readOnly} onBusyChange={setCreatingTag} />
       </div>
     </section>
-    {!isNew && <section>
+    {!isNew && <section aria-label="Used by">
       <h2 className="agent-hub__label">{agentsKnown ? `Used by ${countLabel(agents.length, "agent")}` : "Used by"}</h2>
       {links.isError ? <p className="agent-ed__error" role="alert">Agents could not be loaded. <button type="button" className="agent-ed__link" onClick={() => void links.refetch()}>Retry</button></p>
         : agents.map((agent) => {
@@ -297,10 +314,9 @@ function SkillScreen({ id, onDrafted }: { id: string; onDrafted: (skillId: numbe
         {busy === "link" && <Spinner />}Add to agents
       </button>}
     </section>}
-  </aside>;
+  </div>;
 
-  const columns = <div className="skill-page__columns">
-    <section className="skill-page__main" aria-label="Skill">
+  const text = <section className="agent-ed__body skill-page__main" aria-label="Skill">
       {detail.isError && <div className="agent-ed__callout is-err" role="alert">
         <span className="agent-ed__row-copy">This skill could not be loaded. It may have been deleted.</span><Link to={SKILLS_HUB_PATH}>Back to skills</Link>
       </div>}
@@ -327,54 +343,61 @@ function SkillScreen({ id, onDrafted }: { id: string; onDrafted: (skillId: numbe
           </button>)}
           <Segmented
             label="View" value={view} onChange={(next) => { editor.current = null; setView(next); }}
-            options={[{ value: "edit", label: "Markdown" }, { value: "preview", label: "Preview" }]}
+            options={[{ value: "edit", label: "Write" }, { value: "preview", label: "Preview" }]}
           />
         </div>
         {view === "edit"
           ? <div className="skill-page__editor">
             <SolidCodeEditor
-              className="skill-page__monaco" language="markdown" height="100%" fontSize={12} wordWrap="on" value={form.body} readOnly={readOnly}
-              onMount={(mounted) => { editor.current = mounted; mounted.updateOptions({ padding: { top: 10, bottom: 16 } }); }}
+              className="skill-page__monaco" language="markdown" height="100%" fontSize={13} wordWrap="on" lineNumbers="off" value={form.body} readOnly={readOnly}
+              onMount={(mounted) => { editor.current = mounted; mounted.updateOptions({ padding: { top: 16, bottom: 24 }, folding: false, glyphMargin: false, lineDecorationsWidth: 20, renderLineHighlight: "none", lineHeight: 22, hideCursorInOverviewRuler: true }); }}
               onChange={(value) => set({ body: value ?? "" })}
             />
           </div>
           : <div className="skill-page__preview" role="region" aria-label="Preview">
             {form.body.trim() ? <SolidAgentMarkdown text={form.body} /> : <p className="agent-hub__meta">Nothing to preview yet.</p>}
           </div>}
+        <div className="agent-ed__prompt-foot agent-hub__hint"><span>Agents read this when they load the skill.</span><span>{countLabel(size.words, "word")}, about {countLabel(size.tokens, "token")}</span></div>
       </div>
       {shownError("body") && <span className="agent-ed__error" role="alert">{shownError("body")}</span>}
-      <span className="agent-hub__hint">{countLabel(size.words, "word")} · about {countLabel(size.tokens, "token")} when loaded</span>
-    </section>
-    {!historyOpen && details}
-  </div>;
+  </section>;
 
-  return <main className="agent-hub agent-proposal tool-studio skill-page">
+  return <main className="agent-editor agent-editor--agent agent-hub skill-page">
     <PageTopBar>
       <nav className="agent-proposal__crumbs" aria-label="Breadcrumb">
         <Link to={SKILLS_HUB_PATH}>Skills</Link><ChevronRight size={13} aria-hidden="true" /><b className="agent-ed__clip">{title}</b>
       </nav>
       {working && <WorkingStatus />}
     </PageTopBar>
-    <header className="tool-studio__head">
-      <span className="agent-hub__icon-tile agent-hub__icon-tile--sm" aria-hidden="true"><SolidMaterialSymbol name={form.iconName.trim() || "menu_book"} size={16} /></span>
-      <b className="agent-ed__clip" title={form.name.trim() || undefined}>{title}</b>
-      <div className="agent-hub__row tool-studio__actions">
-        {builtIn && <span className="agent-hub__tag" title="You can change its display name">Built-in, read only</span>}
-        {(!builtIn || dirty) && <>
-          {dirty && <button type="button" className="agent-hub__btn agent-hub__btn--ghost agent-hub__btn--sm" disabled={busy !== null} onClick={discard}>Discard</button>}
-          <button
-            type="button" className="agent-hub__btn agent-hub__btn--primary agent-hub__btn--sm" disabled={saveBlocked || !dirty}
-            aria-busy={busy === "save"} title={waitHint} onClick={requestSave}
-          >
-            {busy === "save" && <Spinner />}{busy === "save" ? "Saving…" : "Save"}
-          </button>
-        </>}
+    <div className="agent-ed__bar"><header className="agent-ed__top skill-page__top">
+      <button type="button" className="agent-ed__icon-btn" aria-label="Back to skills" title="Back to skills" onClick={goBack}><ChevronLeft size={16} /></button>
+      <button type="button" className="tool-studio__icon" aria-label="Change skill icon" title="Change skill icon" disabled={readOnly} onClick={() => setPanel("details")}><SolidMaterialSymbol name={form.iconName.trim() || "menu_book"} size={16} aria-hidden="true" /></button>
+      <div className="agent-ed__identity"><h1 title={[title, form.name.trim()].filter(Boolean).join("\n")}>{title}</h1>
+        {builtIn && <span className="agent-hub__tag" title="You can change its display name">Built-in, read only</span>}</div>
+      <div className="agent-ed__actions">
+        {/* What comes and goes is on the left, so Details, Ozzy and the menu never move. */}
+        {dirty && !isNew && <><span className="agent-ed__saved agent-ed__unsaved" role="status">Unsaved changes</span>
+          <button type="button" className="agent-hub__btn agent-hub__btn--ghost agent-hub__btn--sm agent-ed__appear" disabled={busy !== null} onClick={discard}>Discard</button></>}
+        {(isNew || dirty || busy === "save") && <button
+          type="button" className="agent-hub__btn agent-hub__btn--primary agent-hub__btn--sm agent-ed__appear" disabled={saveBlocked || !dirty}
+          aria-busy={busy === "save"} title={waitHint ?? "Save (Ctrl or Cmd + S)"} onClick={requestSave}
+        >
+          {busy === "save" && <Spinner />}Save
+        </button>}
+        {found && <button
+          type="button" className="agent-hub__btn agent-hub__btn--sm agent-ed__test" aria-pressed={panel === "details"}
+          title={panel === "details" ? "Close the details" : "Name, module, tags and the agents that use it"} onClick={() => showPanel("details")(panel !== "details")}
+        >
+          <SlidersHorizontal size={13} aria-hidden="true" />Details
+          {Boolean(shownError("name") || shownError("module")) && <span className="agent-ed__problem" role="img" aria-label="Needs attention" />}
+        </button>}
+        {found && !builtIn && <OzzyToggle open={panel === "ozzy"} working={working} onOpenChange={showPanel("ozzy")} />}
         {skill && <SolidDropdownMenu>
           <SolidDropdownMenuTrigger asChild>
             <button type="button" className="agent-ed__icon-btn" aria-label="More actions" title="More actions" disabled={busy !== null}><Ellipsis size={16} aria-hidden="true" /></button>
           </SolidDropdownMenuTrigger>
           <SolidDropdownMenuContent align="end" className="agent-hub agent-ed__menu">
-            <SolidDropdownMenuItem onSelect={() => setHistoryOpen((open) => !open)}><History size={14} /> {historyOpen ? "Hide audit trail" : "Audit trail"}</SolidDropdownMenuItem>
+            <SolidDropdownMenuItem onSelect={() => showPanel("audit")(panel !== "audit")}><History size={14} /> {panel === "audit" ? "Hide audit trail" : "Audit trail"}</SolidDropdownMenuItem>
             {!builtIn && <>
               <SolidDropdownMenuSeparator />
               <SolidDropdownMenuItem className="is-danger" disabled={blocked} onSelect={() => setConfirm("delete")}><Trash2 size={14} /> Delete skill</SolidDropdownMenuItem>
@@ -382,24 +405,24 @@ function SkillScreen({ id, onDrafted }: { id: string; onDrafted: (skillId: numbe
           </SolidDropdownMenuContent>
         </SolidDropdownMenu>}
       </div>
-    </header>
+    </header></div>
 
-    <div className="agent-proposal__body">
-      {!builtIn && <section className="agent-proposal__chat" aria-label="Ozzy conversation">
-        {chat.chatBoot
-          ? <SolidAgentEmbedded title="Ozzy" height="100%" inputContext={inputContext} initialPrompt={chat.chatBoot.sessionId ? undefined : initialPrompt}
-            initialSessionId={chat.chatBoot.sessionId} startFresh onAgentEvent={chat.handleAgentEvent} />
-          : <div className="agent-hub__empty" style={{ margin: 24 }} role="status">{detail.isError ? "The conversation could not be opened." : "Opening the conversation…"}</div>}
-      </section>}
-      {/* The same wrapper with and without a record, so the editor stays mounted when a new skill is created. */}
-      <div className="skill-page__work">
+    <div className="agent-ed__work">
+      <div className="agent-ed__main">
+        {/* The same wrapper with and without a record, so the editor stays mounted when a new skill is created. */}
         <AgentRegistryAuditPanel
           modelSingularName="agentSkillRegistry" recordId={skillId ?? 0} refreshVersion={historyVersion} modelUserKey={skill?.name}
-          open={historyOpen && Boolean(skill)} onOpenChange={setHistoryOpen}
+          open={panel === "audit" && Boolean(skill)} onOpenChange={showPanel("audit")}
         >
-          {columns}
+          {text}
         </AgentRegistryAuditPanel>
       </div>
+      {found && <ChatDock label="Skill details" widthKey="solid-agent.skill-details.width" defaultWidth={360} visible={panel === "details"}>
+        <header className="agent-ed__dock-head"><b>Details</b>
+          <button type="button" className="agent-ed__icon-btn" aria-label="Close details" title="Close details" onClick={() => setPanel(null)}><X size={15} /></button></header>
+        {details}
+      </ChatDock>}
+      {!builtIn && <OzzyDock open={panel === "ozzy"} onOpenChange={showPanel("ozzy")} chat={chat} inputContext={inputContext} initialPrompt={initialPrompt} failed={detail.isError} />}
     </div>
 
     {addingToAgent && skill && (agentLibrary.data || agentLibrary.isError) && <AddItemsDialog
@@ -412,7 +435,7 @@ function SkillScreen({ id, onDrafted }: { id: string; onDrafted: (skillId: numbe
       open={leave !== null} title="Discard your changes?" onClose={() => setLeave(null)}
       footer={<>
         <button type="button" className="agent-hub__btn agent-hub__btn--ghost" onClick={() => setLeave(null)}>Keep editing</button>
-        <button type="button" className="agent-hub__btn agent-hub__btn--danger" onClick={() => { setLeave(null); leave?.(); }}>Discard and leave</button>
+        <button type="button" className="agent-hub__btn agent-hub__btn--danger" onClick={() => { setLeave(null); leave?.(); }}>Discard changes</button>
       </>}
     >
       <p className="agent-ed__modal-text">{isNew ? "This new skill" : <b>{displayNameOf(saved)}</b>} has changes you have not saved.</p>

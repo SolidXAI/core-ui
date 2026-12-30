@@ -1,31 +1,27 @@
 /* Skills hub and skill page. Uses the .agent-hub tokens and primitives, and the tool pages' cards and header. */
 
-/* Skill page: chat, then the text, then its details */
-.skill-page .agent-proposal__chat { flex: 1 1 300px; max-width: 400px; }
-.skill-page__work { display: flex; flex: 999 1 620px; min-width: 0; min-height: 0; }
-.skill-page__work > .agent-registry-audit-layout { gap: 0; }
-.skill-page__columns { display: flex; flex: 1; min-width: 0; min-height: 0; }
-.skill-page__main { display: flex; flex: 1; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; padding: 20px 24px; overflow-y: auto; }
-.skill-page__main > * { flex: none; }
-.skill-page__text { display: flex; flex: 1 0 320px; flex-direction: column; min-height: 320px; overflow: hidden; }
+/* Skill page: its text, with details or Ozzy beside it */
+.skill-page__top.agent-ed__top > * { margin-top: 0; }
+.agent-ed__work .skill-page__main { display: flex; flex-direction: column; gap: 16px; height: 100%; box-sizing: border-box; padding-top: 24px; animation: agent-ed-fade 180ms var(--ah-ease) backwards; }
+.skill-page__main > * { flex: none; width: 100%; max-width: 860px; margin-inline: auto; }
+.skill-page__main > .skill-page__text { display: flex; flex: 1 0 320px; flex-direction: column; min-height: 320px; overflow: hidden; transition: border-color 120ms var(--ah-ease), box-shadow 120ms var(--ah-ease); }
+.skill-page__text:has(.skill-page__editor:focus-within) { border-color: var(--ah-accent); box-shadow: 0 0 0 3px var(--ah-ring); }
 .skill-page__text[data-invalid="true"] { border-color: var(--ah-err); }
-.skill-page__toolbar { display: flex; flex: none; align-items: center; gap: 2px; padding: 6px 8px; border-bottom: 1px solid var(--ah-border); }
+.skill-page__toolbar { display: flex; flex: none; align-items: center; gap: 2px; padding: 8px 10px; border-bottom: 1px solid var(--ah-border); }
 .skill-page__toolbar .agent-ed__seg { margin-left: auto; }
-.skill-page__editor { flex: 1; min-height: 0; }
+.skill-page__editor { flex: 1; min-height: 0; animation: agent-ed-fade 180ms var(--ah-ease) backwards; }
 .skill-page__editor .skill-page__monaco { height: 100%; border: 0 !important; border-radius: 0 !important; }
-.skill-page__preview { flex: 1; min-height: 0; padding: 16px 20px; overflow-y: auto; overflow-wrap: anywhere; }
-.skill-page__details { display: flex; flex: 0 0 288px; flex-direction: column; min-height: 0; overflow-y: auto; border-left: 1px solid var(--ah-border); background: var(--ah-card); }
-.skill-page__details > section { display: flex; flex-direction: column; flex: none; gap: 14px; padding: 18px; }
+.skill-page__preview { flex: 1; min-height: 0; padding: 16px 20px; overflow-y: auto; overflow-wrap: anywhere; animation: agent-ed-fade 180ms var(--ah-ease) backwards; }
+.skill-page__text .agent-ed__prompt-foot { flex: none; }
+.skill-page__details { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow-y: auto; }
+.skill-page__details > section { display: flex; flex-direction: column; flex: none; gap: 14px; padding: 18px 16px; }
 .skill-page__details > section + section { gap: 4px; border-top: 1px solid var(--ah-border); }
 .skill-page__details .agent-ed__form { padding: 0; }
 .skill-page__add { align-self: flex-start; margin-top: 8px; }
 .skill-page__details .tool-studio__agent:last-child { border-bottom: 0; }
-@container (max-width: 1079px) {
-  .skill-page .agent-proposal__chat { flex: 0 0 min(70dvh, 560px); max-width: none; }
-  .skill-page__work { flex: none; min-height: 560px; }
-}
-@container (max-width: 719px) {
-  .skill-page__columns { flex-direction: column; }
-  .skill-page__main { flex: none; min-height: 520px; padding: 16px; }
-  .skill-page__details { flex: none; border-top: 1px solid var(--ah-border); border-left: 0; }
+@container (max-width: 860px) { .skill-page__top.agent-ed__top { flex-wrap: nowrap; } }
+@container (max-width: 600px) {
+  .skill-page__top .agent-ed__test > svg, .skill-page__top .tool-studio__icon { display: none; }
+  .agent-ed__work .skill-page__main { padding-top: 16px; }
+  .skill-page__text .agent-ed__prompt-foot > :first-child { display: none; }
 }
