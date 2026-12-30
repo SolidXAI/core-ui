@@ -1,6 +1,6 @@
 import React from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, ChevronLeft, Info, Pencil, X } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, Info, Pencil, RefreshCw, X } from "lucide-react";
 import {
   SolidDialog, SolidDialogBody, SolidDropdownMenu, SolidDropdownMenuContent, SolidDropdownMenuRadioGroup, SolidDropdownMenuRadioItem, SolidDropdownMenuTrigger,
   SolidTooltip, SolidTooltipContent, SolidTooltipTrigger,
@@ -102,6 +102,68 @@ export function EditorSelect({ label, value, options, onChange, disabled = false
       </SolidDropdownMenuRadioGroup>
     </SolidDropdownMenuContent>
   </SolidDropdownMenu>;
+}
+
+/**
+ * A dropdown for long lists: typing filters it. With `customLabel`, what was typed can be used as it is when the list does not have it.
+ */
+export function SearchSelect({ label, value, options, onChange, placeholder, disabled = false, invalid = false, customLabel }: {
+  /** Names the field for screen readers. */
+  label: string; value: string; options: SelectOption[]; onChange: (value: string) => void; placeholder: string; disabled?: boolean; invalid?: boolean; customLabel?: (typed: string) => string;
+}) {
+  // Null while closed: the field then shows the chosen value.
+  const [query, setQuery] = React.useState<string | null>(null);
+  const [active, setActive] = React.useState(0);
+  const listId = React.useId();
+  const listRef = React.useRef<HTMLDivElement>(null);
+  const typed = query?.trim() ?? "";
+  const shown = options.find((option) => option.value === value)?.label ?? value;
+  const found = options.filter((option) => `${option.label} ${option.value}`.toLowerCase().includes(typed.toLowerCase()));
+  const isCustom = Boolean(customLabel && typed) && !options.some((option) => option.value.toLowerCase() === typed.toLowerCase());
+  const rows = isCustom ? [...found, { value: typed, label: customLabel!(typed) }] : found;
+  const open = query !== null;
+  const start = () => { if (disabled || open) return; setQuery(""); setActive(Math.max(0, options.findIndex((option) => option.value === value))); };
+  const choose = (next?: SelectOption) => { setQuery(null); if (next && next.value !== value) onChange(next.value); };
+  React.useEffect(() => { if (open) listRef.current?.querySelector("[data-active=true]")?.scrollIntoView({ block: "nearest" }); }, [open, active]);
+  return <div className="agent-ed__combo">
+    <input className="agent-ed__input" role="combobox" aria-label={label} aria-expanded={open} aria-controls={listId} aria-autocomplete="list" aria-invalid={invalid} autoComplete="off" spellCheck={false}
+      aria-activedescendant={open && rows.length ? `${listId}-${active}` : undefined}
+      disabled={disabled} placeholder={open && shown ? shown : placeholder} value={query ?? shown} onClick={start} onBlur={() => setQuery(null)}
+      onChange={(event) => { setQuery(event.target.value); setActive(0); }}
+      onKeyDown={(event) => {
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          if (!open) start(); else if (rows.length) setActive((index) => (index + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length);
+        } else if (event.key === "Enter") { event.preventDefault(); if (open) choose(rows[active]); else start(); }
+        else if (event.key === "Escape" && open) { event.stopPropagation(); setQuery(null); }
+      }} />
+    <ChevronDown size={14} aria-hidden="true" />
+    {open && <div className="agent-ed__combo-list" role="listbox" id={listId} aria-label={label} ref={listRef} onMouseDown={(event) => event.preventDefault()}
+      /* Inside a label, a click would go on to the field and open the list again. */
+      onClick={(event) => event.preventDefault()}>
+      {rows.map((option, index) => <div role="option" id={`${listId}-${index}`} key={`${option.value}-${index}`} aria-selected={option.value === value} data-active={index === active} onMouseMove={() => setActive(index)} onClick={() => choose(option)}>
+        <span>{option.label}</span>{option.value === value && <Check size={14} aria-hidden="true" />}</div>)}
+      {!rows.length && <p>Nothing matches "{typed}".</p>}
+    </div>}
+  </div>;
+}
+
+/** Content that unfolds below what opened it, and folds away again. */
+export function Reveal({ open, children }: { open: boolean; children: React.ReactNode }) {
+  const { shown, closing } = useLinger(open ? true : null, 180);
+  return shown ? <div className={`agent-ed__reveal${closing ? " is-closing" : ""}`}><div>{children}</div></div> : null;
+}
+
+export function RefreshButton({ what, busy, onClick }: { what: string; busy: boolean; onClick: () => void }) {
+  return <button type="button" className={`agent-ed__icon-btn agent-ed__refresh${busy ? " is-busy" : ""}`} aria-label={`Refresh ${what}`} title={`Refresh ${what}`} disabled={busy} onClick={onClick}><RefreshCw size={14} /></button>;
+}
+
+/** Previous and next below a list, only when it has more than one page. */
+export function Pager({ offset, pageSize, total, busy, onChange }: { offset: number; pageSize: number; total: number; busy: boolean; onChange: (offset: number) => void }) {
+  if (total <= pageSize) return null;
+  return <div className="agent-ed__pager"><span className="agent-hub__hint">{offset + 1}-{Math.min(offset + pageSize, total)} of {total}</span>
+    <button type="button" className="agent-hub__btn agent-hub__btn--sm" disabled={!offset || busy} onClick={() => onChange(Math.max(0, offset - pageSize))}>Previous</button>
+    <button type="button" className="agent-hub__btn agent-hub__btn--sm" disabled={offset + pageSize >= total || busy} onClick={() => onChange(offset + pageSize)}>Next</button></div>;
 }
 
 export function CardHead({ icon, title, sub, children }: { icon?: React.ReactNode; title: React.ReactNode; sub?: React.ReactNode; children?: React.ReactNode }) {

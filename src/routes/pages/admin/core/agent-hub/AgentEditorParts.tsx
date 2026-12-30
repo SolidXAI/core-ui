@@ -1,5 +1,5 @@
 import React from "react";
-import { Brain, Braces, Calendar, Ellipsis, Eye, ExternalLink, Hash, KeyRound, List, Pencil, Plus, RefreshCw, Search, Sparkles, ToggleLeft, Trash2, Type, Users, Wrench, X } from "lucide-react";
+import { Brain, Braces, Calendar, ChevronDown, ChevronRight, Ellipsis, Eye, ExternalLink, Hash, KeyRound, List, Pencil, Plus, RefreshCw, Search, Sparkles, ToggleLeft, Trash2, Type, Users, Wrench, X } from "lucide-react";
 import { SolidDialog, SolidDialogBody, SolidDialogTitle, SolidDropdownMenu, SolidDropdownMenuContent, SolidDropdownMenuItem, SolidDropdownMenuTrigger } from "../../../../../components/shad-cn-ui";
 import { SolidMaterialSymbol } from "../../../../../components/common/SolidMaterialSymbol";
 import { SolidAgentMarkdown } from "../../../../../components/core/solid-agent/SolidAgentMarkdown";
@@ -7,7 +7,7 @@ import { displayNameOf } from "./displayName";
 import { estimatedTokens, insertReference, slashQuery } from "./agentEditorData";
 import { isAdminRole } from "./agentHubData";
 import { countLabel, groupLabel, toolStatusPresentation, type GroupProblem, type PickerGroup, type ToolGroupRecord } from "./toolsHubData";
-import { CardHead, EditorSelect, EmptyState, Segmented, SkeletonRows } from "./EditorKit";
+import { EditorSelect, EmptyState, Reveal, Segmented, SkeletonRows } from "./EditorKit";
 
 export type EditorItem = { id: number; name?: string; title?: string; displayName?: string; description?: string; iconName?: string; key?: string; module?: { id?: number; displayName?: string }; [key: string]: any };
 export type AgentInput = { name: string; description: string; dataType: string; defaultValue?: unknown; optional: boolean };
@@ -17,7 +17,6 @@ const itemMatches = (item: EditorItem, query: string, nameOf = itemLabel) => `${
 const TYPE_LABELS: Record<string, string> = { solidx: "Built-in", thirdparty: "Third party", custom: "Custom" };
 export const resourceTypeLabel = (item: EditorItem) => TYPE_LABELS[String(item.type ?? "")] ?? String(item.type ?? "");
 
-/** Section title, one-line explanation and the section's actions. */
 /** What a section is for, with its actions. The tab above it already shows the title, so only screen readers get it here. */
 export function SectionHead({ title, meta, children }: { title: string; meta: React.ReactNode; children?: React.ReactNode }) {
   return <div className="agent-ed__head">
@@ -39,6 +38,11 @@ export function EditorField({ label, hint, error, children, required = false }: 
   </label>;
 }
 
+/** One setting on a line: what it is on the left, a short field on the right. */
+export function SettingRow({ label, hint, unit, children }: { label: string; hint?: React.ReactNode; unit?: string; children: React.ReactNode }) {
+  return <label className="agent-ed__setting"><span className="agent-ed__row-copy"><span className="agent-ed__setting-title">{label}</span>{hint && <span className="agent-hub__hint">{hint}</span>}</span>
+    <span className={`agent-ed__setting-field${unit ? " has-unit" : ""}`}>{unit && <i aria-hidden="true">{unit}</i>}{children}</span></label>;
+}
 
 export type PromptReference = { name: string; kind: "Input" | "Skill" | "Tool" };
 const INSERT_KINDS = [{ kind: "Input", icon: <Plus size={13} /> }, { kind: "Skill", icon: <Brain size={13} /> }, { kind: "Tool", icon: <Wrench size={13} /> }] as const;
@@ -158,37 +162,36 @@ export function InputsPanel({ inputs, onChange, error }: { inputs: AgentInput[];
   }, [error]);
   const update = (index: number, patch: Partial<AgentInput>) => onChange(inputs.map((input, i) => i === index ? { ...input, ...patch } : input));
   const add = () => { onChange([...inputs, { name: "", description: "", dataType: "string", defaultValue: null, optional: false }]); setEditing(inputs.length); };
+  const addButton = <button type="button" className="agent-hub__btn agent-hub__btn--sm" onClick={add}><Plus size={13} />Add input</button>;
   return <>
-    <SectionHead title="Inputs" meta="What the agent needs before it starts. Chat users are asked; API callers pass them.">
-      <button type="button" className="agent-hub__btn agent-hub__btn--primary agent-hub__btn--sm" onClick={add}><Plus size={13} />Add input</button>
-    </SectionHead>
+    <SectionHead title="Inputs" meta="What the agent needs before it starts. Chat users are asked; API callers pass them.">{inputs.length > 0 && addButton}</SectionHead>
     {inputs.length ? <div className="agent-hub__card agent-ed__rows">{inputs.map((input, index) => {
       const type = INPUT_TYPES[input.dataType] ?? { label: input.dataType, icon: <Type size={15} /> };
       const open = editing === index;
       const name = input.name || `Input ${index + 1}`;
+      const fallback = displayDefault(input.defaultValue);
       return <div className="agent-ed__row-group" key={index}>
-        <div className="agent-ed__row">
-          <span className="agent-hub__icon-tile agent-hub__icon-tile--sm">{type.icon}</span>
-          <div className="agent-ed__row-copy">
-            <span className="agent-hub__row"><span className="agent-ed__mono-name">{input.name || "Unnamed input"}</span><span className="agent-hub__tag">{type.label}</span>
-              {!input.optional && <span className="agent-ed__required">Required</span>}</span>
-            <span className="agent-hub__hint">{input.description || "No description."}{displayDefault(input.defaultValue) && ` Default ${displayDefault(input.defaultValue)}.`}</span>
-          </div>
-          <button type="button" className="agent-hub__btn agent-hub__btn--ghost agent-hub__btn--sm" aria-expanded={open} aria-label={`${open ? "Close" : "Edit"} ${name}`} onClick={() => setEditing(open ? null : index)}>{open ? "Done" : "Edit"}</button>
-        </div>
-        {open && <div className="agent-ed__row-form">
+        <button type="button" className="agent-ed__row agent-ed__row--button" aria-expanded={open} aria-label={`Edit ${name}`} onClick={() => setEditing(open ? null : index)}>
+          <span className="agent-hub__icon-tile agent-hub__icon-tile--sm" title={type.label}>{type.icon}</span>
+          <span className="agent-ed__row-copy">
+            <span className="agent-hub__row"><span className="agent-ed__mono-name">{input.name || "Unnamed input"}</span>{input.optional && <span className="agent-hub__tag">Optional</span>}</span>
+            <span className="agent-hub__hint agent-ed__clip">{[type.label, input.description, fallback && `default ${fallback}`].filter(Boolean).join(" · ")}</span>
+          </span>
+          <ChevronDown className="agent-ed__row-chevron" size={15} aria-hidden="true" />
+        </button>
+        <Reveal open={open}><div className="agent-ed__row-form">
           <EditorField label="Name" required><input className="agent-ed__input agent-ed__input--mono" autoFocus={!input.name} value={input.name} placeholder="application_ids" onChange={(event) => update(index, { name: event.target.value })} /></EditorField>
           <EditorField label="Type"><EditorSelect label="Type" value={input.dataType} onChange={(dataType) => update(index, { dataType })}
             options={Object.entries(INPUT_TYPES).map(([value, option]) => ({ value, label: option.label }))} /></EditorField>
-          <EditorField label="Description"><input className="agent-ed__input" value={input.description} onChange={(event) => update(index, { description: event.target.value })} /></EditorField>
-          <EditorField label="Default value"><input className="agent-ed__input" value={displayDefault(input.defaultValue)} placeholder="None" onChange={(event) => update(index, { defaultValue: event.target.value })} /></EditorField>
+          <EditorField label="Description"><input className="agent-ed__input" value={input.description} placeholder="The customer to help" onChange={(event) => update(index, { description: event.target.value })} /></EditorField>
+          <EditorField label="Default value"><input className="agent-ed__input" value={fallback} placeholder="None" onChange={(event) => update(index, { defaultValue: event.target.value })} /></EditorField>
           <div className="agent-ed__row-form-foot">
-            <span className="agent-hub__row"><EditorSwitch checked={!input.optional} label={`Require ${name}`} onChange={(required) => update(index, { optional: !required })} /><span className="agent-hub__hint">Required</span></span>
+            <span className="agent-ed__switch-field"><EditorSwitch checked={!input.optional} label={`Require ${name}`} onChange={(required) => update(index, { optional: !required })} /><span className="agent-hub__hint">Required</span></span>
             <button type="button" className="agent-hub__btn agent-hub__btn--danger agent-hub__btn--sm" onClick={() => { onChange(inputs.filter((_, i) => i !== index)); setEditing(null); }}><Trash2 size={13} />Remove input</button>
           </div>
-        </div>}
+        </div></Reveal>
       </div>;
-    })}</div> : <EmptyState icon={<Braces size={20} />} title="No inputs">Add one if the agent needs a value before it can start.</EmptyState>}
+    })}</div> : <EmptyState icon={<Braces size={20} />} title="No inputs" action={<button type="button" className="agent-hub__btn" onClick={add}><Plus size={14} />Add input</button>}>Add one if the agent needs a value before it can start.</EmptyState>}
     {error && <span className="agent-ed__error" role="alert">{error}</span>}
   </>;
 }
@@ -215,10 +218,10 @@ export function GroupProblemNotices({ problems, availableSecretKeys, onLink, onC
   })}</>;
 }
 
-/** Linked tools or skills: one row each, with the setting that belongs to the link. */
-export function ResourcePanel({ kind, items, linkedCount, meta, footnote, isOn, onLabel, offLabel, switchLabel, switchDisabled, onSwitch, onView, onRemove, onAdd, editUrlFor, createUrl, createLabel, readOnly, notice, warningFor }: {
-  kind: "tool" | "skill"; items: EditorItem[]; linkedCount: number; meta: string; footnote: string;
-  isOn: (item: EditorItem) => boolean; onLabel: string; offLabel: string; switchLabel: (name: string) => string; switchDisabled?: boolean; onSwitch: (item: EditorItem, on: boolean) => void;
+/** Linked tools or skills: one row each, with the setting that belongs to the link. Tools sit under their tool group. */
+export function ResourcePanel({ kind, items, linkedCount, meta, groups, isOn, switchText, switchLabel, switchDisabled, onSwitch, onView, onRemove, onAdd, editUrlFor, createUrl, createLabel, readOnly, notice, warningFor }: {
+  kind: "tool" | "skill"; items: EditorItem[]; linkedCount: number; meta: string; groups?: { groupOf: (item: EditorItem) => string; groupInfo: (key: string) => PickerGroup };
+  isOn: (item: EditorItem) => boolean; switchText: string; switchLabel: (name: string) => string; switchDisabled?: boolean; onSwitch: (item: EditorItem, on: boolean) => void;
   onView: (item: EditorItem) => void; onRemove: (id: number) => void; onAdd: () => void;
   editUrlFor: (item: EditorItem) => string; createUrl: string; createLabel: string; readOnly: boolean;
   notice?: React.ReactNode; warningFor?: (item: EditorItem) => string | undefined;
@@ -228,42 +231,52 @@ export function ResourcePanel({ kind, items, linkedCount, meta, footnote, isOn, 
   const visible = items.filter((item) => itemMatches(item, query, displayNameOf));
   const title = kind === "tool" ? "Tools" : "Skills";
   const plural = title.toLowerCase();
-  return <>
-    <SectionHead title={title} meta={meta}>
-      <a className="agent-hub__btn agent-hub__btn--sm" href={createUrl} target="_blank" rel="noopener noreferrer"><Sparkles size={13} />{createLabel}</a>
-      {!readOnly && <button type="button" className="agent-hub__btn agent-hub__btn--primary agent-hub__btn--sm" aria-haspopup="dialog" onClick={onAdd}><Plus size={13} />Add {plural}</button>}
-    </SectionHead>
-    {notice}
-    {items.length > 6 && <div className="agent-ed__search"><Search size={14} aria-hidden="true" /><input className="agent-ed__input" value={search} placeholder={`Search linked ${plural}`} aria-label={`Search linked ${plural}`} onChange={(event) => setSearch(event.target.value)} /></div>}
-    {visible.length ? <div className="agent-hub__card agent-ed__rows">{visible.map((item) => {
-      const name = displayNameOf(item);
-      const on = isOn(item);
-      const failed = item.status === "load_failed";
-      const warning = warningFor?.(item);
-      return <div className="agent-ed__row" key={item.id}>
+  const groupKeys = groups ? Array.from(new Set(visible.map(groups.groupOf)))
+    .sort((a, b) => Number(groups.groupInfo(a).last ?? false) - Number(groups.groupInfo(b).last ?? false) || groups.groupInfo(a).label.localeCompare(groups.groupInfo(b).label)) : [];
+  const row = (item: EditorItem) => {
+    const name = displayNameOf(item);
+    const failed = item.status === "load_failed";
+    const warning = warningFor?.(item);
+    const on = isOn(item);
+    return <div className="agent-ed__row" key={item.id}>
+      <button type="button" className="agent-ed__row-open" title={`View ${item.name}`} onClick={() => onView(item)}>
         <span className="agent-hub__icon-tile agent-hub__icon-tile--sm"><SolidMaterialSymbol name={item.iconName?.trim() || (kind === "tool" ? "build" : "psychology")} size={16} aria-hidden="true" /></span>
-        <div className="agent-ed__row-copy">
-          <span className="agent-hub__row"><span className="agent-ed__name" title={item.name}>{name}</span>
-            {resourceTypeLabel(item) && <span className="agent-hub__tag">{resourceTypeLabel(item)}</span>}
+        <span className="agent-ed__row-copy">
+          <span className="agent-hub__row"><span className="agent-ed__name">{name}</span>
             {item.status && item.status !== "active" && <span className={`agent-hub__tag${failed ? " agent-ed__tag--error" : ""}`}>{failed ? "Failed to load" : String(item.status).replace(/_/g, " ")}</span>}
             {warning && <span className="agent-hub__tag agent-ed__tag--warn">{warning}</span>}</span>
           <span className={`agent-hub__hint agent-ed__clip${failed && item.lastLoadError ? " agent-ed__error" : ""}`} title={failed ? item.lastLoadError : item.description}>{(failed && item.lastLoadError) || item.description || "No description."}</span>
-        </div>
-        <span className="agent-hub__hint agent-ed__switch-label">{on ? onLabel : offLabel}</span>
-        <EditorSwitch checked={on} label={switchLabel(name)} disabled={switchDisabled} onChange={(next) => onSwitch(item, next)} />
-        <SolidDropdownMenu>
-          <SolidDropdownMenuTrigger asChild><button type="button" className="agent-ed__icon-btn" aria-label={`More for ${name}`}><Ellipsis size={15} /></button></SolidDropdownMenuTrigger>
-          <SolidDropdownMenuContent align="end" className="agent-hub agent-ed__menu">
-            <SolidDropdownMenuItem onSelect={() => onView(item)}><Eye size={14} /> View</SolidDropdownMenuItem>
-            {item.type !== "solidx" && !readOnly && <SolidDropdownMenuItem asChild><a href={editUrlFor(item)} target="_blank" rel="noopener noreferrer"><Pencil size={14} /> Edit</a></SolidDropdownMenuItem>}
-            {!readOnly && <SolidDropdownMenuItem className="is-danger" onSelect={() => onRemove(item.id)}><Trash2 size={14} /> Remove</SolidDropdownMenuItem>}
-          </SolidDropdownMenuContent>
-        </SolidDropdownMenu>
-      </div>;
-    })}</div> : query || !linkedCount ? <EmptyState icon={kind === "tool" ? <Wrench size={20} /> : <Brain size={20} />} title={query ? `No linked ${plural} match "${search.trim()}"` : `No ${plural} yet`}
+        </span>
+      </button>
+      <span className={`agent-ed__switch-field${on ? " is-on" : ""}`}><span className="agent-ed__switch-text" aria-hidden="true">{switchText}</span>
+        <EditorSwitch checked={on} label={switchLabel(name)} disabled={switchDisabled} onChange={(next) => onSwitch(item, next)} /></span>
+      <SolidDropdownMenu>
+        <SolidDropdownMenuTrigger asChild><button type="button" className="agent-ed__icon-btn" aria-label={`More for ${name}`}><Ellipsis size={15} /></button></SolidDropdownMenuTrigger>
+        <SolidDropdownMenuContent align="end" className="agent-hub agent-ed__menu">
+          <SolidDropdownMenuItem onSelect={() => onView(item)}><Eye size={14} /> View</SolidDropdownMenuItem>
+          {item.type !== "solidx" && !readOnly && <SolidDropdownMenuItem asChild><a href={editUrlFor(item)} target="_blank" rel="noopener noreferrer"><Pencil size={14} /> Edit</a></SolidDropdownMenuItem>}
+          {!readOnly && <SolidDropdownMenuItem className="is-danger" onSelect={() => onRemove(item.id)}><Trash2 size={14} /> Remove</SolidDropdownMenuItem>}
+        </SolidDropdownMenuContent>
+      </SolidDropdownMenu>
+    </div>;
+  };
+  return <>
+    <SectionHead title={title} meta={meta}>
+      <a className="agent-hub__btn agent-hub__btn--ghost agent-hub__btn--sm" href={createUrl} target="_blank" rel="noopener noreferrer"><Sparkles size={13} />{createLabel}</a>
+      {!readOnly && linkedCount > 0 && <button type="button" className="agent-hub__btn agent-hub__btn--sm" aria-haspopup="dialog" onClick={onAdd}><Plus size={13} />Add {plural}</button>}
+    </SectionHead>
+    {notice}
+    {items.length > 6 && <div className="agent-ed__search"><Search size={14} aria-hidden="true" /><input className="agent-ed__input" value={search} placeholder={`Search linked ${plural}`} aria-label={`Search linked ${plural}`} onChange={(event) => setSearch(event.target.value)} /></div>}
+    {visible.length ? groups ? groupKeys.map((key) => {
+      const { label } = groups.groupInfo(key);
+      const inGroup = visible.filter((item) => groups.groupOf(item) === key);
+      return <section className="agent-ed__row-section" key={key} aria-label={label}>
+        <h3 className="agent-hub__label">{label}<span>{inGroup.length}</span></h3>
+        <div className="agent-hub__card agent-ed__rows">{inGroup.map(row)}</div></section>;
+    }) : <div className="agent-hub__card agent-ed__rows">{visible.map(row)}</div>
+      : query || !linkedCount ? <EmptyState icon={kind === "tool" ? <Wrench size={20} /> : <Brain size={20} />} title={query ? `No linked ${plural} match "${search.trim()}"` : `No ${plural} yet`}
       action={!query && !readOnly && <button type="button" className="agent-hub__btn" aria-haspopup="dialog" onClick={onAdd}><Plus size={14} />Add {plural}</button>}>{query ? "Try another name." : kind === "tool" ? "Without tools the agent can only answer from its instructions." : "Skills teach the agent how to do a kind of task."}</EmptyState>
       : <SkeletonRows label={`Loading ${plural}`} count={linkedCount} />}
-    {items.length > 0 && <p className="agent-hub__hint">{footnote}</p>}
   </>;
 }
 
@@ -390,15 +403,13 @@ export function AddItemsDialog({ title, meta, noun, options, linkedIds, groupOf,
 
 export function AccessPanel({ roles, onAdd, onRemove, agentName }: { roles: EditorItem[]; onAdd: () => void; onRemove: (id: number) => void; agentName: string }) {
   return <>
-    <SectionHead title="Access" meta={`Who can use ${agentName}. Applies to every channel.`} />
-    <div className="agent-hub__card">
-      <CardHead title="Roles" sub="Everyone in a role gets its access."><button type="button" className="agent-hub__btn agent-hub__btn--sm" aria-haspopup="dialog" onClick={onAdd}><Plus size={13} />Add role</button></CardHead>
-      <div className="agent-ed__rows">{roles.length ? roles.map((role) => <div className="agent-ed__row" key={role.id}><span className="agent-hub__icon-tile agent-hub__icon-tile--sm"><Users size={14} /></span>
-        <div className="agent-ed__row-copy"><span className="agent-ed__name">{itemLabel(role)}</span>{role.module?.displayName && <span className="agent-hub__hint">{role.module.displayName}</span>}</div>
-        <span className="agent-hub__tag">Can use</span>
-        {!isAdminRole(role) && <button type="button" className="agent-ed__icon-btn" aria-label={`Remove ${itemLabel(role)}`} title="Remove" onClick={() => onRemove(role.id)}><X size={14} /></button>}</div>)
-        : <p className="agent-ed__row agent-hub__hint">No roles yet.</p>}</div>
-    </div>
+    <SectionHead title="Access" meta={`Everyone in these roles can use ${agentName}, on every channel.`}>
+      {roles.length > 0 && <button type="button" className="agent-hub__btn agent-hub__btn--sm" aria-haspopup="dialog" onClick={onAdd}><Plus size={13} />Add role</button>}</SectionHead>
+    {roles.length ? <div className="agent-hub__card agent-ed__rows">{roles.map((role) => <div className="agent-ed__row" key={role.id}><span className="agent-hub__icon-tile agent-hub__icon-tile--sm"><Users size={14} /></span>
+      <div className="agent-ed__row-copy"><span className="agent-ed__name">{itemLabel(role)}</span>{role.module?.displayName && <span className="agent-hub__hint">{role.module.displayName}</span>}</div>
+      {isAdminRole(role) ? <span className="agent-hub__hint">Always included</span>
+        : <button type="button" className="agent-ed__icon-btn" aria-label={`Remove ${itemLabel(role)}`} title="Remove" onClick={() => onRemove(role.id)}><X size={14} /></button>}</div>)}</div>
+      : <EmptyState icon={<Users size={20} />} title="No roles yet" action={<button type="button" className="agent-hub__btn" aria-haspopup="dialog" onClick={onAdd}><Plus size={14} />Add role</button>}>Add a role so the people in it can use this agent.</EmptyState>}
   </>;
 }
 
@@ -406,33 +417,30 @@ export function SecretsPanel({ secrets, envNameOf, onAdd, onEditName, onRemove, 
   secrets: EditorItem[]; envNameOf: (id: number) => string; onAdd: () => void; onEditName: (item: EditorItem) => void; onRemove: (id: number) => void; error?: string; manageUrl: string;
 }) {
   return <>
-    <SectionHead title="Secrets" meta="Workspace secrets this agent may use.">
-      <button type="button" className="agent-hub__btn agent-hub__btn--primary agent-hub__btn--sm" aria-haspopup="dialog" onClick={onAdd}><Plus size={13} />Link secret</button></SectionHead>
+    <SectionHead title="Secrets" meta={<>Keys and passwords the agent's tools may use. Values stay hidden; change them in <a href={manageUrl} target="_blank" rel="noopener noreferrer">Secrets</a>.</>}>
+      {secrets.length > 0 && <button type="button" className="agent-hub__btn agent-hub__btn--sm" aria-haspopup="dialog" onClick={onAdd}><Plus size={13} />Link secret</button>}</SectionHead>
     {secrets.length ? <div className="agent-hub__card agent-ed__rows">{secrets.map((secret) => { const label = String(secret.displayName ?? secret.name ?? secret.key ?? ""); const envName = envNameOf(secret.id) || label; return <div className="agent-ed__row" key={secret.id}>
       <span className="agent-hub__icon-tile agent-hub__icon-tile--sm"><KeyRound size={14} /></span>
       <div className="agent-ed__row-copy"><span className="agent-ed__mono-name">{envName}</span><span className="agent-hub__hint">From {label}</span></div>
-      <button type="button" className="agent-ed__icon-btn" aria-label={`Edit environment variable name for ${label}`} title="Edit variable name" onClick={() => onEditName(secret)}><Pencil size={14} /></button>
-      <button type="button" className="agent-ed__icon-btn" aria-label={`Unlink ${label}`} title="Unlink" onClick={() => onRemove(secret.id)}><X size={14} /></button></div>; })}
-    </div> : <EmptyState icon={<KeyRound size={20} />} title="No secrets linked">Link one when a tool needs a key or password.</EmptyState>}
+      <span className="agent-ed__row-actions"><button type="button" className="agent-ed__icon-btn" aria-label={`Edit environment variable name for ${label}`} title="Edit variable name" onClick={() => onEditName(secret)}><Pencil size={14} /></button>
+        <button type="button" className="agent-ed__icon-btn" aria-label={`Unlink ${label}`} title="Unlink" onClick={() => onRemove(secret.id)}><X size={14} /></button></span></div>; })}
+    </div> : <EmptyState icon={<KeyRound size={20} />} title="No secrets linked" action={<button type="button" className="agent-hub__btn" aria-haspopup="dialog" onClick={onAdd}><Plus size={14} />Link secret</button>}>Link one when a tool needs a key or password.</EmptyState>}
     {error && <span className="agent-ed__error" role="alert">{error}</span>}
-    <div className="agent-ed__callout"><KeyRound size={14} aria-hidden="true" /><span>Values are never shown here. Add or rotate a value in <a href={manageUrl} target="_blank" rel="noopener noreferrer">Secrets</a>.</span></div>
   </>;
 }
 
-type Channel = { name: string; hint: string; icon: string; status: string; live: boolean; onOpen: () => void };
-
 export function ChannelsPanel({ active, webhookUrl, onOpenWebChat, onOpenWebhook }: { active: boolean; webhookUrl: string; onOpenWebChat: () => void; onOpenWebhook: () => void }) {
-  const channels: Channel[] = [
-    { name: "Web chat widget", hint: "Launcher or inline chat on any site or app", icon: "chat", status: active ? "Live" : "Publish to use", live: active, onOpen: onOpenWebChat },
-    { name: "Completion webhook", hint: "Sends a signed summary when a session ends", icon: "webhook", status: webhookUrl ? "Set" : "Set up", live: Boolean(webhookUrl), onOpen: onOpenWebhook },
+  const channels = [
+    { name: "Web chat", hint: "A launcher or inline chat on any site or app.", icon: "chat", status: active ? "Live" : "Publish the agent to use it", live: active, onOpen: onOpenWebChat },
+    { name: "Completion webhook", hint: "Sends a signed summary to your service when a session ends.", icon: "webhook", status: webhookUrl ? "On" : "Not set up", live: Boolean(webhookUrl), onOpen: onOpenWebhook },
   ];
   return <>
     <SectionHead title="Channels" meta="Where people and systems can reach this agent. They all follow its access rules." />
-    <div className="agent-ed__channels">{channels.map((channel) => <button type="button" className="agent-hub__card agent-ed__channel" key={channel.name} onClick={channel.onOpen}>
+    <div className="agent-hub__card agent-ed__rows">{channels.map((channel) => <button type="button" className="agent-ed__row agent-ed__row--button" key={channel.name} onClick={channel.onOpen}>
       <span className="agent-hub__icon-tile"><SolidMaterialSymbol name={channel.icon} size={18} aria-hidden="true" /></span>
-      <span className="agent-ed__row-copy"><span className="agent-hub__row agent-ed__between"><span className="agent-ed__channel-name">{channel.name}</span>
-        {channel.live ? <span className="agent-hub__pill agent-hub__pill--ok">{channel.status}</span> : <span className="agent-ed__link">{channel.status}</span>}</span>
-        <span className="agent-hub__hint">{channel.hint}</span></span>
+      <span className="agent-ed__row-copy"><span className="agent-ed__name">{channel.name}</span><span className="agent-hub__hint">{channel.hint}</span></span>
+      {channel.live ? <span className="agent-hub__pill agent-hub__pill--ok">{channel.status}</span> : <span className="agent-hub__hint">{channel.status}</span>}
+      <ChevronRight className="agent-ed__row-chevron is-go" size={15} aria-hidden="true" />
     </button>)}</div>
   </>;
 }
