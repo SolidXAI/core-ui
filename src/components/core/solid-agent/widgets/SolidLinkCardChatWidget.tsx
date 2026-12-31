@@ -33,5 +33,5 @@ export const SolidLinkCardChatWidget = ({ eventData }: SolidChatWidgetProps) => 
 };
 
 Object.assign(SolidLinkCardChatWidget, { getExtensionMetadata: () => ({
-    agentWidget: { name: "link-card", description: "Show a link with a title and description.", propsSchema: { type: "object", properties: { title: { type: "string" }, subtitle: { type: "string" }, route: { type: "string" }, url: { type: "string" } } } },
+    agentWidget: { name: "link-card", description: "Show a link with a title and description.", propsSchema: { type: "object", properties: { title: { type: "string" }, subtitle: { type: "string" }, route: { type: "string", description: "In-app route, starts with \"/\". Give either route or url." }, url: { type: "string", description: "Full http(s) address, opens in a new tab." } } } },
 }) });
