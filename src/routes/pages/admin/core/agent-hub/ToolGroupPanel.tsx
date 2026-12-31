@@ -1,7 +1,7 @@
 import React from "react";
 import { useDispatch } from "react-redux";
 import { Link, useNavigate } from "react-router";
-import { Pencil, X } from "lucide-react";
+import { Eye, Pencil, X } from "lucide-react";
 import { solidGet, solidPatch, solidPost } from "../../../../../http/solidHttp";
 import { createSolidEntityApi } from "../../../../../redux/api/solidEntityApi";
 import { showToast } from "../../../../../redux/features/toastSlice";
@@ -9,12 +9,13 @@ import { checkAndPublishTool, errorMessage, failureReason, type PublishFailure }
 import { EditorField, EditorSwitch } from "./AgentEditorParts";
 import { agentEditorPath } from "./agentHubData";
 import { EditorModal, EditorSelect, Spinner } from "./EditorKit";
+import { displayNameOf } from "./displayName";
 import { FRESH } from "./freshOnOpen";
 import { SetupPill } from "./ToolGroupConfigurationDialog";
 import { ToolGroupIcon } from "./ToolGroupIcon";
 import {
-  agentsFromLinks, checksumOf, countLabel, groupLabel, groupLinksQuery, groupSecretKeys, groupSetup, groupSource, groupToolPath, isBuiltInTool,
-  recordFrom, sortedByName, toolGroupPath, toolStatusPresentation,
+  agentsFromLinks, checksumOf, countLabel, groupLabel, groupLinksQuery, groupSecretKeys, groupSetup, groupSource, groupToolPath, isBuiltInGroup, isBuiltInTool, isPlannedGroup, isPlannedTool,
+  recordFrom, sortedByDisplayName, toolGroupPath, toolStatusPresentation,
   toolsToAdd, type LinkedAgent, type ToolGroupWithTools, type ToolLink, type ToolRecord,
 } from "./toolsHubData";
 
@@ -24,7 +25,12 @@ const groupApi = createSolidEntityApi("agentToolGroup");
 const AGENTS_QUERY = "offset=0&limit=1000&fields[0]=id&fields[1]=name&fields[2]=title&fields[3]=status&fields[4]=isBuiltin";
 
 const agentLabel = (agent: LinkedAgent) => agent.title?.trim() || agent.name || "Untitled agent";
-export const sourceLabel = (group: ToolGroupWithTools) => groupSource(group) === "curated" ? "Curated" : "Your team";
+export const sourceLabel = (group: ToolGroupWithTools) => groupSource(group) === "curated" ? "Built-in" : "Custom";
+
+const nameAndUse = (tool: ToolRecord) => <>
+  <span className="agent-ed__name">{displayNameOf(tool)}</span>
+  <span className="agent-hub__hint tools-hub__clip" title={tool.description?.trim()}>{tool.description?.trim() || "No description yet."}</span>
+</>;
 
 /** The panel on the right of the hub: what is open, its tools, and what can be done with it. */
 export function ToolsPanel({ icon, title, meta, description, tools, summary, status, actions, controlFor, noteFor, toolPath, onClose }: {
@@ -45,8 +51,7 @@ export function ToolsPanel({ icon, title, meta, description, tools, summary, sta
     <div className="tools-hub__panel-body">
       <div className="agent-hub__row agent-ed__between"><span className="agent-hub__label">Tools in this group</span><span className="agent-hub__hint">{summary}</span></div>
       {tools.length ? <ul className="tools-hub__tools">{tools.map((tool) => <li key={tool.id}>
-        <Link to={toolPath(tool)}><span className="agent-ed__mono-name">{tool.name}</span>
-          <span className="agent-hub__hint tools-hub__clip" title={tool.description?.trim()}>{tool.description?.trim() || "No description yet."}</span></Link>
+        {isPlannedTool(tool) ? <div className="tools-hub__planned" title={tool.name}>{nameAndUse(tool)}</div> : <Link to={toolPath(tool)} title={tool.name}>{nameAndUse(tool)}</Link>}
         {controlFor?.(tool)}{noteFor?.(tool)}</li>)}</ul> : <p className="agent-hub__meta">No tools yet.</p>}
     </div>
   </aside>;
@@ -103,7 +108,7 @@ function AddToAgentDialog({ group, onClose }: { group: ToolGroupWithTools; onClo
         <p className="agent-ed__modal-text">
           Adds {missing.map((tool, index) => <React.Fragment key={tool.id}>
             {index > 0 && ", "}
-            <span className="agent-ed__mono-name">{tool.name}</span>
+            <b>{displayNameOf(tool)}</b>
           </React.Fragment>)}
           . Tools that are not published are left out.
           {secretKeys.length > 0 &&
@@ -142,8 +147,10 @@ export function ToolGroupPanel({ group, progress, onProgress, onPublishFailed, o
   const mounted = React.useRef(true);
   React.useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
-  const tools = sortedByName(group.tools ?? []);
+  const tools = sortedByDisplayName(group.tools ?? []);
+  const builtIn = isBuiltInGroup(group);
   const ownTools = tools.filter((tool) => !isBuiltInTool(tool));
+  const planned = isPlannedGroup(group);
   const publishedCount = tools.filter((tool) => tool.status === "active").length;
   const liveAgentsOf = (tool: ToolRecord) => agentsFromLinks((toolLinks ?? []).filter((link) => link.agentToolRegistry?.id === tool.id)).filter((agent) => agent.status === "active");
   // Lists that are not on screen load again when they open, so after leaving only the visible ones need to be told.
@@ -166,8 +173,8 @@ export function ToolGroupPanel({ group, progress, onProgress, onPublishFailed, o
         if (failure) {
           const reason = failureReason(failure);
           onProgress(tool.id, { error: reason });
-          const isShown = onPublishFailed({ toolId: tool.id, toolName: tool.name ?? "", checksum, failure });
-          if (!isShown) dispatch(showToast({ severity: "error", summary: "Tool not published", detail: `${tool.name}: ${reason}` }));
+          const isShown = onPublishFailed({ toolId: tool.id, toolName: displayNameOf(tool), checksum, failure });
+          if (!isShown) dispatch(showToast({ severity: "error", summary: "Tool not published", detail: `${displayNameOf(tool)}: ${reason}` }));
           void refresh().catch(() => undefined);
           return;
         }
@@ -175,15 +182,15 @@ export function ToolGroupPanel({ group, progress, onProgress, onPublishFailed, o
       dispatch(showToast({
         severity: "success",
         ...(publish
-          ? { summary: "Tool published", detail: `${tool.name} is ready to use.` }
-          : { summary: "Tool unpublished", detail: `${tool.name} is a draft again.` })
+          ? { summary: "Tool published", detail: `${displayNameOf(tool)} is ready to use.` }
+          : { summary: "Tool unpublished", detail: `${displayNameOf(tool)} is a draft again.` })
       }));
       // Busy until the new status is loaded, so the switch does not jump back first.
       await refresh().catch(() => undefined);
       onProgress(tool.id, undefined);
     } catch (error) {
       const message = errorMessage(error);
-      dispatch(showToast({ severity: "error", summary: publish ? "Tool not published" : "Tool not unpublished", detail: `${tool.name}: ${message}` }));
+      dispatch(showToast({ severity: "error", summary: publish ? "Tool not published" : "Tool not unpublished", detail: `${displayNameOf(tool)}: ${message}` }));
       onProgress(tool.id, { error: message });
       void refresh().catch(() => undefined);
     }
@@ -201,11 +208,11 @@ export function ToolGroupPanel({ group, progress, onProgress, onPublishFailed, o
     <ToolsPanel icon={<ToolGroupIcon group={group} large />} title={groupLabel(group)} description={group.description} tools={tools}
       meta={[...(group.categories ?? []).map((item) => item.name), sourceLabel(group)].join(" · ")}
       summary={ownTools.length ? `${publishedCount} of ${tools.length} published` : String(tools.length)}
-      status={<><SetupPill group={group} />{toolLinks && <span className="agent-hub__hint">{agents.length ? `Used by ${countLabel(agents.length, "agent")}` : "Not used by an agent yet"}</span>}</>}
-      actions={<>
+      status={planned ? <><span className="agent-hub__tag">Coming soon</span><span className="agent-hub__hint">These tools are not built yet.</span></> : <><SetupPill group={group} />{toolLinks && <span className="agent-hub__hint">{agents.length ? `Used by ${countLabel(agents.length, "agent")}` : "Not used by an agent yet"}</span>}</>}
+      actions={!planned && <>
         <button type="button" className="agent-hub__btn agent-hub__btn--sm agent-hub__btn--primary" aria-haspopup="dialog" disabled={!publishedCount} title={publishedCount ? undefined : "Publish a tool first"} onClick={() => setAdding(true)}>Add to an agent</button>
         {groupSetup(group) !== "none" && <button type="button" className="agent-hub__btn agent-hub__btn--sm" aria-haspopup="dialog" onClick={onConfigure}>Configuration</button>}
-        <Link className="agent-hub__btn agent-hub__btn--sm tools-hub__edit" to={toolGroupPath(group.id)} aria-label={`Edit ${groupLabel(group)}`} title="Edit group"><Pencil size={14} aria-hidden="true" /></Link>
+        <Link className="agent-hub__btn agent-hub__btn--sm tools-hub__edit" to={toolGroupPath(group.id)} aria-label={`${builtIn ? "View" : "Edit"} ${groupLabel(group)}`} title={builtIn ? "View group" : "Edit group"}>{builtIn ? <Eye size={14} aria-hidden="true" /> : <Pencil size={14} aria-hidden="true" />}</Link>
         {tools.length > 0 && !publishedCount &&
           <span className="agent-hub__hint tools-hub__panel-hint">
             {groupSetup(group) === "needs-setup"
@@ -213,14 +220,14 @@ export function ToolGroupPanel({ group, progress, onProgress, onPublishFailed, o
               : "Publish a tool to add it to an agent."}
           </span>}
       </>}
-      controlFor={(tool) => !isBuiltInTool(tool) && <>
+      controlFor={(tool) => isPlannedTool(tool) ? !planned && <span className="agent-hub__tag">Coming soon</span> : !isBuiltInTool(tool) && <>
         {tool.status === "load_failed" && <span className={`agent-hub__pill${failedStatus.pill}`}>{failedStatus.label}</span>}
         {progress[tool.id]?.busy ? <span className="agent-hub__hint tools-hub__busy" role="status"><Spinner />{progress[tool.id]?.busy === "publish" ? "Publishing…" : "Unpublishing…"}</span>
-          : <EditorSwitch checked={tool.status === "active"} label={`${tool.name} is published`} disabled={!toolLinks} onChange={(publish) => toggle(tool, publish)} />}
+          : <EditorSwitch checked={tool.status === "active"} label={`${displayNameOf(tool)} is published`} disabled={!toolLinks} onChange={(publish) => toggle(tool, publish)} />}
       </>}
       noteFor={(tool) => progress[tool.id]?.error && <p className="agent-hub__hint tools-hub__failure" role="alert">{progress[tool.id]?.error}</p>}
       toolPath={(tool) => groupToolPath(group.id, tool.name ?? "")} onClose={onClose} />
-    {confirm && <EditorModal open title={`${confirm.publish ? "Publish" : "Unpublish"} ${confirm.tool.name}?`} onClose={() => setConfirm(null)}
+    {confirm && <EditorModal open title={`${confirm.publish ? "Publish" : "Unpublish"} ${displayNameOf(confirm.tool)}?`} onClose={() => setConfirm(null)}
       footer={<><button type="button" className="agent-hub__btn agent-hub__btn--ghost" onClick={() => setConfirm(null)}>Cancel</button>
         <button type="button" className={`agent-hub__btn agent-hub__btn--${confirm.publish ? "primary" : "danger"}`} onClick={() => void setPublished(confirm.tool, confirm.publish)}>{confirm.publish ? "Publish" : "Unpublish"}</button></>}>
       <p className="agent-ed__modal-text">Live agents that use this tool go back to draft until you publish them again: <b>{liveAgentsOf(confirm.tool).map(agentLabel).join(", ")}</b>.</p>

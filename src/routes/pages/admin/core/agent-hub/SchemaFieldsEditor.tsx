@@ -1,11 +1,13 @@
 import React from "react";
 import { Plus, X } from "lucide-react";
+import { ProviderInput } from "./ConnectionField";
 import { EditorSelect } from "./EditorKit";
 import { describeSetting, selectionOptions } from "./toolGroupConfiguration";
 import {
   canBeReadOnly, emptyRow, fieldFrom, fieldTypeLabel, FIELD_TYPES, fixedInputOf, keyFromLabel, rowErrors, rowFrom, withoutOption, withoutRow, withOption, withReadOnly, withType,
   type FieldErrors, type FieldRow,
 } from "./toolGroupSchema";
+import { SHARED_CONNECTION } from "./toolGroupConnections";
 import type { ConfigurationField } from "./toolsHubData";
 import "./toolsHub.css";
 
@@ -57,10 +59,16 @@ function FixedValueInput({ row, label, error, describedBy, onChange }: CellProps
     onChange={(event) => set(event.target.value)} />;
 }
 
-/** Options for a dropdown, the value for a read-only field, and otherwise the default if it has one. */
+/** Options for a dropdown, the provider for a connection, the value for a read-only field, and otherwise the default if it has one. */
 function DetailsCell(props: CellProps) {
   const { field } = props.row;
   if (field.type === "selectionStatic") return <OptionsInput {...props} />;
+  if (field.type === SHARED_CONNECTION) {
+    return <ProviderInput
+      label={props.label} value={field.providerCode ?? ""} invalid={Boolean(props.error)} describedBy={props.describedBy}
+      onChange={(providerCode) => props.onChange({ ...props.row, field: { ...field, providerCode } })}
+    />;
+  }
   if (field.readonly) return <FixedValueInput {...props} />;
   const { text, state } = describeSetting(field, {});
   return <span className="tool-fields__none agent-ed__clip" title={state === "default" ? text : undefined}>{state === "default" ? `Default: ${text}` : "–"}</span>;
@@ -85,7 +93,7 @@ function FieldLine({
     />
     <EditorSelect label={`Type of ${label}`} value={type} onChange={(next) => onChange(withType(row, next))}
       options={FIELD_TYPES.some((item) => item.value === type) ? FIELD_TYPES : [{ value: type, label: fieldTypeLabel(type) }, ...FIELD_TYPES]} />
-    <DetailsCell row={row} label={label} error={errors.options ?? errors.fixedValue} describedBy={describedBy} onChange={onChange} />
+    <DetailsCell row={row} label={label} error={errors.options ?? errors.provider ?? errors.fixedValue} describedBy={describedBy} onChange={onChange} />
     <input
       type="checkbox" checked={field.required === true} disabled={field.readonly === true}
       title={field.readonly ? "A read-only field already has its value" : undefined} aria-label={`${label} is required`}

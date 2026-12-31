@@ -1,0 +1,52 @@
+/* The Agents, Tool groups and Skills lists. They share one header, create box, card and pager.
+   Uses the .agent-hub tokens and primitives from agentHub.css and agentEditor.css. */
+.agent-hub.hub { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; container-type: inline-size; background: var(--ah-bg); }
+.hub__main { flex: 1; min-width: 0; overflow-y: auto; }
+.hub__page { display: flex; flex-direction: column; gap: 20px; max-width: 1280px; margin: 0 auto; padding: 24px 28px 40px; }
+
+/* Create box: one line until it is used, then it opens to show examples */
+.hub-create { border: 1px solid var(--ah-border); border-radius: 12px; background: var(--ah-card); box-shadow: var(--ah-shadow); transition: border-color var(--ah-d-1) var(--ah-ease), box-shadow var(--ah-d-2) var(--ah-ease); }
+.hub-create:hover { border-color: var(--ah-border-strong); }
+.hub-create.is-open { border-color: var(--ah-accent); box-shadow: 0 0 0 3px var(--ah-ring); }
+.hub-create__line { display: flex; align-items: flex-start; gap: 10px; padding: 7px 7px 7px 14px; }
+.hub-create__line > svg { margin-top: 8px; color: var(--ah-accent); }
+.hub-create textarea { flex: 1; min-width: 0; height: 32px; max-height: 180px; padding: 6px 0; border: 0; outline: 0; resize: none; background: transparent; color: var(--ah-text); font: inherit; font-size: 13.5px; line-height: 20px; }
+.hub-create textarea::placeholder { color: var(--ah-faint); }
+.hub-create__more { display: grid; grid-template-rows: 0fr; visibility: hidden; opacity: 0; transition: grid-template-rows var(--ah-d-2) var(--ah-ease), opacity var(--ah-d-2) var(--ah-ease), visibility var(--ah-d-2); }
+.hub-create.is-open .hub-create__more { grid-template-rows: 1fr; visibility: visible; opacity: 1; }
+.hub-create__more > div { min-height: 0; overflow: hidden; }
+.hub-create__examples { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 12px 12px 38px; }
+
+/* Toolbar */
+.hub__toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.hub__filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.hub__filters .agent-ed__select { width: auto; min-width: 160px; max-width: 240px; }
+
+/* Cards */
+.hub__section { display: flex; flex-direction: column; gap: 10px; }
+.hub__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 12px; transition: opacity var(--ah-d-2) var(--ah-ease); }
+.hub__section.is-busy .hub__grid { opacity: .6; }
+.hub-card { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 148px; padding: 16px; color: var(--ah-text); font: inherit; text-align: left; cursor: pointer; transition: border-color var(--ah-d-1) var(--ah-ease), box-shadow var(--ah-d-2) var(--ah-ease), transform var(--ah-d-2) var(--ah-ease); }
+.hub-card:hover { border-color: var(--ah-border-strong); box-shadow: var(--ah-shadow-md); transform: translateY(-1px); }
+.hub-card:active { transform: none; }
+.hub-card:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ah-ring); }
+.hub-card.is-selected { border-color: var(--ah-accent); box-shadow: 0 0 0 3px var(--ah-ring); }
+.hub-card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.hub-card__copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.hub-card__copy b { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 14px; line-height: 20px; font-weight: 600; overflow-wrap: break-word; }
+.hub-card__copy b.agent-ed__mono-name { font-size: 13px; }
+.hub-card__text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.hub-card__foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 20px; margin-top: auto; }
+.hub-card__tags { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.hub-card__tags .agent-hub__tag { min-width: 0; }
+.hub-card__tags > .agent-hub__hint { flex: none; }
+.hub-card__foot > .agent-hub__hint { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.hub__grid > * { animation: agent-ed-rise var(--ah-d-2) var(--ah-ease) backwards; }
+.hub__grid > :nth-child(3n + 2) { animation-delay: 25ms; }
+.hub__grid > :nth-child(3n) { animation-delay: 50ms; }
+
+@container (max-width: 719px) {
+  .hub__page { padding: 16px; }
+  .hub__toolbar .agent-ed__search { width: 100%; }
+}

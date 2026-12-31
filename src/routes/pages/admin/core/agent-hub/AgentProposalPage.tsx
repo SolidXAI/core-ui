@@ -1,28 +1,32 @@
 import React from "react";
 import { useDispatch } from "react-redux";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { CalendarClock, ChevronRight, FlaskConical, MessagesSquare, PencilLine, Plus, Rocket, X } from "lucide-react";
+import { Bot, ChevronLeft, ChevronRight, Ellipsis, PencilLine, Plus, Rocket, Trash2, X } from "lucide-react";
 import { createSolidEntityApi } from "../../../../../redux/api/solidEntityApi";
 import { solidPatch, solidPost } from "../../../../../http/solidHttp";
 import { showToast } from "../../../../../redux/features/toastSlice";
 import { SolidMaterialSymbol } from "../../../../../components/common/SolidMaterialSymbol";
-import { SolidAgentEmbedded } from "../../../../../components/core/solid-agent/SolidAgentEmbedded";
 import { resolveAdminNavigationIntent } from "../../../../../components/core/solid-agent/client/agentNavigation";
 import type { AgentPublicEvent } from "../../../../../components/core/solid-agent/client/agentPublicEvents";
 import { AgentHubModuleField, agentHubModuleFrom, agentHubModulePayload } from "../AgentHubModuleField";
 import { AgentHubTagsField, agentHubTagsFrom, agentHubTagsPayload } from "../AgentHubTagsField";
-import { SolidIconPicker, SolidTabGroup } from "../../../../../components/shad-cn-ui";
+import {
+  SolidDropdownMenu, SolidDropdownMenuContent, SolidDropdownMenuItem, SolidDropdownMenuTrigger, SolidIconPicker, SolidTabGroup,
+} from "../../../../../components/shad-cn-ui";
 import { AddItemsDialog, EditorField, itemLabel, PromptEditor, resourceTypeLabel, type EditorItem, type PromptReference } from "./AgentEditorParts";
-import { PageTopBar, RemovableIcon, BlueprintSection, EditorModal, SidePanel, SkeletonLines, Spinner, WorkingStatus } from "./EditorKit";
-import { toolGroupPicker, type ToolGroupWithTools } from "./toolsHubData";
+import { PageTopBar, RemovableIcon, BlueprintSection, EditorModal, EmptyState, SidePanel, SkeletonRows, Spinner, useLinger, WorkingStatus } from "./EditorKit";
+import { hasRoomForOzzy, OzzyDock, OzzyToggle, useOwnOzzy } from "./OzzyDock";
+import { isPlannedTool, toolGroupPicker, type ToolGroupWithTools } from "./toolsHubData";
 import {
   AGENT_HUB_PATH, agentEditorPath, agentProposalPath, agentStatusPresentation, assignableRoles, isAdminRole, proposalIdFromPath, relativeTime, shortModelLabel,
   summarizeSystemPrompt,
 } from "./agentHubData";
 import { SKILL_NEW_PATH } from "./skillsHubData";
 import { LinkedSecretsNote } from "./agentSecretLinks";
+import { displayNameOf } from "./displayName";
 import { FRESH } from "./freshOnOpen";
 import "./agentHub.css";
+import "./agentEditor.css";
 
 const entityApi = createSolidEntityApi("agentRegistry");
 const agentToolApi = createSolidEntityApi("agentTool");
@@ -38,7 +42,7 @@ const TOOL_LIBRARY_QUERY = `${LIBRARY_QUERY}&fields[5]=status`;
 const TOOL_GROUPS_QUERY = "offset=0&limit=1000&populate[0]=tools";
 const TOOL_NEW_PATH = "/admin/core/solid-core/agent-tool-registry/editor/new";
 const POLL_WHILE_WORKING_MS = 4000;
-const LINK_PREVIEW_LIMIT = 3;
+const LINK_PREVIEW_LIMIT = 8;
 /** Version history is built from audit records written shortly after a change; the agent editor waits as long before publishing. */
 const PUBLISH_SETTLE_MS = 10_000;
 
@@ -75,22 +79,22 @@ function errorMessage(error: any): string {
 
 const linkName = (item?: Named) => item?.name ?? item?.displayName ?? (item ? `#${item.id}` : "");
 
-function LinkChip({ icon, name, mono = false, title, tag, busy, onRemove }: {
-  icon: string; name: string; mono?: boolean; title?: string; tag?: string; busy: boolean; onRemove?: () => void;
+function LinkChip({ icon, name, title, tag, busy, onRemove }: {
+  icon: string; name: string; title?: string; tag?: string; busy: boolean; onRemove?: () => void;
 }) {
   return <span className="agent-hub__chip" title={title} aria-busy={busy}>
     <SolidMaterialSymbol name={icon} size={13} aria-hidden="true" />
-    <span className={mono ? "agent-hub__mono" : undefined}>{name}</span>
+    <span>{name}</span>
     {tag && <span className="agent-hub__tag">{tag}</span>}
     {onRemove && <button type="button" className="agent-proposal__chip-remove" aria-label={`Remove ${name}`} title="Remove" disabled={busy} onClick={onRemove}>{busy ? <Spinner /> : <X size={12} />}</button>}
   </span>;
 }
 
-function LinkedResource({ item, defaultIcon, mono = false, tag }: { item?: Named; defaultIcon: string; mono?: boolean; tag?: string }) {
+function LinkedResource({ item, defaultIcon, tag }: { item?: Named; defaultIcon: string; tag?: string }) {
   return <li className="agent-proposal__resource">
     <span className="agent-hub__icon-tile agent-hub__icon-tile--sm" aria-hidden="true"><SolidMaterialSymbol name={item?.iconName?.trim() || defaultIcon} size={15} /></span>
     <div className="agent-proposal__resource-copy">
-      <span className={mono ? "agent-hub__mono" : undefined}>{linkName(item)}</span>
+      <span title={item?.name}>{displayNameOf(item)}</span>
       {item?.description && <p className="agent-hub__hint">{item.description}</p>}
     </div>
     {tag && <span className="agent-hub__tag">{tag}</span>}
@@ -106,7 +110,7 @@ function inputNames(value: unknown): string[] {
 
 type InstructionTab = "proposal-instructions" | "proposal-tools" | "proposal-skills";
 
-type PanelProps = { agent: ProposedAgent; onSave: (changes: Record<string, unknown>) => Promise<boolean>; onClose: () => void };
+type PanelProps = { agent: ProposedAgent; closing: boolean; onSave: (changes: Record<string, unknown>) => Promise<boolean>; onClose: () => void };
 
 /** Footer, unsaved-changes question and saving state shared by the edit panels. */
 function usePanel({ onSave, onClose }: PanelProps, dirty: boolean) {
@@ -139,7 +143,7 @@ function InstructionsSidePanel(props: PanelProps & {
   const [value, setValue] = React.useState(saved);
   const panel = usePanel(props, value !== saved);
   const words = value.trim() ? value.trim().split(/\s+/).length : 0;
-  return <><SidePanel title="Instructions" meta={`The full system prompt · ${words.toLocaleString()} ${words === 1 ? "word" : "words"}`} onClose={panel.close}
+  return <><SidePanel closing={props.closing} title="Instructions" meta={`The full system prompt · ${words.toLocaleString()} ${words === 1 ? "word" : "words"}`} onClose={panel.close}
     footer={panel.footer("Type / to insert an input, skill or tool. The summary updates when you save.", !value.trim(), () => void panel.save({ systemPrompt: value }))}>
     <SolidTabGroup value={tab} onValueChange={setTab} listClassName="agent-proposal__instruction-tabs" tabs={[
       {
@@ -156,7 +160,7 @@ function InstructionsSidePanel(props: PanelProps & {
         label: `Tools (${props.toolLinks.length})`,
         content: <div className="agent-proposal__instruction-resources">
           {props.toolLinks.length ? <ul className="agent-proposal__resources">
-            {props.toolLinks.map((link) => <LinkedResource key={link.id} item={link.agentToolRegistry} defaultIcon="build" mono
+            {props.toolLinks.map((link) => <LinkedResource key={link.id} item={link.agentToolRegistry} defaultIcon="build"
               tag={link.requiresApproval ? "Needs approval" : undefined} />)}
           </ul> : <p className="agent-hub__hint">No tools linked.</p>}
         </div>,
@@ -185,14 +189,14 @@ function IdentitySidePanel(props: PanelProps) {
   const set = (changes: Partial<typeof form>) => setForm((current) => ({ ...current, ...changes }));
   const submit = () => void panel.save({ title: form.title.trim(), name: form.name.trim(), description: form.description.trim(), iconName: form.iconName,
     ...agentHubTagsPayload(form.tags), ...agentHubModulePayload(form.module) });
-  return <><SidePanel title="Identity" meta="How people see and find this agent" onClose={panel.close}
+  return <><SidePanel closing={props.closing} title="Identity" meta="How people see and find this agent" onClose={panel.close}
     footer={panel.footer("Models and limits can be changed after you publish the agent.", !form.title.trim() || !form.name.trim() || !form.module || creatingTag, submit)}>
     <div className="agent-ed__form">
       <div className="agent-ed__icon-picker">
         <RemovableIcon label="Remove icon" onRemove={form.iconName.trim() ? () => set({ iconName: "" }) : undefined}>
           <span className="agent-ed__avatar" aria-hidden="true"><SolidMaterialSymbol name={form.iconName.trim() || "smart_toy"} size={22} /></span>
         </RemovableIcon>
-        <SolidIconPicker removable={false} value={form.iconName} onChange={(iconName: string) => set({ iconName })} />
+        <SolidIconPicker removable={false} dialogClassName="agent-hub agent-ed__modal agent-ed__icons" value={form.iconName} onChange={(iconName: string) => set({ iconName })} />
       </div>
       <EditorField label="Title" required hint="The name people see."><input className="agent-ed__input" data-autofocus value={form.title} aria-invalid={!form.title.trim()} onChange={(event) => set({ title: event.target.value })} /></EditorField>
       <EditorField label="Name" required hint="The unique id used by code and integrations."><input className="agent-ed__input agent-ed__input--mono" value={form.name} aria-invalid={!form.name.trim()} onChange={(event) => set({ name: event.target.value })} /></EditorField>
@@ -205,8 +209,8 @@ function IdentitySidePanel(props: PanelProps) {
 }
 
 /**
- * Draft-with-AI page: Ozzy on the left drafts a proposed agent, the blueprint on the right
- * follows it live. Each proposed agent has its own conversation, so opening another one remounts the
+ * Draft-with-AI page. It starts as a conversation across the page. Once Ozzy has drafted the agent, the draft takes the page
+ * and follows Ozzy live, with the conversation beside it. Each proposed agent has its own conversation, so opening another one remounts the
  * page. The exception is `propose/new` moving to the agent it just drafted: that conversation carries on.
  */
 export default function AgentProposalPage() {
@@ -276,7 +280,6 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
   const lastChangeAt = React.useRef(0);
   /** The conversation last worked in here, and the agent that was open at that moment (null while new). */
   const [lastTurn, setLastTurn] = React.useState<{ sessionId: string; agentId: number | null } | null>(null);
-  const [turnEndedWithoutDraft, setTurnEndedWithoutDraft] = React.useState(false);
   const isNewRef = React.useRef(isNew);
   isNewRef.current = isNew;
   const agentIdRef = React.useRef(agentId);
@@ -286,7 +289,6 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
     switch (event.event) {
       case "onAgentTurnStarted":
         setWorking(true);
-        setTurnEndedWithoutDraft(false);
         if (event.payload.sessionId) setLastTurn({ sessionId: event.payload.sessionId, agentId: agentIdRef.current });
         break;
       case "onToolResult":
@@ -296,8 +298,6 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
       case "onAgentTurnCompleted":
         setWorking(false);
         refetchAll();
-        // Give a navigation intent from the same turn the chance to land first.
-        window.setTimeout(() => { if (isNewRef.current) setTurnEndedWithoutDraft(true); }, 0);
         break;
       case "onTurnCancelled":
       case "onError":
@@ -311,7 +311,6 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
         if (target.kind === "refresh") { refetchAll(); break; }
         const proposalId = proposalIdFromPath(target.path);
         if (proposalId === null) { navigate(target.path); break; }
-        setTurnEndedWithoutDraft(false);
         if (proposalId === agentIdRef.current) { refetchAll(); break; }
         if (isNewRef.current) onDrafted(proposalId);
         navigate(agentProposalPath(proposalId), { replace: true, state: null });
@@ -343,7 +342,14 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
     solidPatch(`/agent-registry/${agentId}`, { proposalSessionId: sessionId }).catch(() => undefined);
   }, [agent, agentId, lastTurn]);
 
+  useOwnOzzy();
+  const [ozzyOpen, setOzzyOpen] = React.useState(() => isNew || hasRoomForOzzy());
+  // Without room for both, the draft matters more once it is there. Ozzy's button shows that it is still working.
+  const startedNew = React.useRef(isNew).current;
+  React.useEffect(() => { if (startedNew && !isNew && !hasRoomForOzzy()) setOzzyOpen(false); }, [isNew]);
+
   const [panel, setPanel] = React.useState<"identity" | InstructionTab | null>(null);
+  const { shown: shownPanel, closing: panelClosing } = useLinger(panel);
   // Behind an open panel the blueprint is out of reach for the keyboard too.
   const blueprintRef = React.useRef<HTMLElement>(null);
   React.useEffect(() => { blueprintRef.current?.toggleAttribute("inert", panel !== null); }, [panel]);
@@ -477,12 +483,14 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
     ...skillLinks.map((link) => ({ name: linkName(link.agentSkillRegistry), kind: "Skill" as const })),
   ].filter((item) => item.name);
   const linkedIds = (linked: ({ id: number } | undefined)[]) => linked.flatMap((item) => item ? [item.id] : []);
+  const pageTitle = title || (isNew ? "New agent" : loadingRecord ? "Loading…" : "Proposed agent");
+  const waitHint = working ? "Wait for Ozzy to finish" : undefined;
   const agentTitle = title || "this agent";
   const addDialog = adding && {
-    tools: { noun: "tool", mono: true, title: `Add tools to ${agentTitle}`, meta: "Pick a whole tool group or single tools.", createUrl: TOOL_NEW_PATH,
+    tools: { noun: "tool", nameOf: displayNameOf, title: `Add tools to ${agentTitle}`, meta: "Pick a whole tool group or single tools.", createUrl: TOOL_NEW_PATH,
       ...(toolGroups.currentData ? toolGroupPicker((toolGroups.currentData.records ?? []) as ToolGroupWithTools[]) : { groupOf: resourceTypeLabel }),
-      options: (toolLibrary.currentData?.records ?? []) as EditorItem[], linkedIds: linkedIds(toolLinks.map((link) => link.agentToolRegistry)), onRefresh: () => { void toolLibrary.refetch(); void toolGroups.refetch(); } },
-    skills: { noun: "skill", title: `Add skills to ${agentTitle}`, meta: "Pick the know-how this agent can load.", groupOf: resourceTypeLabel, createUrl: SKILL_NEW_PATH,
+      options: ((toolLibrary.currentData?.records ?? []) as EditorItem[]).filter((tool) => !isPlannedTool(tool)), linkedIds: linkedIds(toolLinks.map((link) => link.agentToolRegistry)), onRefresh: () => { void toolLibrary.refetch(); void toolGroups.refetch(); } },
+    skills: { noun: "skill", nameOf: displayNameOf, title: `Add skills to ${agentTitle}`, meta: "Pick the know-how this agent can load.", groupOf: resourceTypeLabel, createUrl: SKILL_NEW_PATH,
       options: (skillLibrary.currentData?.records ?? []) as EditorItem[], linkedIds: linkedIds(skillLinks.map((link) => link.agentSkillRegistry)), onRefresh: () => void skillLibrary.refetch() },
     roles: { noun: "role", title: `Add roles to ${agentTitle}`, meta: `Everyone in these roles can use ${agentTitle}.`, groupOf: (item: EditorItem) => item.module?.displayName ?? "Default",
       options: assignableRoles((roleLibrary.currentData?.records ?? []) as EditorItem[]), linkedIds: linkedIds(roleLinks.map((link) => link.roleMetadata)), onRefresh: () => void roleLibrary.refetch() },
@@ -494,64 +502,58 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
   }
 
   return (
-    <main className="agent-hub agent-proposal">
+    <main className="agent-editor agent-editor--agent agent-hub">
       <PageTopBar>
         <nav className="agent-proposal__crumbs" aria-label="Breadcrumb">
-          <Link to={AGENT_HUB_PATH}>Agents</Link>
-          <ChevronRight size={13} aria-hidden="true" />
-          <b>{title || "New agent"}</b>
-          {agent && <span className={`agent-hub__pill agent-hub__pill--${status.tone}`} style={{ marginLeft: 6 }}>{status.label}</span>}
+          <Link to={AGENT_HUB_PATH}>Agents</Link><ChevronRight size={13} aria-hidden="true" /><b className="agent-ed__clip">{pageTitle}</b>
         </nav>
         {working && <WorkingStatus />}
-        <button
-          type="button" className="agent-hub__btn agent-hub__btn--accent agent-hub__btn--sm"
-          style={{ marginLeft: working ? undefined : "auto" }} title="Create the agent yourself, without Ozzy"
-          onClick={() => navigate(agentEditorPath("new"))}
-        >
-          <PencilLine size={13} aria-hidden="true" />Start blank instead
-        </button>
       </PageTopBar>
 
-      <div className="agent-proposal__body">
-        <section className="agent-proposal__chat" aria-label="Ozzy conversation">
-          {chatBoot ? <SolidAgentEmbedded
-            title="Ozzy"
-            height="100%"
-            inputContext={inputContext}
-            initialPrompt={chatBoot.sessionId ? undefined : initialPrompt}
-            initialSessionId={chatBoot.sessionId}
-            startFresh
-            onAgentEvent={handleAgentEvent}
-          /> : <div className="agent-hub__empty" style={{ margin: 24 }} role="status">{detail.isError ? "The conversation could not be opened." : "Opening the conversation…"}</div>}
-        </section>
+      <div className="agent-ed__bar"><header className="agent-ed__top agent-proposal__header">
+        <button type="button" className="agent-ed__icon-btn" aria-label="Back to agents" title="Back to agents" onClick={() => navigate(AGENT_HUB_PATH)}><ChevronLeft size={16} /></button>
+        <span className="agent-ed__avatar" aria-hidden="true"><SolidMaterialSymbol name={agent?.iconName?.trim() || "smart_toy"} size={16} /></span>
+        <div className="agent-ed__identity"><h1 title={agent?.description?.trim() ? `${pageTitle}: ${agent.description.trim()}` : pageTitle}>{pageTitle}</h1>
+          {agent && <span className={`agent-hub__pill agent-hub__pill--${status.tone}`}>{status.label}</span>}
+          {isNew && <span className="agent-hub__hint agent-proposal__lead">{working ? "The draft opens here when Ozzy has made it." : "Tell Ozzy what it should do, and it drafts the agent."}</span>}</div>
+        <div className="agent-ed__actions">
+          {isNew && <button type="button" className="agent-hub__btn agent-hub__btn--sm" title="Create the agent yourself, without Ozzy" onClick={() => navigate(agentEditorPath("new"))}>
+            <PencilLine size={13} aria-hidden="true" />Start blank
+          </button>}
+          {agent && <button
+            type="button" className={`agent-hub__btn agent-hub__btn--sm agent-ed__appear${alreadyCreated ? " agent-hub__btn--primary" : ""}`} disabled={busy} aria-busy={opening}
+            title={waitHint ?? (alreadyCreated ? undefined : "Saves it as a draft and opens every setting")} onClick={() => void openInBuilder()}
+          >
+            {opening ? <Spinner /> : <PencilLine size={13} aria-hidden="true" />}Open in editor
+          </button>}
+          {agent && !alreadyCreated && <button
+            type="button" className="agent-hub__btn agent-hub__btn--primary agent-hub__btn--sm agent-ed__appear" disabled={busy || !roles.isSuccess} aria-busy={creating}
+            title={waitHint ?? (needsRole ? "Pick who can use it first" : "Make the agent live")} onClick={() => { if (needsRole) setAdding("roles"); else void createAgent(); }}
+          >
+            {creating ? <Spinner /> : <Rocket size={13} aria-hidden="true" />}{creating ? "Publishing…" : "Publish"}
+          </button>}
+          {agent && <OzzyToggle open={ozzyOpen} working={working} onOpenChange={setOzzyOpen} />}
+          {agent && !alreadyCreated && <SolidDropdownMenu>
+            <SolidDropdownMenuTrigger asChild>
+              <button type="button" className="agent-ed__icon-btn" aria-label="More actions" title="More actions" disabled={discarding || creating || opening}><Ellipsis size={16} aria-hidden="true" /></button>
+            </SolidDropdownMenuTrigger>
+            <SolidDropdownMenuContent align="end" className="agent-hub agent-ed__menu">
+              <SolidDropdownMenuItem className="is-danger" onSelect={() => setConfirmDiscard(true)}><Trash2 size={14} /> Discard agent</SolidDropdownMenuItem>
+            </SolidDropdownMenuContent>
+          </SolidDropdownMenu>}
+        </div>
+      </header></div>
 
-        <div className="agent-proposal__side"><section className="agent-proposal__blueprint" aria-labelledby="agent-proposal-blueprint-title" ref={blueprintRef}>
-          <div className="agent-proposal__bp-head">
-            <div>
-              <h1 id="agent-proposal-blueprint-title">Blueprint</h1>
-              <p className="agent-hub__meta">
-                {agent ? `Updated ${relativeTime(agent.updatedAt)} · every field can be changed later in the builder`
-                  : "Ozzy fills this in as you describe the agent."}
-              </p>
-            </div>
-            <button type="button" className="agent-hub__btn agent-hub__btn--sm" disabled title="Testing proposed agents is not available yet.">
-              <FlaskConical size={13} aria-hidden="true" />Try it
-            </button>
-          </div>
-
-          {detail.isError && <div className="agent-proposal__notice" role="alert">
-            This proposed agent could not be loaded. It may have been discarded. <Link to={AGENT_HUB_PATH}>Back to agents</Link>
-          </div>}
-          {alreadyCreated && <div className="agent-proposal__notice" role="status">
-            This agent has already been created. <Link to={agentEditorPath(agentId as number)}>Open it in the editor</Link>
-          </div>}
-          {isNew && turnEndedWithoutDraft && !working && <div className="agent-ed__callout is-warn" role="status"><span className="agent-ed__row-copy">
-            Ozzy has not created the draft yet. Reply in the chat to answer its questions or ask it to create the draft.
-          </span></div>}
-
-          <div className="agent-hub__card agent-proposal__bp-card">
+      <div className="agent-ed__work">
+        <div className="agent-ed__main agent-proposal__main">
+          {!isNew && <section className={`agent-ed__body agent-proposal__draft${startedNew ? " is-arriving" : ""}`} aria-label="Agent draft" ref={blueprintRef}><div className="agent-proposal__sheet">
+            {detail.isError ? <EmptyState alert icon={<Bot size={20} />} title="This proposed agent could not be loaded" action={<button type="button" className="agent-hub__btn" onClick={refetchAll}>Try again</button>}>It may have been discarded.</EmptyState>
+              : !agent ? <SkeletonRows label="Loading the agent" count={5} />
+              : <>
+            {alreadyCreated && <div className="agent-ed__callout" role="status"><span className="agent-ed__row-copy">This agent has already been created. Change it in the editor.</span></div>}
+            <div className="agent-hub__card agent-proposal__bp-card">
             <BlueprintSection label="Identity" action={{ label: "Edit", onClick: editable ? () => setPanel("identity") : undefined }}>
-              {agent ? <div className="agent-proposal__identity">
+              <div className="agent-proposal__identity">
                 <span className="agent-hub__icon-tile agent-hub__icon-tile--lg agent-hub__icon-tile--accent" aria-hidden="true">
                   <SolidMaterialSymbol name={agent.iconName?.trim() || "smart_toy"} size={20} />
                 </span>
@@ -559,76 +561,55 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
                   <h3>{title || "Untitled agent"}</h3>
                   <p className="agent-hub__meta">{agent.description?.trim() || "No description yet."}</p>
                 </div>
-              </div> : <SkeletonLines />}
+              </div>
             </BlueprintSection>
 
-            <BlueprintSection label="What it will do" action={{ label: "Edit full instructions", onClick: editable ? () => setPanel("proposal-instructions") : undefined }}>
-              {agent ? instructionPreview
+            <BlueprintSection label="What it will do" action={{ label: "Edit", onClick: editable ? () => setPanel("proposal-instructions") : undefined }}>
+              {instructionPreview
                 ? <p className="agent-proposal__instructions">{instructionPreview}</p>
-                : <p className="agent-hub__hint">No instructions yet.</p>
-                : <SkeletonLines count={3} />}
+                : <p className="agent-hub__hint">No instructions yet.</p>}
             </BlueprintSection>
 
-            <BlueprintSection label="Tools" count={agent ? toolLinks.length : undefined}>
-              {agent ? <div className="agent-proposal__chips">
-                {toolLinks.slice(0, LINK_PREVIEW_LIMIT).map((link) => <LinkChip key={link.id} mono icon={link.agentToolRegistry?.iconName?.trim() || "build"} name={linkName(link.agentToolRegistry)} title={link.agentToolRegistry?.description}
+            <BlueprintSection label="Tools" count={toolLinks.length}>
+              <div className="agent-proposal__chips">
+                {toolLinks.slice(0, LINK_PREVIEW_LIMIT).map((link) => <LinkChip key={link.id} icon={link.agentToolRegistry?.iconName?.trim() || "build"} name={displayNameOf(link.agentToolRegistry)} title={link.agentToolRegistry?.description}
                   tag={link.requiresApproval ? "Needs approval" : undefined} busy={busyLinks.includes(`tools:${link.id}`)} onRemove={editable ? () => void removeLink("tools", link.id) : undefined} />)}
                 {toolLinks.length > LINK_PREVIEW_LIMIT && <button type="button" className="agent-ed__link" aria-haspopup="dialog"
                   aria-label={`View ${toolLinks.length - LINK_PREVIEW_LIMIT} more linked tools`}
                   onClick={() => setPanel("proposal-tools")}>View {toolLinks.length - LINK_PREVIEW_LIMIT} more</button>}
                 {editable && <button type="button" className="agent-hub__chip agent-proposal__chip-add" aria-haspopup="dialog" disabled={linking} onClick={() => setAdding("tools")}><Plus size={13} />Add tool</button>}
-              </div> : <SkeletonLines count={1} />}
-              {agent && <LinkedSecretsNote secretKeys={linkedSecretKeys} onDismiss={() => setLinkedSecretKeys([])} />}
+              </div>
+              <LinkedSecretsNote secretKeys={linkedSecretKeys} onDismiss={() => setLinkedSecretKeys([])} />
             </BlueprintSection>
 
-            <BlueprintSection label="Skills" count={agent ? skillLinks.length : undefined}>
-              {agent ? <div className="agent-proposal__chips">
-                {skillLinks.slice(0, LINK_PREVIEW_LIMIT).map((link) => <LinkChip key={link.id} icon={link.agentSkillRegistry?.iconName?.trim() || "menu_book"} name={linkName(link.agentSkillRegistry)} title={link.agentSkillRegistry?.description}
+            <BlueprintSection label="Skills" count={skillLinks.length}>
+              <div className="agent-proposal__chips">
+                {skillLinks.slice(0, LINK_PREVIEW_LIMIT).map((link) => <LinkChip key={link.id} icon={link.agentSkillRegistry?.iconName?.trim() || "menu_book"} name={displayNameOf(link.agentSkillRegistry)} title={link.agentSkillRegistry?.description}
                   tag={link.alwaysInclude === false ? "When needed" : undefined} busy={busyLinks.includes(`skills:${link.id}`)} onRemove={editable ? () => void removeLink("skills", link.id) : undefined} />)}
                 {skillLinks.length > LINK_PREVIEW_LIMIT && <button type="button" className="agent-ed__link" aria-haspopup="dialog"
                   aria-label={`View ${skillLinks.length - LINK_PREVIEW_LIMIT} more linked skills`}
                   onClick={() => setPanel("proposal-skills")}>View {skillLinks.length - LINK_PREVIEW_LIMIT} more</button>}
                 {editable && <button type="button" className="agent-hub__chip agent-proposal__chip-add" aria-haspopup="dialog" disabled={linking} onClick={() => setAdding("skills")}><Plus size={13} />Add skill</button>}
-              </div> : <SkeletonLines count={1} />}
+              </div>
             </BlueprintSection>
 
-            <BlueprintSection label="Who can use it" count={agent ? roleLinks.length : undefined}>
-              {agent ? <>
+            <BlueprintSection label="Who can use it" count={roleLinks.length}>
                 <div className="agent-proposal__chips">
                   {roleLinks.map((link) => <LinkChip key={link.id} icon="group" name={link.roleMetadata ? itemLabel(link.roleMetadata) : `#${link.id}`}
                     busy={busyLinks.includes(`roles:${link.id}`)} onRemove={editable && !isAdminRole(link.roleMetadata) ? () => void removeLink("roles", link.id) : undefined} />)}
                   {editable && <button type="button" className="agent-hub__chip agent-proposal__chip-add" aria-haspopup="dialog" disabled={linking} onClick={() => setAdding("roles")}><Plus size={13} />Add role</button>}
                 </div>
-                {needsRole && <p className="agent-hub__hint">Add at least one role to publish the agent. Without a role nobody can use it.</p>}
-              </> : <SkeletonLines count={1} />}
+                {needsRole && <p className="agent-proposal__need">Add at least one role to publish the agent. Without a role nobody can use it.</p>}
             </BlueprintSection>
-
-            <BlueprintSection label="Runs" disabled action={{ label: "Edit", title: "Not available yet" }}>
-              <div className="agent-proposal__chips">
-                <span className="agent-hub__chip"><CalendarClock size={13} aria-hidden="true" />Schedule</span>
-                <span className="agent-hub__chip"><MessagesSquare size={13} aria-hidden="true" />Channels</span>
-              </div>
-              <p className="agent-hub__hint">Schedules and channels are not available yet.</p>
-            </BlueprintSection>
-
-            <div className="agent-proposal__foot">
-              <span className="agent-hub__hint">Publish makes it live. Open in builder saves it as a draft.</span>
-              <div className="agent-hub__row">
-                <button type="button" className="agent-hub__btn agent-hub__btn--danger" disabled={discarding || creating || opening} onClick={() => setConfirmDiscard(true)}>Discard</button>
-                <button type="button" className="agent-hub__btn" disabled={!agent || busy} aria-busy={opening} title={working ? "Wait for Ozzy to finish" : alreadyCreated ? undefined : "Saves the agent as a draft and opens it"} onClick={() => void openInBuilder()}>
-                  {opening && <Spinner />}Open in builder
-                </button>
-                <button type="button" className="agent-hub__btn agent-hub__btn--primary" disabled={!agent || alreadyCreated || busy || !roleLinks.length} aria-busy={creating} title={working ? "Wait for Ozzy to finish" : needsRole ? "Add a role first" : undefined} onClick={() => void createAgent()}>
-                  {creating ? <Spinner /> : <Rocket size={14} aria-hidden="true" />}{creating ? "Publishing…" : "Publish"}
-                </button>
-              </div>
             </div>
-          </div>
-        </section>
-          {agent && panel && panel !== "identity" && <InstructionsSidePanel agent={agent} initialTab={panel} references={references}
+            <p className="agent-hub__hint">Updated {relativeTime(agent.updatedAt)}. You can change everything later in the editor.</p>
+              </>}
+          </div></section>}
+          {agent && shownPanel && shownPanel !== "identity" && <InstructionsSidePanel agent={agent} closing={panelClosing} initialTab={shownPanel} references={references}
             toolLinks={toolLinks} skillLinks={skillLinks} onSave={saveChanges} onClose={() => setPanel(null)} />}
-          {agent && panel === "identity" && <IdentitySidePanel agent={agent} onSave={saveChanges} onClose={() => setPanel(null)} />}
+          {agent && shownPanel === "identity" && <IdentitySidePanel agent={agent} closing={panelClosing} onSave={saveChanges} onClose={() => setPanel(null)} />}
         </div>
+        <OzzyDock full={isNew} open={ozzyOpen} onOpenChange={setOzzyOpen} chat={{ chatBoot, handleAgentEvent }} inputContext={inputContext} initialPrompt={initialPrompt} failed={detail.isError} />
       </div>
 
       {agent && adding && addDialog && <AddItemsDialog key={adding} {...addDialog} onClose={() => setAdding(null)} onConfirm={(ids) => void addLinks(adding, ids)} />}
@@ -636,7 +617,7 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
       <EditorModal open={confirmDiscard} title="Discard this proposed agent?" onClose={() => { if (!discarding) setConfirmDiscard(false); }}
         footer={<><button type="button" className="agent-hub__btn agent-hub__btn--ghost" disabled={discarding} onClick={() => setConfirmDiscard(false)}>Cancel</button>
           <button type="button" className="agent-hub__btn agent-hub__btn--danger" disabled={discarding} aria-busy={discarding} onClick={() => void discard()}>{discarding && <Spinner />}Discard agent</button></>}>
-        <p className="agent-ed__modal-text">{agentId ? "The proposed agent and its tool, skill and role links are deleted. The conversation stays in your chat history." : "Nothing has been created yet. You will go back to the agents list."}</p>
+        <p className="agent-ed__modal-text">The proposed agent and its tool, skill and role links are deleted. The conversation stays in your chat history.</p>
       </EditorModal>
     </main>
   );

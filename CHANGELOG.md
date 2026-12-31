@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.1.24-beta.19] - 2026-12-30
+
+### Added
+
+- pick a shared connection for a tool group
+- Enhance external connection handling with API key support and validation improvements
+- Enhance external connection provider setup with API key support
+
+### Other
+
+- adjust max-width for datepicker month-year label to allow inline overrides
+
 ## [0.1.24-beta.18] - 2026-12-29
 
 ### Added

@@ -129,6 +129,9 @@ export interface AgentUsageStats {
     compactAt?: number | null;
 }
 
+/** An external connection the chat works with, chosen when it started. */
+export type AgentChatConnection = { input: string; providerCode: string; name: string; externalAccountName?: string | null };
+
 /** A slash command advertised by the agent in `session_started`. */
 /** A slash command; ``hint`` says what argument it takes, when the agent says so. */
 export type AgentCommand = { name: string; description?: string; hint?: string };
@@ -178,6 +181,8 @@ export const AgentEventTypes = {
     error: "error",
     contextCompacted: "ContextCompacted",
     llmRetry: "LlmRetry",
+    inputsResolved: "InputsResolved",
+    inputsMissing: "InputsMissing",
 } as const;
 
 // ── Outbound ──────────────────────────────────────────────────────────────────

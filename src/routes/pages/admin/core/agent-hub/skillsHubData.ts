@@ -1,5 +1,6 @@
 /** Routes, types and pure helpers for the Skills pages. */
 import qs from "qs";
+import { displayNameFilters } from "./displayName";
 import type { NamedRecord } from "./toolsHubData";
 
 export const SKILLS_HUB_PATH = "/admin/core/solid-core/agent-skill-registry/hub";
@@ -13,13 +14,13 @@ export function skillIdFromPath(path: string): number | null {
 }
 
 export type SkillRecord = NamedRecord & {
-  type?: string; iconName?: string | null; description?: string; body?: string; updatedAt?: string;
+  displayName?: string | null; type?: string; iconName?: string | null; description?: string; body?: string; updatedAt?: string;
   proposalSessionId?: string | null; tags?: NamedRecord[]; module?: unknown; agentSkills?: { id: number }[];
 };
 
 export const SKILLS_HUB_SAMPLE_PROMPTS: { label: string; icon: string; prompt: string }[] = [
   { label: "Review checklist", icon: "fact_check", prompt: "Write a skill for reviewing an application: what to check, what evidence is needed and how to recommend a decision." },
-  { label: "Reply style", icon: "forum", prompt: "Write a skill for replying to customers: tone, structure, and when to hand over to a person." },
+  { label: "Reply style", icon: "forum", prompt: "Write a skill for replying to customers: tone, structure and when to hand over to a person." },
   { label: "Weekly report", icon: "summarize", prompt: "Write a skill for the weekly status report: which sections it has, what goes in each and how long it should be." },
 ];
 
@@ -31,7 +32,7 @@ export const SKILL_SOURCE_TABS: { value: SkillSource; label: string }[] = [
 ];
 
 const searchFilter = (search: string) =>
-  search ? [{ $or: ["name", "description"].map((field) => ({ [field]: { $containsi: search } })) }] : [];
+  search ? [{ $or: displayNameFilters(search) }] : [];
 
 /** One page of skills. The API leaves out populated relations when `fields` is sent, so it is not. */
 export function skillsQuery(source: SkillSource, search: string, offset: number, limit: number): string {

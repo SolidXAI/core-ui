@@ -14,7 +14,7 @@ function load(relative) {
 const data = load("../src/routes/pages/admin/core/external-connections/externalConnectionData.ts");
 const nav = load("../src/helpers/externalConnectionNavigation.ts");
 // Use the authoritative Core definitions, not duplicated frontend test values.
-const codes = ["google", "microsoft", "facebook", "linkedin", "x", "github", "slack", "atlassian"];
+const codes = ["google", "microsoft", "facebook", "linkedin", "x", "github", "slack", "atlassian", "trello", "linear"];
 const definitions = codes.map(code => load(`../../solid-core-module/src/adapters/external-authentication/providers/${code}/definition.ts`).definition);
 const google = data.newProvider(data.findPreset(definitions, "google"));
 assert.equal(google.code, "google");
@@ -39,7 +39,7 @@ assert.equal(nav.externalConnectionCompletionPath("1", "https://evil.invalid"), 
 assert.equal(nav.externalConnectionCompletionPath("1", "/admin/core/solid-core/external-connection/editor/2"), editor);
 assert.equal(nav.externalConnectionCompletionPath("bad", editor), "/admin/core/solid-core/external-connection/hub");
 assert.equal(data.menuContext("?menuItemId=100&menuItemName=Connections&recordUserKey=old&viewMode=edit"), "?menuItemId=100&menuItemName=Connections");
-assert.equal(data.presetOptions(definitions).length, 9);
+assert.equal(data.presetOptions(definitions).length, 11);
 for (const code of codes) {
   const p = data.newProvider(data.findPreset(definitions, code));
   assert.equal(p.code, code);
@@ -53,7 +53,7 @@ assert.deepEqual(data.connectionLifecycleActions({ status: "connected", hasCrede
 assert.deepEqual(data.connectionLifecycleActions({ status: "expired", hasCredential: true, canRefresh: false }), ["authorize", "test", "revoke"]);
 assert.deepEqual(data.missingScopes(definitions, "x", "tweet.read users.read"), ["offline.access"]);
 assert.equal(data.newProvider(data.findPreset(definitions, "custom")).code, "");
-console.log("External connection UI configuration, lifecycle, eight presets and callback routing passed.");
+console.log("External connection UI configuration, lifecycle, ten presets and callback routing passed.");
 
 const activityParams = new URLSearchParams(data.activityQuery({...data.emptyActivityFilters,providerSlug:"google-mail",connectionSlug:"different-connection",eventType:"execute",status:"outcome_unknown",from:"2026-12-01",to:"2026-12-26"},25,"accounts-mail"));
 assert.equal(activityParams.get("connectionSlug"),"accounts-mail");
@@ -67,7 +67,7 @@ console.log("Activity query filters, inclusive local date range and connection-t
 
 // API keys: offered only by definitions that support them, never mixed with OAuth fields or actions.
 const [oauthType, keyType] = [data.OAUTH, data.API_KEY];
-assert.deepEqual(definitions.filter(d => d.apiKey).map(d => d.code), ["github"]);
+assert.deepEqual(definitions.filter(d => d.apiKey).map(d => d.code), ["github", "slack", "atlassian", "trello", "linear"]);
 const github = data.newProvider(data.findPreset(definitions, "github"));
 assert.deepEqual(github.authenticationTypes, [oauthType]);
 assert.deepEqual(data.toggleMethod([oauthType], keyType), [oauthType, keyType]);
@@ -89,4 +89,14 @@ assert.equal(data.actionMethod("credential"), "setCredential");
 assert.ok(data.permissionNames.includes("ExternalConnectionController.setCredential"));
 assert.deepEqual(data.credentialPayload(" key\n", ""), { secret: "key" });
 assert.equal(data.credentialPayload("key", "2030-01-02").expiresAt, new Date("2030-01-02T23:59:59").toISOString());
+const token = data.findPreset(definitions, "atlassian").apiKey;
+assert.deepEqual(data.missingKeyInput(token, "", {}), ["Site URL", "Atlassian account email", "API token"]);
+assert.deepEqual(data.missingKeyInput(token, "t", { site: "acme.atlassian.net", email: " " }), ["Atlassian account email"]);
+assert.deepEqual(data.missingKeyInput(token, "t", { site: "acme.atlassian.net", email: "a@b.co" }), []);
+assert.deepEqual(data.missingKeyInput(data.findPreset(definitions, "github").apiKey, "t", {}), []);
+assert.equal(data.keyInputStarted("", {}), false);
+assert.equal(data.keyInputStarted("", { site: "acme" }), true);
+assert.deepEqual(data.credentialPayload("t", "", { site: " acme.atlassian.net " }), { secret: "t", fields: { site: "acme.atlassian.net" } });
+for (const text of ["Enter a valid Site URL", "No supported site was found at this address", "The Site URL cannot be changed; create a new connection"]) assert.equal(data.credentialFieldError({ message: "x", data: { message: text } }), text);
+for (const body of [undefined, {}, { message: "The provider did not accept this key" }, { data: { message: ["Enter a valid Site URL"] } }, { message: "Enter a valid <b>site</b>" }]) assert.equal(data.credentialFieldError(body), undefined);
 console.log("API key methods, payloads and lifecycle passed.");

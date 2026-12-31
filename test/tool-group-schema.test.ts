@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 
 // The app's bundler adds file extensions; plain Node needs them added here.
-registerHooks({ resolve: (name, context, next) => next(name.startsWith("./tool") ? `${name}.ts` : name, context) });
+registerHooks({ resolve: (name, context, next) => next(name === "./displayName" || name.startsWith("./tool") ? `${name}.ts` : name, context) });
 const { canBeReadOnly, emptyRow, fieldFrom, fieldTypeLabel, keyFromLabel, rowErrors, rowFrom, withoutOption, withoutRow, withOption, withReadOnly, withType } = await import("../src/routes/pages/admin/core/agent-hub/toolGroupSchema.ts");
 
 const fields = [
@@ -78,5 +78,18 @@ describe("tool group field editor", () => {
         assert.deepEqual(left.map((row) => row.field.name), ["baseUrl", "email", "pageSize", "mapping"]);
         assert.equal(left[1].field.visibleWhen, undefined);
         assert.equal(left[0], rows[0]);
+    });
+});
+
+describe("connection fields", () => {
+    it("need a provider, and are never read only", () => {
+        const row = withType(emptyRow(), "sharedExternalConnection");
+        row.field.displayName = "Mailbox"; row.field.name = "mailbox";
+        assert.deepEqual(Object.keys(errorsOf([row])[0]), ["provider"]);
+        const chosen = { ...row, field: { ...row.field, providerCode: "google" } };
+        assert.deepEqual(errorsOf([chosen]), [{}]);
+        assert.equal(canBeReadOnly(chosen.field), false);
+        assert.equal(fieldTypeLabel("sharedExternalConnection"), "Connection");
+        assert.equal("providerCode" in withType(chosen, "shortText").field, false);
     });
 });

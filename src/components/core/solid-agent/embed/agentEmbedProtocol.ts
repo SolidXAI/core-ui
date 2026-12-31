@@ -1,3 +1,4 @@
+import type { ConnectionInputProperties } from "../../../../routes/pages/admin/core/agent-hub/connectionInputs";
 import type { AgentBootstrap } from "../client/agentAuth";
 
 export const EMBED_CHANNEL = "solidx-agent-embed";
@@ -16,7 +17,7 @@ export type BeforeUserMessageSendListener = (
     request: BeforeUserMessageSendRequest,
     signal: AbortSignal,
 ) => Promise<EmbedContextContribution | { cancelled: true; reason?: string }>;
-export type AgentInputDefinition = { name: string; description: string; dataType: string; defaultValue?: unknown; optional?: boolean };
+export type AgentInputDefinition = { name: string; description: string; dataType: string; defaultValue?: unknown; optional?: boolean } & ConnectionInputProperties;
 export type AgentEmbedBootstrap = AgentBootstrap & {
     embed: true;
     agentId: number;
@@ -99,6 +100,8 @@ export function validateEmbedInputs(fields: AgentInputDefinition[], suppliedValu
             case "boolean": valid = typeof value === "boolean"; break;
             case "array": valid = Array.isArray(value); break;
             case "object": valid = typeof value === "object" && value !== null && !Array.isArray(value); break;
+            // The agent checks the connection itself: a slug, an ID, or an object with either.
+            case "externalConnection": valid = typeof value === "string" || Number.isSafeInteger(value) || (typeof value === "object" && value !== null && !Array.isArray(value)); break;
             case "date": valid = typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
                 && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value; break;
             case "datetime": valid = typeof value === "string" && /^\d{4}-\d{2}-\d{2}T/.test(value) && !Number.isNaN(Date.parse(value)); break;

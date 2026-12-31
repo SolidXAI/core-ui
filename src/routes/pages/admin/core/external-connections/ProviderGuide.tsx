@@ -24,7 +24,7 @@ function GuideStep({ number, title, children }: { number: number; title: string;
 }
 export function CallbackValue({ url, loading, error }: { url: string; loading: boolean; error: string }) {
   return <div className="ext-callback"><span className="agent-ed__label">Authorized redirect URI</span>
-    {url ? <CopyValue value={url} label="callback URL" /> : <span className="agent-hub__hint" role="status">{loading ? "Loading callback URL…" : error || "Enter a valid provider code to generate the callback."}</span>}
+    {url ? <CopyValue value={url} label="callback URL" /> : <span className="agent-hub__hint" role="status">{loading ? "Loading callback URL…" : error || "Enter a valid identifier to generate the callback."}</span>}
     <span className="agent-hub__hint">Register this backend URI, not the frontend return URL.</span>
   </div>;
 }

@@ -19,13 +19,14 @@ export const isAdminRole = (role?: { name?: string }) => role?.name === "Admin";
 /** Roles offered for an agent. Every signed-up user has "Internal User", so it is left out. */
 export const assignableRoles = <T extends { name?: string }>(roles: T[]): T[] => roles.filter((role) => role.name !== "Internal User");
 
-export type AgentHubStatusFilter = "all" | "active" | "draft" | "disabled";
+export type AgentHubStatusFilter = "all" | "active" | "draft" | "proposed" | "disabled";
 
 /** Hub tabs, in display order. "Archived" maps to the disabled status. */
 export const AGENT_HUB_STATUS_TABS: { value: AgentHubStatusFilter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "active", label: "Live" },
   { value: "draft", label: "Draft" },
+  { value: "proposed", label: "Proposed" },
   { value: "disabled", label: "Archived" },
 ];
 
@@ -91,12 +92,6 @@ export function summarizeSystemPrompt(prompt: unknown, maxItems = 4, maxLength =
     .join(" "));
   const sentences = prose.match(/[^.!?]+[.!?]+(\s|$)|[^.!?]+$/g)?.map((sentence) => sentence.trim()).filter(Boolean) ?? [];
   return sentences.slice(0, maxItems).map(clip);
-}
-
-/** Static sparkline heights for the card footer until session analytics are wired in. */
-export function staticActivityBars(seed: number): number[] {
-  const base = [7, 12, 10, 15, 20, 17, 22];
-  return base.map((height, index) => Math.max(5, Math.min(22, height + (((seed + index * 7) % 5) - 2))));
 }
 
 export function relativeTime(value: string | undefined): string {

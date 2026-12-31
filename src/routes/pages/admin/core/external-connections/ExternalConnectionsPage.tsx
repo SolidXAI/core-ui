@@ -8,7 +8,7 @@ import { CardHead, EditorModal, EditorSelect, EditorTabs, EmptyState, SkeletonRo
 import { externalConnectionReturnKey } from "../../../../../helpers/externalConnectionNavigation";
 import { ProviderGuide, CopyValue, ExternalLinkLabel } from "./ProviderGuide";
 import { loadExternalCollection, requestExternal } from "./externalConnectionApi";
-import { API_KEY, OAUTH, actionInfo, actionMethod, credentialPayload, methodLabel, toggleMethod, type ApiKeyInfo, type AuthenticationType, findPreset, presetOptions, missingScopes, tenantEndpoints, type ProviderDefinition, connectionLifecycleActions, connectionSavePayload, controllerName, editorPath, endpointFields, formatDate, hubPath, menuContext, modelPath, newProvider, otherProvider, permissionNames, providerDraft, providerSavePayload, scopesOf, statusLabel, statuses, statusTone, validCode, type Connection, type ConnectionDraft, type ConnectionKind, type LifecycleAction, type Provider, type ProviderDraft, type ProviderOption } from "./externalConnectionData";
+import { API_KEY, OAUTH, actionInfo, actionMethod, credentialPayload, keyInputStarted, missingKeyInput, methodLabel, toggleMethod, type ApiKeyInfo, type AuthenticationType, type CredentialFields, findPreset, presetOptions, missingScopes, tenantEndpoints, type ProviderDefinition, connectionLifecycleActions, connectionSavePayload, controllerName, editorPath, endpointFields, formatDate, hubPath, menuContext, modelPath, newProvider, otherProvider, permissionNames, providerDraft, providerSavePayload, scopesOf, statusLabel, statuses, statusTone, validCode, type Connection, type ConnectionDraft, type ConnectionKind, type LifecycleAction, type Provider, type ProviderDraft, type ProviderOption } from "./externalConnectionData";
 import { ExternalActivityCollection, useActivityAccess } from "./ExternalConnectionActivityPage";
 import "./externalConnections.css";
 
@@ -48,7 +48,7 @@ function ScopeTags({ scopes }: { scopes?: string | null }) {
   const names = scopesOf(scopes);
   return names.length ? <div className="ext-scopes">{names.map(s => <span key={s} className="agent-hub__tag" title={s}>{s}</span>)}</div> : <span className="agent-hub__hint">No scopes granted</span>;
 }
-type KeyEntry = { secret: string; setSecret: (v: string) => void; expires: string; setExpires: (v: string) => void; allowed: boolean };
+type KeyEntry = { secret: string; setSecret: (v: string) => void; fields: CredentialFields; setFields: (v: CredentialFields) => void; expires: string; setExpires: (v: string) => void; allowed: boolean };
 type Operation = { record: RecordData; action: LifecycleAction; returnTo: string };
 function ActionDialog({ operation, close, completed }: { operation: Operation; close: () => void; completed: (message: string) => void }) {
   const { record, action, returnTo } = operation;
@@ -58,6 +58,7 @@ function ActionDialog({ operation, close, completed }: { operation: Operation; c
   const [resources, setResources] = React.useState<{id: string; name: string; url: string}[] | null>(null);
   const connection = "code" in record ? undefined : record;
   const info = actionInfo(action, connection);
+  const [fields, setFields] = React.useState<CredentialFields>(connection?.credentialFields ?? {});
   const [expires, setExpires] = React.useState("");
   const run = async () => {
     if (busy) return;
@@ -65,7 +66,7 @@ function ActionDialog({ operation, close, completed }: { operation: Operation; c
     try {
       const result = action === "rotate"
         ? await requestExternal<any>(`external-connection-provider/${record.id}`, "PATCH", { clientSecret: secret })
-        : action === "credential" ? await requestExternal<any>(`external-connection/${record.id}/credential`, "POST", credentialPayload(secret, expires))
+        : action === "credential" ? await requestExternal<any>(`external-connection/${record.id}/credential`, "POST", credentialPayload(secret, expires, fields))
         : await requestExternal<any>(`external-connection/${record.id}/${action}`, "POST");
       setSecret("");
       if (action === "authorize") {
@@ -76,7 +77,7 @@ function ActionDialog({ operation, close, completed }: { operation: Operation; c
         return;
       }
       const failed = result.ok === false || ["error", "expired"].includes(result.status);
-      if (!failed && action === "test" && record && !("code" in record) && record.provider?.code === "atlassian") {
+      if (!failed && action === "test" && record && !("code" in record) && record.provider?.code === "atlassian" && record.authenticationType !== API_KEY) {
         setResources(Array.isArray(result.resources) ? result.resources : []);
         completed("Connection tested successfully.");
         return;
@@ -88,11 +89,11 @@ function ActionDialog({ operation, close, completed }: { operation: Operation; c
   };
   return <EditorModal open title={info.title} onClose={() => { if (!busy) close(); }} footer={<>
     <button type="button" className="agent-hub__btn" disabled={busy} onClick={close}>{resources ? "Close" : "Cancel"}</button>
-    {!resources && <button type="button" className={`agent-hub__btn agent-hub__btn--${action === "revoke" ? "danger" : "primary"}`} disabled={busy || (action === "rotate" && !secret) || (action === "credential" && !secret.trim())} onClick={() => void run()}>{busy && <Spinner/>}{action === "credential" ? "Save and verify" : info.title}</button>}
+    {!resources && <button type="button" className={`agent-hub__btn agent-hub__btn--${action === "revoke" ? "danger" : "primary"}`} disabled={busy || (action === "rotate" && !secret) || (action === "credential" && missingKeyInput(connection?.apiKey, secret, fields).length > 0)} onClick={() => void run()}>{busy && <Spinner/>}{action === "credential" ? "Save and verify" : info.title}</button>}
   </>}>
     <div className="ext-dialog-body"><strong>{record.name}</strong><p>{info.description}</p>
       {action === "rotate" && <label className="agent-ed__field"><span className="agent-ed__label">New client secret</span><input type="password" autoComplete="new-password" className="agent-ed__input" value={secret} disabled={busy} onChange={e => setSecret(e.target.value)} /></label>}
-      {action === "credential" && <KeyFields info={connection?.apiKey} secret={secret} setSecret={setSecret} expires={expires} setExpires={setExpires} disabled={busy}/>}
+      {action === "credential" && <KeyFields info={connection?.apiKey} stored={connection?.credentialFields} fields={fields} setFields={setFields} secret={secret} setSecret={setSecret} expires={expires} setExpires={setExpires} disabled={busy}/>}
       {resources && <section className="ext-guide-body"><h3>Accessible Atlassian sites</h3>
         {!resources.length && <p>No Jira or Confluence sites were returned for this grant.</p>}
         {resources.map((site, index) => <div key={site.id + index} className="agent-ed__callout"><div><strong>{site.name}</strong><CopyValue label="cloud ID" value={site.id}/><CopyValue label="site URL" value={site.url}/></div></div>)}
@@ -193,16 +194,20 @@ export function ExternalConnectionsHub({ kind }: { kind: ConnectionKind }) {
 function Section({ title, sub, icon, children }: { title: string; sub?: string; icon?: React.ReactNode; children: React.ReactNode }) {
   return <section className="agent-hub__card ext-section"><CardHead title={title} sub={sub} icon={icon}/><div className="ext-section-body">{children}</div></section>;
 }
-function InputField({ label, value, change, required, disabled, type = "text", textarea = false, mono = false }: { label: string; value: string; change: (value: string) => void; required?: boolean; disabled?: boolean; type?: string; textarea?: boolean; mono?: boolean }) {
+function InputField({ label, value, change, required, disabled, type = "text", textarea = false, mono = false, placeholder }: { placeholder?: string; label: string; value: string; change: (value: string) => void; required?: boolean; disabled?: boolean; type?: string; textarea?: boolean; mono?: boolean }) {
   const id = React.useId();
   return <label className="agent-ed__field" htmlFor={id}><span className="agent-ed__label">{label}{required && <b> *</b>}</span>
     {textarea ? <textarea id={id} className={`agent-ed__input${mono ? " agent-ed__input--mono" : ""}`} rows={3} value={value} onChange={e => change(e.target.value)} disabled={disabled} required={required}/>
-      : <input id={id} className={`agent-ed__input${mono ? " agent-ed__input--mono" : ""}`} type={type} value={value} onChange={e => change(e.target.value)} disabled={disabled} required={required} autoComplete={type === "password" ? "new-password" : "off"}/>}
+      : <input id={id} className={`agent-ed__input${mono ? " agent-ed__input--mono" : ""}`} type={type} placeholder={placeholder} value={value} onChange={e => change(e.target.value)} disabled={disabled} required={required} autoComplete={type === "password" ? "new-password" : "off"}/>}
   </label>;
 }
 /** The key goes to Core once and is never read back. */
-function KeyFields({ info, secret, setSecret, expires, setExpires, disabled }: { info?: ApiKeyInfo | null; secret: string; setSecret: (v: string) => void; expires: string; setExpires: (v: string) => void; disabled: boolean }) {
+function KeyFields({ info, stored, fields, setFields, secret, setSecret, expires, setExpires, disabled }: { info?: ApiKeyInfo | null; stored?: CredentialFields | null; fields: CredentialFields; setFields: (v: CredentialFields) => void; secret: string; setSecret: (v: string) => void; expires: string; setExpires: (v: string) => void; disabled: boolean }) {
   return <>
+    {info?.fields?.map(f => { const locked = Boolean(f.fixed && stored?.[f.name]); return <React.Fragment key={f.name}>
+      <InputField label={f.label} placeholder={f.placeholder} value={fields[f.name] ?? ""} change={value => setFields({ ...fields, [f.name]: value })} disabled={disabled || locked}/>
+      {f.fixed && <span className="agent-hub__hint">{locked ? "To use a different one, create a new connection." : "This cannot be changed after the key is verified."}</span>}
+    </React.Fragment>; })}
     <InputField label={info?.label ?? "API key or token"} type="password" mono value={secret} change={setSecret} disabled={disabled}/>
     {info && <span className="agent-hub__hint">{info.guide.text} <ExternalLinkLabel href={info.guide.url}>{info.guide.linkLabel}</ExternalLinkLabel></span>}
     <InputField label="Expires on (optional)" type="date" value={expires} change={setExpires} disabled={disabled}/>
@@ -247,11 +252,13 @@ function ProviderFields({ record, draft, setDraft, existing, disabled, mayCallba
   };
   return <div className="ext-editor-columns">
     <div className="ext-editor-fields">
-      <Section title="Provider" icon={<Globe size={16}/>} sub="Define the service and its authentication type.">
+      <Section title="Provider" icon={<Globe size={16}/>} sub="Choose the service and how connections sign in to it.">
+        <div className="agent-ed__field"><span className="agent-ed__label">Provider type <b>*</b></span><EditorSelect label="Provider type" value={selected} options={presetOptions(definitions)} onChange={choose} disabled={locked}/>
+          <span className="agent-hub__hint">{existing ? "This cannot be changed after the provider is created." : "Choose this first. It fills in the rest of the form."}</span></div>
+        {selected === "other" && <><InputField label="Identifier" required mono placeholder="my-service" value={draft.code} change={v => update("code", v)} disabled={locked}/>
+          <span className="agent-hub__hint">Lowercase letters, numbers and dashes. It becomes part of the callback URL.</span></>}
         <InputField label="Name" required value={draft.name} change={v => update("name", v)} disabled={disabled}/>
         <InputField label="Slug (permission key)" mono value={draft.slug ?? ""} change={v => update("slug", v)} disabled={disabled || existing}/>
-        <div className="agent-ed__field"><span className="agent-ed__label">Code <b>*</b></span><EditorSelect label="Provider code" value={selected} options={presetOptions(definitions)} onChange={choose} disabled={locked}/></div>
-        {selected === "other" && <InputField label="Custom code" required mono value={draft.code} change={v => update("code", v)} disabled={locked}/>}
         <InputField label="Description" textarea value={draft.description} change={v => update("description", v)} disabled={disabled}/>
         <fieldset className="agent-ed__field ext-methods"><legend className="agent-ed__label">Allowed connection methods <b>*</b></legend>
           {methods.length === 1 ? <span className="agent-hub__tag ext-auth-tag">{methodLabel(OAUTH)}</span> : methods.map(type => <label key={type} className="ext-active">
@@ -260,35 +267,38 @@ function ProviderFields({ record, draft, setDraft, existing, disabled, mayCallba
           {!draft.authenticationTypes.length && <span className="agent-ed__error" role="alert">Choose at least one method.</span>}
         </fieldset>
         {stopping.map(type => <div key={type} className="agent-ed__callout is-warn" role="alert"><Info size={16}/><span>Saving stops {record!.connectionCounts![type]} connection{record!.connectionCounts![type] === 1 ? "" : "s"} using {methodLabel(type, definition?.apiKey)} immediately. Turning the method on again restores them.</span></div>)}
-        <label className="ext-active"><input type="checkbox" checked={draft.isActive} disabled={disabled} onChange={e => update("isActive", e.target.checked)}/><span><strong>Active</strong><br/><span className="agent-hub__hint">Available when creating new connections.</span></span></label>
+        <fieldset className="agent-ed__field ext-methods ext-provider-status"><legend className="agent-ed__label">Provider status</legend>
+          <label className="ext-active"><input type="checkbox" checked={draft.isActive} disabled={disabled} onChange={e => update("isActive", e.target.checked)}/><span><strong>Active</strong><br/><span className="agent-hub__hint">Available when creating new connections.</span></span></label>
+        </fieldset>
       </Section>
       {oauth && <Section title="OAuth client" icon={<KeyRound size={16}/>} sub="Credentials from the provider developer console.">
         <InputField label="Client ID" required mono value={draft.clientId} change={v => update("clientId", v)} disabled={locked}/>
         {existing ? <div className="agent-ed__callout"><LockKeyhole size={16}/><span>Client secret stored securely. Use Rotate client secret in the action menu to change it.</span></div> : <InputField label="Client secret" type="password" required value={draft.clientSecret} change={v => update("clientSecret", v)} disabled={disabled}/>}
         <InputField label="Scopes" required textarea mono value={draft.scopes} change={v => update("scopes", v)} disabled={locked}/>
         <span className="agent-hub__hint">Space-separated permissions. Required: {(findPreset(definitions, selected)?.requiredScopes ?? ["openid"]).join(", ") || "provider-specific permissions"}.</span>
-        <div className="agent-ed__field"><span className="agent-ed__label">Callback URI</span>{uri.url ? <CopyValue value={uri.url} label="callback URL"/> : <span role="status" className="agent-hub__hint">{uri.loading ? "Loading callback URL…" : uri.error || "Enter a valid code."}</span>}</div>
+        <div className="agent-ed__field"><span className="agent-ed__label">Callback URI</span>{uri.url ? <CopyValue value={uri.url} label="callback URL"/> : <span role="status" className="agent-hub__hint">{uri.loading ? "Loading callback URL…" : uri.error || "Enter a valid identifier."}</span>}</div>
       </Section>}
       <Section title="Endpoints" icon={<Link2 size={16}/>} sub="Approved HTTPS endpoints.">
         {oauth && definition?.configuration?.endpointMode === "tenant" && <InputField label={definition.configuration.tenantLabel || "Tenant"} mono value={draft.authorizationUrl.split("/")[3] || definition.configuration.tenantDefault || ""} disabled={locked} change={tenant => setDraft({ ...draft, ...tenantEndpoints(definition, tenant) })}/>}
         {endpointFields.filter(([key]) => oauth || key === "baseUrl").map(([key, label]) => <InputField key={key} label={label} type="url" mono required={key !== "revocationUrl"} value={draft[key]} change={v => update(key, v)} disabled={locked || (definition && definition.configuration?.endpointMode !== "editable")}/>)}
       </Section>
-      {existing && <div className="agent-ed__callout"><ShieldCheck size={16}/><span>Provider code, client identity, endpoints and scopes are immutable once saved.</span></div>}
+      {existing && <div className="agent-ed__callout"><ShieldCheck size={16}/><span>Provider type, client identity, endpoints and scopes are immutable once saved.</span></div>}
     </div>
     <ProviderGuide preset={findPreset(definitions, selected)} draft={draft} callback={uri.url} callbackLoading={uri.loading} callbackError={uri.error}/>
     {pendingPreset && <EditorModal open title="Switch provider type?" onClose={() => setPendingPreset(null)} footer={<><button type="button" className="agent-hub__btn" onClick={() => setPendingPreset(null)}>Cancel</button><button type="button" className="agent-hub__btn agent-hub__btn--primary" onClick={() => applyPreset(pendingPreset)}>Switch provider</button></>}><p>This replaces the unsaved configuration, including credentials and endpoints, with the selected provider defaults.</p></EditorModal>}
   </div>;
 }
-function ConnectionFields({ draft, setDraft, record, disabled, admin, keyEntry }: { keyEntry: KeyEntry; draft: ConnectionDraft; setDraft: (draft: ConnectionDraft) => void; record?: Connection; disabled: boolean; admin: boolean }) {
+function ConnectionFields({ onKeyInfo, draft, setDraft, record, disabled, admin, keyEntry }: { onKeyInfo: (info?: ApiKeyInfo | null) => void; keyEntry: KeyEntry; draft: ConnectionDraft; setDraft: (draft: ConnectionDraft) => void; record?: Connection; disabled: boolean; admin: boolean }) {
   const optionsLoader = React.useCallback((signal: AbortSignal) => record?.id ? Promise.resolve([] as ProviderOption[]) : loadExternalCollection<ProviderOption>("provider", signal, true), [record?.id]);
   const options = useLoad(optionsLoader);
   const existing = Boolean(record?.id);
   const chosen = options.data?.find(p => String(p.id) === draft.providerId);
+  React.useEffect(() => onKeyInfo(chosen?.apiKey), [chosen, onKeyInfo]);
   const methods = chosen?.authenticationTypes ?? (chosen ? [OAUTH] : []);
   const usesKey = (record?.authenticationType ?? draft.authenticationType) === API_KEY;
   const choose = (providerId: string) => {
     const types = options.data?.find(p => String(p.id) === providerId)?.authenticationTypes ?? [OAUTH];
-    keyEntry.setSecret("");
+    keyEntry.setSecret(""); keyEntry.setFields({});
     setDraft({ ...draft, providerId, authenticationType: types.length === 1 ? types[0] : "" });
   };
   return <div className="ext-editor-columns"><div className="ext-editor-fields">
@@ -302,7 +312,7 @@ function ConnectionFields({ draft, setDraft, record, disabled, admin, keyEntry }
       </div>}
       {existing ? <div className="agent-ed__field"><span className="agent-ed__label">Connection method</span><span>{methodLabel(record?.authenticationType ?? OAUTH, record?.apiKey)}</span></div>
         : methods.length > 1 ? <div className="agent-ed__field"><span className="agent-ed__label">Connection method <b>*</b></span>
-          <EditorSelect label="Connection method" value={draft.authenticationType} disabled={disabled} options={[{ value: "", label: "Choose how to connect" }, ...methods.map(t => ({ value: t, label: methodLabel(t, chosen?.apiKey) }))]} onChange={v => { keyEntry.setSecret(""); setDraft({ ...draft, authenticationType: v as AuthenticationType }); }}/>
+          <EditorSelect label="Connection method" value={draft.authenticationType} disabled={disabled} options={[{ value: "", label: "Choose how to connect" }, ...methods.map(t => ({ value: t, label: methodLabel(t, chosen?.apiKey) }))]} onChange={v => { keyEntry.setSecret(""); keyEntry.setFields({}); setDraft({ ...draft, authenticationType: v as AuthenticationType }); }}/>
           <span className="agent-hub__hint">This cannot be changed after the connection is created.</span></div>
         : chosen && <div className="agent-ed__field"><span className="agent-ed__label">Connection method</span><span>{methodLabel(methods[0], chosen.apiKey)}</span></div>}
       <div className="agent-ed__field"><span className="agent-ed__label">Ownership</span><EditorSelect label="Ownership" value={draft.ownershipType} disabled={disabled || existing} options={[{value:"personal",label:"Personal"},{value:"shared",label:"Shared",disabled:!admin}]} onChange={v => setDraft({ ...draft, ownershipType: v as ConnectionDraft["ownershipType"] })}/><span className="agent-hub__hint">Personal connections belong to their creator. Shared connections require the shared creation permission.</span></div>
@@ -314,7 +324,7 @@ function ConnectionFields({ draft, setDraft, record, disabled, admin, keyEntry }
     </Section>}
     {record && <Section title="Connection status" sub="Live status from the managed credential record." icon={<ShieldCheck size={16}/>}>
       <div className="ext-status-head"><Pill status={record.status}/><span className="agent-hub__hint">{record.hasCredential ? "Credentials stored securely" : "No active credentials"}</span></div>
-      <dl className="ext-details"><dt>External account</dt><dd>{record.externalAccountName || "—"}</dd><dt>Account ID</dt><dd>{record.externalAccountId ? <CopyValue value={record.externalAccountId} label="external account ID"/> : "—"}</dd><dt>Last connected</dt><dd>{formatDate(record.lastConnectedAt)}</dd><dt>{usesKey ? "Key expires" : "Access token expires"}</dt><dd>{record.hasCredential && !record.accessTokenExpiresAt ? usesKey ? "No expiry date entered" : "Provider did not specify expiry" : formatDate(record.accessTokenExpiresAt)}</dd></dl>
+      <dl className="ext-details">{(record.apiKey?.fields ?? []).map(f => <React.Fragment key={f.name}><dt>{f.label}</dt><dd>{record.credentialFields?.[f.name] || "—"}</dd></React.Fragment>)}<dt>External account</dt><dd>{record.externalAccountName || "—"}</dd><dt>Account ID</dt><dd>{record.externalAccountId ? <CopyValue value={record.externalAccountId} label="external account ID"/> : "—"}</dd><dt>Last connected</dt><dd>{formatDate(record.lastConnectedAt)}</dd><dt>{usesKey ? "Key expires" : "Access token expires"}</dt><dd>{record.hasCredential && !record.accessTokenExpiresAt ? usesKey ? "No expiry date entered" : "Provider did not specify expiry" : formatDate(record.accessTokenExpiresAt)}</dd></dl>
       <div className="agent-ed__field"><span className="agent-ed__label">Granted scopes</span>{usesKey ? <span className="agent-hub__hint">Set at the provider. It refuses anything the key does not allow.</span> : <ScopeTags scopes={record.grantedScopes}/>}</div>
       {record.lastError && <div className="agent-ed__callout is-err" role="alert">{record.lastError}</div>}
     </Section>}
@@ -349,10 +359,11 @@ function ExternalConnectionEditorBody({ kind, id }: { kind: ConnectionKind; id: 
   const definitions = useLoad(definitionsLoader);
   const [p, setP] = React.useState<ProviderDraft>(otherProvider);
   const [c, setC] = React.useState<ConnectionDraft>({name:"",providerId:"",authenticationType:"",ownershipType:"personal"});
-  const [secret, setSecret] = React.useState(""), [expires, setExpires] = React.useState("");
+  const [secret, setSecret] = React.useState(""), [expires, setExpires] = React.useState(""), [fields, setFields] = React.useState<CredentialFields>({});
   const [baseline, setBaseline] = React.useState("");
   const [busy, setBusy] = React.useState(false), [error, setError] = React.useState<string>((location.state as { externalError?: string } | null)?.externalError ?? ""), [notice, setNotice] = React.useState("");
   const [operation, setOperation] = React.useState<Operation | null>(null);
+  const [keyInfo, setKeyInfo] = React.useState<ApiKeyInfo | null | undefined>();
   const [discard, setDiscard] = React.useState<(() => void) | null>(null);
   const query = menuContext(location.search);
   const record = loaded.data ?? undefined;
@@ -372,15 +383,17 @@ function ExternalConnectionEditorBody({ kind, id }: { kind: ConnectionKind; id: 
   const ready = !loaded.loading && !loaded.error && !definitions.loading && !definitions.error && Boolean(baseline) && (isNew || Boolean(record));
   useLeaveGuard(dirty && !busy, leave => setDiscard(() => leave));
   const back = () => { const leave = () => navigate(hubPath(kind) + query); if (dirty) setDiscard(() => leave); else leave(); };
-  const withKey = !provider && isNew && c.authenticationType === API_KEY && Boolean(secret.trim());
+  const withKey = !provider && isNew && c.authenticationType === API_KEY && keyInputStarted(secret, fields);
   const save = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!canSave || busy || !ready) return;
     setError(""); setNotice("");
     if (provider && !p.authenticationTypes.length) { setError("Choose at least one connection method."); return; }
-    if (provider && isNew && (!validCode(p.code) || p.authenticationTypes.includes(OAUTH) && missingScopes(definitions.data ?? [], p.code, p.scopes).length > 0)) { setError("Use a lowercase provider code and include the required provider scopes."); return; }
+    if (provider && isNew && (!validCode(p.code) || p.authenticationTypes.includes(OAUTH) && missingScopes(definitions.data ?? [], p.code, p.scopes).length > 0)) { setError("Use a lowercase identifier and include the required provider scopes."); return; }
     if (!provider && isNew && !/^\d+$/.test(c.providerId)) { setError("Select an active provider."); return; }
     if (!provider && isNew && !c.authenticationType) { setError("Choose a connection method."); return; }
+    const missing = withKey ? missingKeyInput(keyInfo, secret, fields) : [];
+    if (missing.length) { setError(`Enter the ${missing.join(" and ")}, or leave the key section empty.`); return; }
     setBusy(true);
     try {
       const payload = provider ? providerSavePayload(p, isNew) : connectionSavePayload(c, isNew);
@@ -389,7 +402,7 @@ function ExternalConnectionEditorBody({ kind, id }: { kind: ConnectionKind; id: 
       // The connection now exists, so a key that fails the check is reported there and can be entered again.
       let externalError: string | undefined;
       if (withKey) {
-        try { await requestExternal(`external-connection/${saved.id}/credential`, "POST", credentialPayload(secret, expires)); }
+        try { await requestExternal(`external-connection/${saved.id}/credential`, "POST", credentialPayload(secret, expires, fields)); }
         catch (e) { externalError = `The connection was created, but its key was not saved. ${e instanceof Error ? e.message : ""}`; }
         setSecret("");
       }
@@ -413,7 +426,7 @@ function ExternalConnectionEditorBody({ kind, id }: { kind: ConnectionKind; id: 
       {loaded.loading || definitions.loading || (!baseline && !loaded.error && !definitions.error) ? <SkeletonRows label="Loading record"/> : loaded.error || definitions.error || !ready ? <EmptyState alert icon={<Link2 size={20}/>} title="This record could not be loaded" action={<button type="button" className="agent-hub__btn" onClick={() => { loaded.reload(); definitions.reload(); }}>Retry</button>}>{loaded.error || definitions.error || "Record unavailable."}</EmptyState> : activityTab ? <div className="ext-editor-content" role="tabpanel"><ExternalActivityCollection connectionSlug={connection!.slug!}/></div> : <form id="external-connection-editor" onSubmit={save} className="ext-editor-content">
         {error && <div className="agent-ed__callout is-err" role="alert">{error}</div>}
         {notice && notice !== "Saved successfully." && <div className={`agent-ed__callout${notice.startsWith("Operation unsuccessful") ? " is-err" : ""}`} role="status">{notice}</div>}
-        {provider ? <ProviderFields record={record as Provider | undefined} definitions={definitions.data ?? []} key={record?.id ?? "new"} draft={p} setDraft={setP} existing={!isNew} disabled={busy || !canSave} mayCallback={can("provider","callbackUrl")}/> : <ConnectionFields draft={c} setDraft={setC} record={record as Connection | undefined} disabled={busy || !canSave} admin={admin} keyEntry={{ secret, setSecret, expires, setExpires, allowed: can("connection", "setCredential") }}/>}
+        {provider ? <ProviderFields record={record as Provider | undefined} definitions={definitions.data ?? []} key={record?.id ?? "new"} draft={p} setDraft={setP} existing={!isNew} disabled={busy || !canSave} mayCallback={can("provider","callbackUrl")}/> : <ConnectionFields draft={c} onKeyInfo={setKeyInfo} setDraft={setC} record={record as Connection | undefined} disabled={busy || !canSave} admin={admin} keyEntry={{ secret, setSecret, fields, setFields, expires, setExpires, allowed: can("connection", "setCredential") }}/>}
       </form>}
     </div>
     {discard && <EditorModal open title="Discard unsaved changes?" onClose={() => setDiscard(null)} footer={<><button type="button" className="agent-hub__btn" onClick={() => setDiscard(null)}>Keep editing</button><button type="button" className="agent-hub__btn agent-hub__btn--danger" onClick={() => { const leave=discard; setDiscard(null); leave(); }}>Discard</button></>}><p>Your unsaved edits will be lost.</p></EditorModal>}

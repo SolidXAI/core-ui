@@ -1,11 +1,11 @@
 import React from "react";
-import { ArrowLeftRight, Brain, GitBranch, RefreshCw, Rocket, Settings, Terminal, Wrench } from "lucide-react";
+import { ArrowLeftRight, Brain, GitBranch, Rocket, Settings, Terminal, Wrench } from "lucide-react";
 import { useNavigate } from "react-router";
 import qs from "qs";
 import { createSolidEntityApi } from "../../../../redux/api/solidEntityApi";
 import { comparisonChanges, CONFIG_COMPARE_PATH, formatConfigDate, loadConfigComparison, type ConfigChange, type ConfigVersion } from "./agentConfigComparison";
 import { SectionHead } from "./agent-hub/AgentEditorParts";
-import { CardHead, EditorSelect, EmptyState, SkeletonRows } from "./agent-hub/EditorKit";
+import { CardHead, EditorSelect, EmptyState, Pager, RefreshButton, SkeletonRows } from "./agent-hub/EditorKit";
 
 const versionApi = createSolidEntityApi("agentConfigVersion");
 const PAGE_SIZE = 25;
@@ -53,7 +53,7 @@ export function AgentConfigVersionsPanel({ agentId, active, liveVersion, isDraft
 
   return <>
     <SectionHead title="Versions" meta="Every publish is a version. Pick one to see what changed.">
-      <button type="button" className="agent-ed__icon-btn" aria-label="Refresh versions" title="Refresh versions" disabled={result.isFetching} onClick={() => void result.refetch()}><RefreshCw size={14} /></button>
+      <RefreshButton what="versions" busy={result.isFetching} onClick={() => void result.refetch()} />
     </SectionHead>
     {isDraft && <div className="agent-ed__callout"><span className="agent-ed__row-copy"><b>This draft is not published</b><span>Publishing saves it as the next version.</span></span>
       <button type="button" className="agent-hub__btn agent-hub__btn--primary agent-hub__btn--sm" disabled={publishDisabled} onClick={onPublish}><Rocket size={13} />Publish</button></div>}
@@ -63,13 +63,10 @@ export function AgentConfigVersionsPanel({ agentId, active, liveVersion, isDraft
       : <div className="agent-ed__versions">
         <div className="agent-hub__card agent-ed__version-list">
           {versions.map((version) => <button type="button" className="agent-ed__version" aria-pressed={version.id === selected.id} key={version.id} onClick={() => select(version.id)}>
-            <span className="agent-ed__mono-name">v{version.versionNumber}</span>
             <span className="agent-ed__row-copy"><span className="agent-ed__name">{version.name || `Version ${version.versionNumber}`}</span><time className="agent-hub__hint" dateTime={version.createdAt}>{formatConfigDate(version.createdAt)}</time></span>
             {version.versionNumber === liveVersion && <span className="agent-hub__pill agent-hub__pill--ok">Live</span>}
           </button>)}
-          {total > PAGE_SIZE && <div className="agent-ed__pager"><span className="agent-hub__hint">{offset + 1}-{Math.min(offset + PAGE_SIZE, total)} of {total}</span>
-            <button type="button" className="agent-hub__btn agent-hub__btn--sm" disabled={!offset || result.isFetching} onClick={() => setOffset((value) => Math.max(0, value - PAGE_SIZE))}>Previous</button>
-            <button type="button" className="agent-hub__btn agent-hub__btn--sm" disabled={offset + PAGE_SIZE >= total || result.isFetching} onClick={() => setOffset((value) => value + PAGE_SIZE)}>Next</button></div>}
+          <Pager offset={offset} pageSize={PAGE_SIZE} total={total} busy={result.isFetching} onChange={setOffset} />
         </div>
         <section className="agent-hub__card agent-ed__version-detail" aria-label={`Version ${selected.versionNumber}`}>
           <CardHead title={base ? `v${selected.versionNumber} compared with v${base.versionNumber}` : `v${selected.versionNumber}`}

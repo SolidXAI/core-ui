@@ -1,11 +1,13 @@
 /** Pure helpers behind the editor for a tool group's configuration fields. */
 import { readInput, selectionOptions, toInput } from "./toolGroupConfiguration";
 import { isBlank, type ConfigurationField } from "./toolsHubData";
+import { SHARED_CONNECTION } from "./toolGroupConnections";
 
 /** The types offered for a field. */
 export const FIELD_TYPES: { value: string; label: string }[] = [
   { value: "shortText", label: "Text" }, { value: "decimal", label: "Number" }, { value: "boolean", label: "On or off" },
   { value: "selectionStatic", label: "Dropdown" }, { value: "secret", label: "Secret" },
+  { value: SHARED_CONNECTION, label: "Connection" },
 ];
 /** Types a field can already have, for example when an agent made it. It keeps its type until somebody picks another. */
 const OTHER_TYPES: Record<string, string> = { longText: "Long text", email: "Email", int: "Whole number", date: "Date", datetime: "Date and time", json: "JSON" };
@@ -13,7 +15,7 @@ export const fieldTypeLabel = (type = "shortText") => FIELD_TYPES.find((item) =>
 
 /** A field while it is edited. `fixedInput` holds what was typed as its read-only value, once somebody changes it. */
 export type FieldRow = { id: number; field: ConfigurationField; fixedInput?: unknown; isNew: boolean };
-export type FieldErrors = Partial<Record<"displayName" | "options" | "fixedValue", string>>;
+export type FieldErrors = Partial<Record<"displayName" | "options" | "provider" | "fixedValue", string>>;
 
 let nextId = 1;
 export const rowFrom = (field: ConfigurationField, isNew = false): FieldRow => ({ id: nextId++, field, isNew });
@@ -25,12 +27,12 @@ export const keyFromLabel = (label: string) => (label.match(/[A-Za-z0-9]+/g) ?? 
 
 /** Another type needs other rules, so those of the old type go. */
 export function withType(row: FieldRow, type: string): FieldRow {
-  const { defaultValue, selectionStaticValues, isMultiSelect, min, max, placeholder, regexPattern, regexPatternNotMatchingErrorMsg, readonly, ...field } = row.field;
+  const { defaultValue, selectionStaticValues, isMultiSelect, min, max, placeholder, regexPattern, regexPatternNotMatchingErrorMsg, readonly, providerCode, ...field } = row.field;
   return { id: row.id, isNew: row.isNew, field: { ...field, type } };
 }
 
-/** A secret is always chosen with the values, and a dropdown with a fixed choice is a text. */
-export const canBeReadOnly = (field: ConfigurationField) => !["secret", "selectionStatic"].includes(field.type ?? "shortText");
+/** A secret or a connection is always chosen with the values, and a dropdown with a fixed choice is a text. */
+export const canBeReadOnly = (field: ConfigurationField) => !["secret", "selectionStatic", SHARED_CONNECTION].includes(field.type ?? "shortText");
 /** People cannot fill in a read-only field, so it is never required. */
 export function withReadOnly(row: FieldRow, readonly: boolean): FieldRow {
   const field = { ...row.field, readonly: readonly || undefined, ...(readonly && { required: undefined }) };
@@ -82,6 +84,7 @@ export function rowErrors(rows: FieldRow[]): Map<number, FieldErrors> {
     else if (!field.name) errors.displayName = "Use at least one letter from A to Z in the name.";
     else if (isTaken) errors.displayName = "Another field already has this name.";
     if (field.type === "selectionStatic" && !selectionOptions(field).length) errors.options = "Add at least one option. Type it and press Enter.";
+    if (field.type === SHARED_CONNECTION && !field.providerCode?.trim()) errors.provider = "Choose which provider the connection is for.";
     if (field.readonly && canBeReadOnly(field)) {
       const problem = row.fixedInput === undefined ? undefined : readInput(fixedRules(field), row.fixedInput).error;
       if (problem) errors.fixedValue = problem;
