@@ -4,6 +4,24 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.1.24-beta.20] - 2026-12-31
+
+### Added
+
+- enhance metadata for link-card and status widgets with detailed property descriptions
+- show the tool's own text on approval cards
+- one look, wording and motion across every screen
+- add built-in group handling and update related components
+- simpler agent sub-screens and a readable session timeline
+- enhance agent connection inputs and handling
+- start a new agent as a conversation that makes room for the draft
+- give a skill's text the page, with details or Ozzy beside it on request
+- give tool groups and tools the whole page, with Ozzy in a panel on request
+- agent editor with a fixed header, test chat on request and no unfinished features
+- fit the built-in tool groups on one hub page and in the tool picker
+- show built-in tools that are not built yet as "Coming soon"
+- simpler Agents, Tools and Skills lists, and display names for tools and skills
+
 ## [0.1.24-beta.19] - 2026-12-30
 
 ### Added
