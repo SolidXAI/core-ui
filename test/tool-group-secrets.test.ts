@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 
 // The app's bundler adds file extensions; plain Node needs them added here.
-registerHooks({ resolve: (name, context, next) => next(["./toolsHubData", "./toolGroupSecrets", "./toolGroupConnections"].includes(name) ? `${name}.ts` : name, context) });
+registerHooks({ resolve: (name, context, next) => next(["./displayName", "./toolsHubData", "./toolGroupSecrets", "./toolGroupConnections"].includes(name) ? `${name}.ts` : name, context) });
 const { secretKeyFor, secretModuleOf, secretTarget } = await import("../src/routes/pages/admin/core/agent-hub/toolGroupSecrets.ts");
 const { readInput } = await import("../src/routes/pages/admin/core/agent-hub/toolGroupConfiguration.ts");
 

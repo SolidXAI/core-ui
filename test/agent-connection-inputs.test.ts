@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 
 // The app's bundler adds file extensions; plain Node needs them added here.
-registerHooks({ resolve: (name, context, next) => next(["./toolsHubData", "./toolGroupConnections"].includes(name) ? `${name}.ts` : name, context) });
+registerHooks({ resolve: (name, context, next) => next(["./displayName", "./toolsHubData", "./toolGroupConnections"].includes(name) ? `${name}.ts` : name, context) });
 const { connectionInputsError, connectionProperties, connectionSettings, unfilledConnections } = await import("../src/routes/pages/admin/core/agent-hub/connectionInputs.ts");
 const { agentGroupProblems } = await import("../src/routes/pages/admin/core/agent-hub/toolsHubData.ts");
 

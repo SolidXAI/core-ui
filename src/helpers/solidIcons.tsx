@@ -1619,7 +1619,7 @@ export const solidIcons = [
         ]
     },
     {
-        "category": "social",
+        "category": "Social",
         "icons": [
             "18_up_rating",
             "6_ft_apart",

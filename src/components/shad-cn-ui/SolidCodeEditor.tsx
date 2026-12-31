@@ -10,6 +10,7 @@ type SolidCodeEditorProps = {
   className?: string;
   language?: string;
   wordWrap?: "off" | "on" | "wordWrapColumn" | "bounded";
+  lineNumbers?: "on" | "off";
   onMount?: (editor: any, monaco: any) => void;
 };
 
@@ -22,6 +23,7 @@ export function SolidCodeEditor({
   className,
   language = "javascript",
   wordWrap = "off",
+  lineNumbers = "on",
   onMount,
 }: SolidCodeEditorProps) {
   const [editorTheme, setEditorTheme] = useState<"vs" | "vs-dark">("vs");
@@ -74,6 +76,7 @@ export function SolidCodeEditor({
       <Editor
         width="100%"
         height={height}
+        loading={<span className="solid-code-editor__loading">Loading…</span>}
         theme={editorTheme}
         language={language}
         value={value}
@@ -82,7 +85,7 @@ export function SolidCodeEditor({
         options={{
           readOnly,
           minimap: { enabled: false },
-          lineNumbers: "on",
+          lineNumbers,
           fontSize: typeof fontSize === "number" ? fontSize : parseInt(String(fontSize), 10) || 14,
           scrollBeyondLastLine: false,
           wordWrap,

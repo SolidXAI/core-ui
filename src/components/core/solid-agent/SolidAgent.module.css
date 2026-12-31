@@ -195,7 +195,7 @@
   border: 0;
   background: var(--agent-primary);
   color: #fff;
-  display: flex;
+  display: var(--solid-agent-launcher-display, flex); /* a page with its own Ozzy button hides this one */
   align-items: center;
   justify-content: center;
   cursor: pointer;

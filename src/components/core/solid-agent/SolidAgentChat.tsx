@@ -1814,7 +1814,7 @@ export function SolidAgentChat({
                                 <Maximize2 size={15} />
                             </button>
                         )}
-                        <button type="button" className={styles.iconBtn} title={windowControls ? "Close test agent" : "Minimize (Esc)"} aria-label={windowControls ? "Close test agent" : "Minimize"} onClick={() => windowControls ? windowControls.onClose() : setMode("bubble")}>
+                        <button type="button" className={styles.iconBtn} title={windowControls ? "Close chat" : "Minimize (Esc)"} aria-label={windowControls ? "Close chat" : "Minimize"} onClick={() => windowControls ? windowControls.onClose() : setMode("bubble")}>
                             {windowControls || windowMode !== "compact" ? <X size={16} /> : <Minus size={16} />}
                         </button>
                     </>

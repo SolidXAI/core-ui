@@ -1,26 +1,27 @@
 import React from "react";
 import { useDispatch } from "react-redux";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
-import { Bot, ChevronRight, KeyRound, LayoutList, Pencil, Plus, Settings2, Trash2, Wrench, X } from "lucide-react";
+import { Bot, ChevronLeft, ChevronRight, ChevronsUpDown, Ellipsis, KeyRound, Pencil, Plus, Settings2, Sparkles, Trash2, Wrench } from "lucide-react";
 import { solidDelete, solidPatch, solidPost } from "../../../../../http/solidHttp";
 import { createSolidEntityApi } from "../../../../../redux/api/solidEntityApi";
 import { showToast } from "../../../../../redux/features/toastSlice";
 import { SolidMaterialSymbol } from "../../../../../components/common/SolidMaterialSymbol";
-import { SolidTooltip, SolidTooltipContent, SolidTooltipTrigger } from "../../../../../components/shad-cn-ui";
-import { SolidAgentEmbedded } from "../../../../../components/core/solid-agent/SolidAgentEmbedded";
+import { SolidDropdownMenu, SolidDropdownMenuContent, SolidDropdownMenuItem, SolidDropdownMenuSeparator, SolidDropdownMenuTrigger } from "../../../../../components/shad-cn-ui";
 import { AgentHubModuleField, agentHubModuleFrom, agentHubModulePayload, type AgentHubModule } from "../AgentHubModuleField";
 import { agentHubTagsFrom, ToolCategoriesField, type AgentHubTag } from "../AgentHubTagsField";
 import { errorMessage } from "../AgentToolActivationDialog";
 import { agentEditorPath, agentProposalPath, agentStatusPresentation, relativeTime } from "./agentHubData";
 import { EditorField } from "./AgentEditorParts";
 import { PageTopBar, RemovableIcon, BlueprintSection, CardHead, EditorModal, EmptyState, SkeletonLines, SkeletonRows, Spinner, WorkingStatus } from "./EditorKit";
+import { displayNameOf } from "./displayName";
+import { OzzyDock, ozzyStartsOpen, OzzyToggle } from "./OzzyDock";
 import { describeSetting, valuesKeptBySchemaChange } from "./toolGroupConfiguration";
 import { SetupPill, ToolGroupConfigurationDialog } from "./ToolGroupConfigurationDialog";
 import { ToolGroupFieldsDialog } from "./ToolGroupFieldsDialog";
 import { ToolGroupIcon } from "./ToolGroupIcon";
 import { ToolProposalScreen } from "./ToolProposalPage";
 import {
-  configurationFields, configurationValues, countLabel, groupImages, groupLabel, groupNameFrom, groupSetup, groupToolPath, isBuiltInGroup, isFieldVisible, missingSettings, NEW_TOOL_PARAM, recordFrom,
+  sortedByDisplayName, configurationFields, configurationValues, countLabel, groupImages, groupLabel, groupNameFrom, groupSetup, groupToolPath, isBuiltInGroup, isFieldVisible, isPlannedTool, missingSettings, NEW_TOOL_PARAM, recordFrom,
   toolGroupIdFromPath, toolGroupPath, toolProposalPath, TOOLS_HUB_PATH, toolStatusPresentation,
   agentsFromLinks, groupAgentsQuery, type ConfigurationField, type LinkedAgent, type NamedRecord, type ToolGroupRecord, type ToolRecord,
 } from "./toolsHubData";
@@ -203,11 +204,11 @@ function NewGroupCard({ onCreated }: { onCreated: (id: number) => void }) {
   };
   // The dialogs stay outside the form: submitting one would submit it too.
   return <><form className="agent-hub__card tool-group__new" noValidate onSubmit={(event) => { event.preventDefault(); void create(); }}>
-    <div className="tool-group__card-body">
+    <div className="agent-ed__form tool-group__card-body">
       <GroupFields form={form} onChange={(changes) => setForm((current) => ({ ...current, ...changes }))} disabled={saving} showErrors={showErrors} />
     </div>
     <ConfigurationCard group={draft} working={saving} isDraft onConfigure={() => setDialog("configuration")} onEditFields={() => setDialog("fields")} />
-    <div className="tool-group__card-body tool-group__section">
+    <div className="agent-ed__form tool-group__card-body tool-group__section">
       <ToolCategoriesField
         value={form.categories} onChange={(categories) => setForm((current) => ({ ...current, categories }))} module={form.module}
         disabled={saving} onBusyChange={setCreatingCategory}
@@ -272,59 +273,59 @@ function ConfigurationCard({
 }
 
 /** What the group's tools do. Each row opens its tool. */
-function ToolsCard({ tools, working, onOpen, onAdd }: { tools: ToolRecord[]; working: boolean; onOpen: (tool: string) => void; onAdd?: () => void }) {
+function ToolsCard({ tools, working, markOf, onOpen, onAdd, onAskOzzy }: { tools: ToolRecord[]; working: boolean; markOf: (tool: ToolRecord) => string; onOpen: (tool: string) => void; /** Left out when tools cannot be added. */ onAdd?: () => void; onAskOzzy: () => void }) {
+  if (!tools.length) {
+    return <EmptyState icon={<Wrench size={20} />} title={working ? "Ozzy is working" : "No tools yet"}
+      action={!working && <div className="agent-hub__row">
+        <button type="button" className="agent-hub__btn agent-hub__btn--primary" onClick={onAskOzzy}><Sparkles size={14} aria-hidden="true" />Ask Ozzy</button>
+        <button type="button" className="agent-hub__btn" onClick={onAdd}><Plus size={14} aria-hidden="true" />Add tool</button>
+      </div>}>{working ? "New tools show up here." : "Describe the tools you need to Ozzy, or write one yourself."}</EmptyState>;
+  }
   return <section className="agent-hub__card" aria-label="Tools">
-    <CardHead icon={<Wrench size={15} />} title="Tools" sub={tools.length ? `${countLabel(tools.length, "tool")}, ${tools.filter((tool) => tool.status === "active").length} active` : undefined}>
+    <CardHead icon={<Wrench size={15} />} title="Tools" sub={`${countLabel(tools.length, "tool")} · ${tools.filter((tool) => tool.status === "active").length} active`}>
       {onAdd && <button type="button" className="agent-hub__btn agent-hub__btn--sm" onClick={onAdd}><Plus size={13} aria-hidden="true" />Add tool</button>}
     </CardHead>
-    {tools.length ? <div className="tool-group__rows">{tools.map((tool) => {
-      const status = toolStatusPresentation(tool.status);
-      return <button type="button" className="tool-group__row" key={tool.id} onClick={() => onOpen(tool.name ?? "")}>
-        <SolidMaterialSymbol name={tool.iconName?.trim() || "build"} size={18} aria-hidden="true" />
-        <span className="agent-ed__row-copy"><span className="agent-ed__mono-name">{tool.name}</span><span className="agent-hub__hint tools-hub__clip">{tool.description?.trim() || "No description yet."}</span></span>
-        <span className={`agent-hub__pill${status.pill}`}>{status.label}</span><ChevronRight size={14} aria-hidden="true" /></button>;
+    <div className="tool-group__rows">{tools.map((tool) => {
+      const status = toolStatusPresentation(tool.status, tool.type);
+      const mark = markOf(tool);
+      const content = <>
+        <span className="agent-hub__icon-tile agent-hub__icon-tile--sm" aria-hidden="true"><SolidMaterialSymbol name={tool.iconName?.trim() || "build"} size={16} /></span>
+        <span className="agent-ed__row-copy"><span className="agent-ed__name" title={tool.name}>{displayNameOf(tool)}</span><span className="agent-hub__hint tools-hub__clip">{tool.description?.trim() || "No description yet."}</span></span>
+        {mark && <span className="agent-hub__tag tool-group__mark">{mark}</span>}
+        {tool.status !== "active" && <span className={`agent-hub__pill${status.pill}`}>{status.label}</span>}</>;
+      // A planned tool has no code to show yet.
+      if (isPlannedTool(tool)) return <div className="tool-group__row is-planned" key={tool.id}>{content}</div>;
+      return <button type="button" className="tool-group__row" key={tool.id} onClick={() => onOpen(tool.name ?? "")}>{content}<ChevronRight size={14} aria-hidden="true" /></button>;
     })}</div>
-    : <p className="agent-hub__meta tool-group__card-body">{working ? "Ozzy is working. New tools show up here." : "No tools yet. Ask Ozzy for the tools you need, or add one yourself."}</p>}
   </section>;
 }
 
-/** The group's overview and its tools, always visible beside the open one. */
-function ToolList({ group, tools, readOnly, markOf, current, onOpen }: { group: ToolGroupRecord; tools: ToolRecord[]; readOnly: boolean; markOf: (tool: ToolRecord) => string; current: string; onOpen: (tool: string) => void }) {
-  const isNewTool = current === NEW_TOOL_PARAM && !readOnly;
-  const arrow = <ChevronRight className="tool-group__item-arrow" size={14} aria-hidden="true" />;
-  return <nav className="tool-group__list" aria-label={`${groupLabel(group)} and its tools`}>
-    <button
-      type="button" className="tool-group__item" aria-label={`${groupLabel(group)}, group overview`} title={groupLabel(group)}
-      aria-current={current ? undefined : "page"} onClick={() => onOpen("")}
-    >
-      <LayoutList size={15} aria-hidden="true" />
-      <span className="tool-group__item-copy"><span className="agent-ed__clip">{groupLabel(group)}</span></span>
-      {arrow}
-    </button>
-    <div className="tool-group__list-head"><span>{countLabel(tools.length, "tool")}</span>
-      {!readOnly && <button type="button" className="agent-ed__icon-btn" aria-label="Add tool" title="Add tool" onClick={() => onOpen(NEW_TOOL_PARAM)}><Plus size={15} /></button>}</div>
-    {isNewTool &&
-      <div className="tool-group__item is-new" aria-current="page">
-        <Plus size={15} aria-hidden="true" />
-        <span className="tool-group__item-copy"><span className="agent-ed__clip">New tool</span></span>
-      <button type="button" className="agent-ed__icon-btn" aria-label="Cancel new tool" title="Cancel new tool" onClick={() => onOpen("")}><X size={14} aria-hidden="true" /></button></div>}
-    {tools.map((tool) => {
-      const mark = markOf(tool);
-      const status = toolStatusPresentation(tool.status).label;
-      return <SolidTooltip key={tool.id}><SolidTooltipTrigger asChild><button type="button" className="tool-group__item" aria-current={tool.name === current ? "page" : undefined} aria-label={[tool.name, status, mark].filter(Boolean).join(", ")}
-        onClick={() => onOpen(tool.name ?? "")}>
-        <SolidMaterialSymbol name={tool.iconName?.trim() || "build"} size={16} aria-hidden="true" /><span className="tool-group__item-copy">
-          <span className="agent-ed__clip agent-ed__mono-name">{tool.name}</span>
-          <span className="tool-group__item-status"><i className={`tool-group__dot is-${tool.status ?? "inactive"}`} aria-hidden="true" /><span>{status}</span>{mark && <span className="agent-hub__tag tool-group__mark">{mark}</span>}</span></span>{arrow}</button></SolidTooltipTrigger>
-        <SolidTooltipContent side="right" className="tool-group__tooltip"><b>{tool.name}</b>{tool.description?.trim() && <span>{tool.description.trim()}</span>}</SolidTooltipContent></SolidTooltip>;
-    })}
-  </nav>;
+/** Moves from one tool of the group to another without going back to the list. */
+function ToolSwitcher({ tools, readOnly, markOf, current, onOpen }: { tools: ToolRecord[]; readOnly: boolean; markOf: (tool: ToolRecord) => string; current: string; onOpen: (tool: string) => void }) {
+  return <SolidDropdownMenu>
+    <SolidDropdownMenuTrigger asChild>
+      <button type="button" className="agent-ed__icon-btn tool-group__switch" aria-label="Switch to another tool" title="Switch to another tool"><ChevronsUpDown size={14} aria-hidden="true" /></button>
+    </SolidDropdownMenuTrigger>
+    <SolidDropdownMenuContent align="start" className="agent-hub agent-ed__menu tool-group__menu">
+      {tools.map((tool) => {
+        const mark = markOf(tool);
+        return <SolidDropdownMenuItem key={tool.id} aria-current={tool.name === current ? "page" : undefined} onSelect={() => onOpen(tool.name ?? "")}>
+          <SolidMaterialSymbol name={tool.iconName?.trim() || "build"} size={16} aria-hidden="true" />
+          <span className="tool-group__menu-name">{displayNameOf(tool)}</span>
+          {mark && <span className="agent-hub__tag tool-group__mark">{mark}</span>}
+          {tool.status !== "active" && <span className="agent-hub__hint">{toolStatusPresentation(tool.status, tool.type).label}</span>}
+        </SolidDropdownMenuItem>;
+      })}
+      {!readOnly && current !== NEW_TOOL_PARAM && <><SolidDropdownMenuSeparator />
+        <SolidDropdownMenuItem onSelect={() => onOpen(NEW_TOOL_PARAM)}><Plus size={14} /> Add tool</SolidDropdownMenuItem></>}
+    </SolidDropdownMenuContent>
+  </SolidDropdownMenu>;
 }
 
 /**
- * Tool group page: Ozzy on the left; on the right the list of tools beside the group's overview, or beside one of its tools with `?tool=<name>`.
- * The conversation is about the whole group and stays open while switching tools. A group that came with SolidX has none:
- * only the values of its settings can be changed.
+ * Tool group page: the group's tools and settings, or one of its tools across the whole page with `?tool=<name>`.
+ * Ozzy slides in beside either on request. The conversation is about the whole group and stays open while switching tools.
+ * A group that came with SolidX has none: only the values of its settings can be changed.
  */
 export default function ToolGroupPage() {
   const { id = "new" } = useParams<{ id: string }>();
@@ -342,7 +343,7 @@ function ToolGroupScreen({ id, onDrafted }: { id: string; onDrafted: (groupId: n
 
   const detail = groupApi.useGetSolidEntityByIdQuery({ id: groupId, qs: DETAIL_QUERY }, { skip, refetchOnMountOrArgChange: true });
   const group = recordFrom(detail.currentData) as GroupDetail | undefined;
-  const tools = [...(group?.tools ?? [])].sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const tools = sortedByDisplayName(group?.tools ?? []);
   const builtIn = isBuiltInGroup({ tools });
   const refetchGroup = React.useCallback(() => { if (!skip) void detail.refetch(); }, [skip, detail.refetch]);
   const links = agentToolApi.useGetSolidEntitiesQuery(groupAgentsQuery(groupId), { skip, refetchOnMountOrArgChange: true });
@@ -366,16 +367,20 @@ function ToolGroupScreen({ id, onDrafted }: { id: string; onDrafted: (groupId: n
   const listed = tools.find((tool) => tool.name === toolParam);
   const openToolId = listed?.id ?? (toolParam && openTool.current?.name === toolParam ? openTool.current.id : null);
   const [editorKey, keepEditor] = useDraftScreenKey(isNewTool ? "new" : String(openToolId ?? ""));
-  const setToolParam = (tool: string) => {
+  /** Opening a tool or going back is a step the browser's Back button can undo. A rename is not. */
+  const setToolParam = (tool: string, replace = true) => {
     const next = new URLSearchParams(params);
     if (tool) next.set("tool", tool); else next.delete("tool");
-    setParams(next, { replace: true });
+    setParams(next, { replace });
   };
   React.useEffect(() => {
     if (listed) { openTool.current = { id: listed.id, name: toolParam }; return; }
     const renamed = openToolId !== null && tools.find((tool) => tool.id === openToolId);
     if (renamed && renamed.name) { openTool.current = { id: renamed.id, name: renamed.name }; setToolParam(renamed.name); }
   }, [group, toolParam]);
+
+  const [ozzyOpen, setOzzyOpen] = React.useState(() => ozzyStartsOpen(isNew, Boolean(initialPrompt)));
+  const ozzyOpenedForNew = React.useRef(false);
 
   /** Stays the same while switching tools, so their Arguments or Details can be compared. */
   const [toolTab, setToolTab] = React.useState("code");
@@ -385,7 +390,10 @@ function ToolGroupScreen({ id, onDrafted }: { id: string; onDrafted: (groupId: n
   const [leavingFor, setLeavingFor] = React.useState<string | null>(null);
   const openToolParam = (tool: string) => {
     if (tool === NEW_TOOL_PARAM) setToolTab("code");
-    setToolParam(tool);
+    // Ozzy is there when something new starts, and leaves again when nothing came of it.
+    if (tool === NEW_TOOL_PARAM && !ozzyOpen && ozzyStartsOpen(true)) { ozzyOpenedForNew.current = true; setOzzyOpen(true); }
+    else if (ozzyOpenedForNew.current) { ozzyOpenedForNew.current = false; if (!sessionId) setOzzyOpen(false); }
+    setToolParam(tool, false);
   };
   const showTool = (tool: string) => {
     if (tool === toolParam) return;
@@ -424,6 +432,12 @@ function ToolGroupScreen({ id, onDrafted }: { id: string; onDrafted: (groupId: n
   }, [group]);
   const markOf = (tool: ToolRecord) => !before ? "" : !before.has(tool.id) ? "New" : before.get(tool.id) !== tool.updatedAt ? "Changed" : "";
 
+  const [headerSlot, setHeaderSlot] = React.useState<HTMLElement | null>(null);
+  const toolOpen = Boolean(group) && (isNewTool || openToolId !== null);
+  // Coming back from a tool, the group slides in from the other side.
+  const wasInTool = React.useRef(false);
+  if (toolOpen) wasInTool.current = true;
+
   const [dialog, setDialog] = React.useState<"configuration" | "fields" | "edit" | "delete" | null>(null);
   const openCreated = (createdId: number) => navigate(toolGroupPath(createdId), { replace: true, state: null });
 
@@ -434,46 +448,71 @@ function ToolGroupScreen({ id, onDrafted }: { id: string; onDrafted: (groupId: n
   const groupTitle = group ? groupLabel(group) : isNew ? "New tool group" : detail.isError ? "Tool group" : "Loading…";
   /** Changing a tool does not touch the group's own date. */
   const lastChange = [group?.updatedAt, ...tools.map((tool) => tool.updatedAt)].filter((date): date is string => Boolean(date)).sort().pop();
-  const showList = Boolean(group) && (tools.length > 0 || Boolean(toolParam));
-  return <main className={`agent-hub agent-proposal tool-group${showList ? " tool-group--with-list" : ""}`}>
+  const toolTitle = isNewTool ? "New tool" : listed ? displayNameOf(listed) : toolParam;
+  const canDelete = Boolean(group) && !builtIn;
+  const configuration = group && <ConfigurationCard group={group} working={working} onConfigure={() => setDialog("configuration")} onEditFields={builtIn ? undefined : () => setDialog("fields")} />;
+  const needsSetup = Boolean(group) && groupSetup(group!) === "needs-setup";
+  const ozzyToggle = !builtIn && <OzzyToggle open={ozzyOpen} working={working} onOpenChange={(open) => { ozzyOpenedForNew.current = false; setOzzyOpen(open); }} />;
+  return <main className="agent-editor agent-editor--agent agent-hub">
     <PageTopBar>
       <nav className="agent-proposal__crumbs" aria-label="Breadcrumb">
-        <Link to={TOOLS_HUB_PATH}>Tool groups</Link><ChevronRight size={13} aria-hidden="true" /><b className="agent-ed__clip">{groupTitle}</b>
+        <Link to={TOOLS_HUB_PATH}>Tool groups</Link><ChevronRight size={13} aria-hidden="true" />
+        {toolOpen
+          ? <><Link to={toolGroupPath(group!.id)} onClick={(event) => { if (event.metaKey || event.ctrlKey || event.shiftKey) return; event.preventDefault(); showTool(""); }}>{groupTitle}</Link>
+            <ChevronRight size={13} aria-hidden="true" /><b className="agent-ed__clip">{toolTitle}</b></>
+          : <b className="agent-ed__clip">{groupTitle}</b>}
       </nav>
       {working && <WorkingStatus />}
     </PageTopBar>
 
-    <div className="agent-proposal__body">
-      {!builtIn && <section className="agent-proposal__chat" aria-label="Ozzy conversation">
-        {chatBoot ? <SolidAgentEmbedded title="Ozzy" height="100%" inputContext={inputContext} initialPrompt={chatBoot.sessionId ? undefined : initialPrompt}
-          initialSessionId={chatBoot.sessionId} startFresh onAgentEvent={handleAgentEvent} />
-          : <div className="agent-hub__empty" style={{ margin: 24 }} role="status">{detail.isError ? "The conversation could not be opened." : "Opening the conversation…"}</div>}
-      </section>}
+    {/* An open tool puts its own header here. */}
+    <div className="agent-ed__bar" ref={setHeaderSlot}>{!toolOpen && <header className="agent-ed__top tool-group__top">
+      <button type="button" className="agent-ed__icon-btn" aria-label="Back to tool groups" title="Back to tool groups" onClick={() => navigate(TOOLS_HUB_PATH)}><ChevronLeft size={16} /></button>
+      <ToolGroupIcon group={group ?? {}} />
+      <div className="tool-group__title">
+        <div className="agent-ed__identity"><h1 title={groupTitle}>{groupTitle}</h1>
+          {group?.categories?.map((category) => <span className="agent-hub__tag" key={category.id}>{category.name}</span>)}</div>
+        {(group || isNew) && <p className="agent-hub__hint" title={group?.description?.trim() || undefined}>
+          {group ? group.description?.trim() || "No description yet." : working ? "The group opens here when Ozzy has created it." : "Describe the tools to Ozzy, or fill in the group yourself."}</p>}
+      </div>
+      <div className="agent-ed__actions">
+        {group && builtIn && <span className="agent-hub__tag" title="SolidX keeps this group up to date. You can change its settings, not the group itself.">Built-in</span>}
+        {group && !builtIn && <button type="button" className="agent-hub__btn agent-hub__btn--sm" aria-haspopup="dialog" onClick={() => setDialog("edit")}><Pencil size={13} aria-hidden="true" />Edit</button>}
+        {!detail.isError && (group || isNew) && ozzyToggle}
+        {canDelete && <SolidDropdownMenu>
+          <SolidDropdownMenuTrigger asChild>
+            <button type="button" className="agent-ed__icon-btn" aria-label="More actions" title={working ? "Wait for Ozzy to finish" : "More actions"} disabled={working}><Ellipsis size={16} aria-hidden="true" /></button>
+          </SolidDropdownMenuTrigger>
+          <SolidDropdownMenuContent align="end" className="agent-hub agent-ed__menu">
+            <SolidDropdownMenuItem className="is-danger" disabled={!links.currentData || links.isError} onSelect={() => { refetchGroup(); setDialog("delete"); }}><Trash2 size={14} /> Delete group</SolidDropdownMenuItem>
+          </SolidDropdownMenuContent>
+        </SolidDropdownMenu>}
+      </div>
+    </header>}</div>
 
-      <div className="agent-proposal__side"><div className="tool-group__workspace">
-      {showList && <ToolList group={group!} tools={tools} readOnly={builtIn} markOf={markOf} current={toolParam} onOpen={showTool} />}
-      {group && (isNewTool || openToolId !== null) ? <ToolProposalScreen key={editorKey} id={isNewTool ? "new" : String(openToolId)} onDrafted={keepEditor}
+    <div className="agent-ed__work">
+      <div className="agent-ed__main">{toolOpen ? <ToolProposalScreen key={editorKey} id={isNewTool ? "new" : String(openToolId)} onDrafted={keepEditor}
         inGroup={{
-          groupId: group.id,
-          version: `${listed?.updatedAt} ${group.updatedAt}`,
+          groupId: group!.id,
+          groupName: groupTitle,
+          headerSlot,
+          switcher: tools.length > (isNewTool ? 0 : 1) && <ToolSwitcher tools={tools.filter((tool) => !isPlannedTool(tool))} readOnly={builtIn} markOf={markOf} current={toolParam} onOpen={showTool} />,
+          ozzyToggle,
+          ozzyOpen,
+          onCloseOzzy: () => setOzzyOpen(false),
+          version: `${listed?.updatedAt} ${group!.updatedAt}`,
           working,
           tab: toolTab,
           onTabChange: setToolTab,
           onDirtyChange: setToolDirty,
           onSaved: handleToolSaved,
           onDeleted: handleToolDeleted,
-          onCancel: () => showTool("")
+          onClose: () => showTool("")
         }} />
-      : <div className="agent-proposal__blueprint"><div className="tool-group__content">
-        {toolParam && <div className="agent-ed__callout is-warn" role="status"><span className="agent-ed__row-copy">There is no tool named {toolParam} in this group. It may have been renamed or deleted.</span></div>}
-        {detail.isError ? <EmptyState alert icon={<Wrench size={20} />} title="This tool group could not be loaded" action={<button type="button" className="agent-hub__btn" onClick={refetchGroup}>Retry</button>}>It may have been deleted.</EmptyState>
+      : <div className={`agent-ed__body tool-group__view${wasInTool.current ? " is-back" : ""}`}><div className="tool-group__content">
+        {toolParam && group && <div className="agent-ed__callout is-warn" role="status"><span className="agent-ed__row-copy">There is no tool named {toolParam} in this group. It may have been renamed or deleted.</span></div>}
+        {detail.isError ? <EmptyState alert icon={<Wrench size={20} />} title="This tool group could not be loaded" action={<button type="button" className="agent-hub__btn" onClick={refetchGroup}>Try again</button>}>It may have been deleted.</EmptyState>
           : isNew ? <>
-            <div><h1 className="agent-hub-page__title">New tool group</h1>
-              <p className="agent-hub__meta">
-                {working
-                  ? <span className="agent-proposal__working">Ozzy is creating the tools. Their group opens here when it is ready.</span>
-                  : "Describe the tools to Ozzy, or fill in the group yourself."}
-              </p></div>
             {turnEndedWithoutRecord && !working && <div className="agent-ed__callout is-warn" role="status"><span className="agent-ed__row-copy">Ozzy has not created the group yet. Reply in the chat to answer its questions or ask it to create the group.</span></div>}
             {working ? <div className="agent-hub__card agent-proposal__bp-card">
               <BlueprintSection label="Group"><SkeletonLines /></BlueprintSection>
@@ -483,19 +522,10 @@ function ToolGroupScreen({ id, onDrafted }: { id: string; onDrafted: (groupId: n
           </>
           : !group ? <SkeletonRows label="Loading the tool group" />
           : <>
-            <div className="tool-group__head">
-              <ToolGroupIcon group={group} large />
-              <div className="agent-ed__row-copy"><h1 className="agent-hub-page__title">{groupLabel(group)}</h1>
-                <p className="agent-hub__meta">{group.description?.trim() || "No description yet."}</p>
-                <p className="agent-hub__hint">Updated {relativeTime(lastChange)}</p>
-                {Boolean(group.categories?.length) && <div className="agent-hub__row tools-hub__tags">{group.categories!.map((category) => <span className="agent-hub__tag" key={category.id}>{category.name}</span>)}</div>}</div>
-              {builtIn ? <span className="agent-hub__tag">Built-in, read only</span> : <>
-                <button type="button" className="agent-hub__btn agent-hub__btn--sm" aria-haspopup="dialog" onClick={() => setDialog("edit")}><Pencil size={13} aria-hidden="true" />Edit</button>
-                <button type="button" className="agent-hub__btn agent-hub__btn--sm agent-hub__btn--danger" aria-haspopup="dialog" disabled={working || !links.currentData || links.isError}
-                  title={working ? "Wait for Ozzy to finish" : undefined} onClick={() => { refetchGroup(); setDialog("delete"); }}><Trash2 size={13} aria-hidden="true" />Delete</button></>}
-            </div>
-            <ConfigurationCard group={group} working={working} onConfigure={() => setDialog("configuration")} onEditFields={builtIn ? undefined : () => setDialog("fields")} />
-            <ToolsCard tools={tools} working={working} onOpen={showTool} onAdd={builtIn ? undefined : () => showTool(NEW_TOOL_PARAM)} />
+            {/* Settings come first only while the tools cannot work without them. */}
+            {needsSetup && configuration}
+            <ToolsCard tools={tools} working={working} markOf={markOf} onOpen={showTool} onAdd={builtIn ? undefined : () => showTool(NEW_TOOL_PARAM)} onAskOzzy={() => setOzzyOpen(true)} />
+            {!needsSetup && configuration}
             <section className="agent-hub__card" aria-label="Used by">
               <CardHead icon={<Bot size={15} />} title="Used by" sub={links.isError || !links.currentData ? undefined : agents.length ? countLabel(agents.length, "agent") : "No agent uses these tools yet."} />
               {links.isError ? <p className="agent-ed__error tool-group__card-body" role="alert">Agents could not be loaded.</p>
@@ -505,14 +535,15 @@ function ToolGroupScreen({ id, onDrafted }: { id: string; onDrafted: (groupId: n
                     <span className="agent-ed__row-copy">{agent.title?.trim() || agent.name}</span><span className={`agent-hub__pill agent-hub__pill--${status.tone}`}>{status.label}</span><ChevronRight size={14} aria-hidden="true" /></Link>;
                 })}</div>}
             </section>
+            <p className="agent-hub__hint tool-group__updated">Updated {relativeTime(lastChange)}</p>
           </>}
-      </div></div>}
-      </div></div>
+      </div></div>}</div>
+      {!builtIn && <OzzyDock open={ozzyOpen} onOpenChange={(open) => { ozzyOpenedForNew.current = false; setOzzyOpen(open); }} chat={{ chatBoot, handleAgentEvent }} inputContext={inputContext} initialPrompt={initialPrompt} failed={detail.isError} />}
     </div>
     <EditorModal open={leavingFor !== null} title="Discard your changes?" onClose={() => setLeavingFor(null)}
       footer={<><button type="button" className="agent-hub__btn agent-hub__btn--ghost" onClick={() => setLeavingFor(null)}>Keep editing</button>
         <button type="button" className="agent-hub__btn agent-hub__btn--danger" onClick={() => { setToolDirty(false); openToolParam(leavingFor ?? ""); setLeavingFor(null); }}>Discard changes</button></>}>
-      <p className="agent-ed__modal-text">{isNewTool ? "This new tool" : <b>{toolParam}</b>} has changes you have not saved.</p>
+      <p className="agent-ed__modal-text">{isNewTool ? "This new tool" : <b>{toolTitle}</b>} has changes you have not saved.</p>
     </EditorModal>
     {group && dialog === "configuration" && <ToolGroupConfigurationDialog group={group} onClose={() => setDialog(null)} onSaved={refetchGroup} />}
     {group && dialog === "fields" && <ToolGroupFieldsDialog group={group} onClose={() => setDialog(null)} onSaved={refetchGroup} />}

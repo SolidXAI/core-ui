@@ -10,16 +10,16 @@
   --ah-border-strong: #d6d6de;
   --ah-text: #1b1b21;
   --ah-muted: #5d5f6b;
-  --ah-faint: #757783;
+  --ah-faint: #6b6d79;
   --ah-accent: #5b5bd6;
   --ah-accent-hover: #4f4fc8;
   --ah-accent-2: #8b5cf6;
   --ah-accent-soft: #efeffd;
   --ah-accent-text: #4545bd;
   --ah-ring: rgba(91, 91, 214, .28);
-  --ah-ok: #1f7f52;   --ah-ok-soft: #e7f6ee;   --ah-ok-line: #b8e3cb;
-  --ah-err: #d93d42;  --ah-err-soft: #fdecec;  --ah-err-line: #f6c3c5;
-  --ah-warn: #a86400; --ah-warn-soft: #fff5dc; --ah-warn-line: #f5d999; --ah-warn-dot: #e6a118;
+  --ah-ok: #1a7349;   --ah-ok-soft: #e7f6ee;   --ah-ok-line: #b8e3cb;
+  --ah-err: #c4323a;  --ah-err-soft: #fdecec;  --ah-err-line: #f6c3c5;
+  --ah-warn: #955700; --ah-warn-soft: #fff5dc; --ah-warn-line: #f5d999; --ah-warn-dot: #e6a118;
   --ah-shadow: 0 1px 0 rgba(20, 20, 40, .04);
   --ah-shadow-sm: 0 1px 2px rgba(20, 20, 40, .06), 0 0 0 1px rgba(20, 20, 40, .02);
   --ah-shadow-md: 0 4px 12px -2px rgba(20, 20, 40, .08), 0 2px 4px -2px rgba(20, 20, 40, .05);
@@ -35,8 +35,8 @@ html.dark .agent-hub, [data-theme="dark"] .agent-hub {
   --ah-text: #ededf0;
   --ah-muted: #b1b4bb;
   --ah-faint: #8b8f99;
-  --ah-accent: #6e6ade;
-  --ah-accent-hover: #7f7be6;
+  --ah-accent: #6864d9;
+  --ah-accent-hover: #726ee0;
   --ah-accent-soft: rgba(110, 106, 222, .16);
   --ah-accent-text: #b3aeff;
   --ah-ring: rgba(127, 123, 230, .38);
@@ -50,6 +50,8 @@ html.dark .agent-hub, [data-theme="dark"] .agent-hub {
 }
 .agent-hub {
   --ah-ease: cubic-bezier(.2, .8, .2, 1);
+  /* Three speeds: feedback (hover), open and close, and things that travel. */
+  --ah-d-1: 120ms; --ah-d-2: 180ms; --ah-d-3: 260ms;
   --ah-font: "Inter", -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --ah-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
   /* Shared SolidX components inside these pages (pickers, tags, audit trail, chat) take the same colours. */
@@ -74,7 +76,7 @@ html.dark .agent-hub, [data-theme="dark"] .agent-hub {
 .agent-hub h1, .agent-hub h2, .agent-hub h3, .agent-hub p { margin: 0; }
 
 /* Shared primitives */
-.agent-hub__btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 32px; padding: 0 12px; border: 1px solid var(--ah-border-strong); border-radius: 8px; background: var(--ah-card); color: var(--ah-text); font: inherit; font-size: 13px; line-height: 1; font-weight: 550; white-space: nowrap; cursor: pointer; user-select: none; box-shadow: var(--ah-shadow); transition: background-color 120ms var(--ah-ease), border-color 120ms var(--ah-ease), color 120ms var(--ah-ease), box-shadow 120ms var(--ah-ease), transform 120ms var(--ah-ease); }
+.agent-hub__btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 32px; padding: 0 12px; border: 1px solid var(--ah-border-strong); border-radius: 8px; background: var(--ah-card); color: var(--ah-text); font: inherit; font-size: 13px; line-height: 1; font-weight: 550; white-space: nowrap; cursor: pointer; user-select: none; box-shadow: var(--ah-shadow); transition: background-color var(--ah-d-1) var(--ah-ease), border-color var(--ah-d-1) var(--ah-ease), color var(--ah-d-1) var(--ah-ease), box-shadow var(--ah-d-1) var(--ah-ease), transform var(--ah-d-1) var(--ah-ease); }
 .agent-hub__btn:hover:not(:disabled) { background: var(--ah-subtle); }
 .agent-hub__btn:active:not(:disabled) { transform: translateY(.5px) scale(.985); }
 .agent-hub__btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ah-ring); }
@@ -114,17 +116,21 @@ button.agent-hub__chip:focus-visible { outline: none; box-shadow: 0 0 0 3px var(
 /* The app theme sets heading colours of its own, which do not follow these tokens. */
 .agent-hub :is(h1, h2, h3, h4) { color: inherit; }
 .agent-hub svg.lucide { flex: none; stroke-width: 1.75; }
+/* Until the icon font is there, these hold the name of the icon as text. Their fixed size keeps that from pushing the page around. */
+.agent-hub .material-symbols-outlined { flex: none; width: 1em; height: 1em; }
+/* The code editor shows this while it loads. It waits a moment, so a quick load does not flash. */
+.agent-hub .solid-code-editor__loading { color: var(--ah-faint); font-size: 13px; animation: agent-ed-fade var(--ah-d-2) var(--ah-ease) 300ms backwards; }
+/* Buttons of shared SolidX components match the ones here. */
+.agent-hub .solid-btn { height: 28px; min-height: 28px; padding: 0 10px; border-radius: 6px; font-size: 12.5px; font-weight: 550; }
+.agent-hub .solid-btn--outline { border: 1px solid var(--ah-border-strong); background: var(--ah-card); color: var(--ah-text); box-shadow: var(--ah-shadow); transition: background-color var(--ah-d-1) var(--ah-ease); }
+.agent-hub .solid-btn--outline:hover:not(:disabled) { background: var(--ah-subtle); }
+.agent-hub .solid-btn--outline:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ah-ring); }
 .agent-hub__label { color: var(--ah-muted); font-size: 12.5px; line-height: 18px; font-weight: 600; }
 .agent-hub__divider { height: 1px; background: var(--ah-border); }
 .agent-hub__row { display: flex; align-items: center; gap: 8px; }
 .agent-hub__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .agent-hub__empty { padding: 40px 16px; border: 1px dashed var(--ah-border); border-radius: 12px; color: var(--ah-muted); text-align: center; }
 
-/* Composer */
-.agent-hub__composer { display: flex; flex-direction: column; gap: 8px; padding: 12px 12px 10px 14px; border: 1px solid var(--ah-border); border-radius: 12px; background: var(--ah-card); box-shadow: var(--ah-shadow); }
-.agent-hub__composer:focus-within { border-color: var(--ah-accent); box-shadow: 0 0 0 3px var(--ah-ring); }
-.agent-hub__composer textarea { width: 100%; padding: 0; border: 0; outline: 0; resize: none; background: transparent; color: var(--ah-text); font: inherit; font-size: 13.5px; line-height: 20px; }
-.agent-hub__composer textarea::placeholder { color: color-mix(in srgb, var(--ah-muted) 75%, transparent); }
 
 /* Hub page */
 .agent-hub-page-scroll { flex: 1; min-height: 0; overflow-y: auto; }
@@ -135,16 +141,17 @@ button.agent-hub__chip:focus-visible { outline: none; box-shadow: 0 0 0 3px var(
 .agent-hub-page__search { position: relative; width: 240px; max-width: 100%; }
 .agent-hub-page__search svg { position: absolute; left: 10px; top: 9px; color: var(--ah-muted); pointer-events: none; }
 .agent-hub-page__search input { width: 100%; height: 32px; padding: 0 10px 0 30px; border: 1px solid var(--ah-border); border-radius: 8px; background: var(--ah-card); color: var(--ah-text); font: inherit; font-size: 13.5px; }
+.agent-hub-page__search input::placeholder { color: var(--ah-faint); }
 .agent-hub-page__search input:focus { outline: none; border-color: var(--ah-accent); box-shadow: 0 0 0 3px var(--ah-ring); }
 .agent-hub__seg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--ah-border); border-radius: 8px; background: var(--ah-subtle); }
-.agent-hub__seg button { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--ah-muted); font: inherit; font-size: 12.5px; font-weight: 550; cursor: pointer; }
+.agent-hub__seg button { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--ah-muted); font: inherit; font-size: 12.5px; font-weight: 550; cursor: pointer; transition: color var(--ah-d-1) var(--ah-ease), background-color var(--ah-d-1) var(--ah-ease); }
 .agent-hub__seg button[aria-pressed="true"] { background: var(--ah-card); color: var(--ah-text); box-shadow: 0 1px 2px color-mix(in srgb, var(--ah-text) 10%, transparent); }
 .agent-hub__seg button span { color: var(--ah-muted); font-weight: 500; font-variant-numeric: tabular-nums; }
 .agent-hub__seg button:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ah-ring); }
 .agent-hub-page__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 @media (max-width: 1199px) { .agent-hub-page__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 767px) { .agent-hub-page__grid { grid-template-columns: minmax(0, 1fr); } .agent-hub-page { padding: 16px; } }
-.agent-hub-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; color: var(--ah-text); text-align: left; font: inherit; cursor: pointer; transition: border-color 120ms ease, box-shadow 120ms ease; }
+.agent-hub-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; color: var(--ah-text); text-align: left; font: inherit; cursor: pointer; transition: border-color var(--ah-d-1) var(--ah-ease), box-shadow var(--ah-d-1) var(--ah-ease); }
 .agent-hub-card:hover { border-color: var(--ah-border-strong); box-shadow: var(--ah-shadow-sm); }
 .agent-hub-card:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ah-ring); }
 .agent-hub-card__top { display: flex; align-items: flex-start; gap: 12px; }
@@ -154,13 +161,9 @@ button.agent-hub__chip:focus-visible { outline: none; box-shadow: 0 0 0 3px var(
 .agent-hub-card__tags { display: flex; flex-wrap: wrap; gap: 6px; min-height: 20px; }
 .agent-hub-card__desc { display: -webkit-box; min-height: 36px; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .agent-hub-card__foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.agent-hub-card__bars { display: flex; align-items: flex-end; gap: 3px; height: 22px; }
-.agent-hub-card__bars i { display: block; width: 6px; border-radius: 2px; background: var(--ah-subtle-2); }
-.agent-hub-card__bars i:last-child { background: color-mix(in srgb, var(--ah-muted) 70%, transparent); }
 .agent-hub-page__pager { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 
 /* Proposed agent page */
-.agent-proposal { display: flex; flex: 1; flex-direction: column; min-height: 0; container-type: inline-size; background: var(--ah-bg); }
 .agent-proposal__top { display: flex; flex: none; align-items: center; gap: 12px; height: 52px; padding: 0 24px; border-bottom: 1px solid var(--ah-border); background: var(--ah-card); }
 .agent-proposal__crumbs { display: flex; align-items: center; gap: 6px; color: var(--ah-muted); font-size: 13px; font-weight: 500; }
 .agent-proposal__crumbs a { color: var(--ah-muted); text-decoration: none; }
@@ -173,18 +176,12 @@ body:has(.agent-proposal__crumbs) .solid-admin-breadcrumbs { display: none; }
 .agent-hub__top-slot .agent-proposal__crumbs { min-width: 0; white-space: nowrap; }
 .agent-hub__top-slot .agent-proposal__crumbs > :not(b) { flex: none; }
 .agent-hub__top-slot .agent-proposal__crumbs > b { overflow: hidden; text-overflow: ellipsis; }
-.agent-proposal__body { display: flex; flex: 1; min-height: 0; overflow: hidden; }
-.agent-proposal__chat { display: flex; flex: 1 1 520px; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; border-right: 1px solid var(--ah-border); background: var(--ah-card); }
-.agent-proposal__chat > * { flex: 1; min-height: 0; }
-.agent-proposal__side { position: relative; display: flex; flex: 1 1 560px; min-width: 0; min-height: 0; overflow: hidden; }
-.agent-proposal__blueprint { display: flex; flex: 1; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; overflow: auto; padding: 24px 28px 32px; }
-.agent-proposal__bp-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-.agent-proposal__bp-head h1 { font-size: 20px; line-height: 25px; font-weight: 650; letter-spacing: -.02em; }
-/* The margin leaves room to scroll the buttons clear of the floating chat button. */
-.agent-proposal__bp-card { flex: none; margin-bottom: 48px; overflow: hidden; }
+.agent-proposal__bp-card { flex: none; overflow: hidden; }
+.agent-proposal__bp-card > :last-child { border-bottom: 0; }
 .agent-proposal__section { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--ah-border); }
 .agent-proposal__section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.agent-proposal__section--disabled { opacity: .55; }
+/* Its text lines up with the counts of the other sections. */
+.agent-proposal__section-head > .agent-hub__btn { margin-right: -8px; }
 .agent-proposal__identity { display: flex; align-items: center; gap: 12px; }
 .agent-proposal__identity-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .agent-proposal__identity-copy h3 { font-size: 14px; line-height: 20px; font-weight: 600; }
@@ -203,7 +200,6 @@ body:has(.agent-proposal__crumbs) .solid-admin-breadcrumbs { display: none; }
 .agent-proposal__resource + .agent-proposal__resource { border-top: 1px solid var(--ah-border); }
 .agent-proposal__resource-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .agent-proposal__resource-copy > span { font-weight: 600; }
-.agent-proposal__foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 16px; background: var(--ah-subtle); }
 .agent-proposal__skeleton { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--ah-subtle-2), var(--ah-subtle), var(--ah-subtle-2)); background-size: 200% 100%; animation: agent-hub-shimmer 1.4s ease-in-out infinite; }
 @keyframes agent-hub-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .agent-proposal__skeleton { animation: none; } }
@@ -211,13 +207,19 @@ body:has(.agent-proposal__crumbs) .solid-admin-breadcrumbs { display: none; }
 .agent-proposal__working::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: currentColor; animation: agent-hub-pulse 1.6s ease-in-out infinite; }
 @keyframes agent-hub-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .agent-proposal__working::before { animation: none; } }
-.agent-proposal__notice { display: flex; gap: 10px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--ah-err) 30%, var(--ah-border)); border-radius: 8px; background: color-mix(in srgb, var(--ah-err) 7%, var(--ah-card)); font-size: 12.5px; line-height: 18px; }
-@container (max-width: 1079px) {
-  .agent-proposal__body { flex-direction: column; overflow-y: auto; }
-  .agent-proposal__chat { flex: 0 0 min(70dvh, 560px); border-right: 0; border-bottom: 1px solid var(--ah-border); }
-  .agent-proposal__side { flex: none; overflow: visible; }
-  .agent-proposal__blueprint { overflow: visible; }
-  .agent-proposal__side > .agent-ed__panel, .agent-proposal__side > .agent-ed__panel-scrim { position: fixed; z-index: 60; }
+.agent-proposal__main { position: relative; overflow: hidden; }
+.agent-ed__work .agent-ed__body.agent-proposal__draft { padding-top: 24px; animation: agent-ed-fade var(--ah-d-2) var(--ah-ease) backwards; }
+/* It waits for the chat to make room. */
+.agent-ed__work .agent-ed__body.agent-proposal__draft.is-arriving { animation: agent-proposal-arrive var(--ah-d-3) var(--ah-ease) 180ms backwards; }
+@keyframes agent-proposal-arrive { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: none; } }
+.agent-proposal__sheet { display: flex; flex-direction: column; gap: 16px; max-width: 860px; margin: 0 auto; }
+.agent-proposal__lead { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-proposal__need { color: var(--ah-warn); font-size: 12.5px; line-height: 18px; }
+.agent-proposal__chips > * { animation: agent-ed-fade var(--ah-d-2) var(--ah-ease) backwards; }
+@container (max-width: 860px) {
+  .agent-ed__bar .agent-proposal__header.agent-ed__top { flex-wrap: nowrap; }
+  .agent-ed__bar .agent-proposal__header.agent-ed__top > * { margin-top: 0; }
 }
+@container (max-width: 600px) { .agent-proposal__lead, .agent-proposal__header .agent-hub__pill, .agent-proposal__header .agent-hub__btn > svg { display: none; } }
 
 /* Section dialogs */
