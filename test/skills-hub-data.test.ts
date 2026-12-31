@@ -1,7 +1,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import qs from "qs";
-import { formatMarkdown, isBuiltInSkill, skillIdFromPath, skillPath, skillsQuery, skillTabCounts, textSize } from "../src/routes/pages/admin/core/agent-hub/skillsHubData.ts";
+import { registerHooks } from "node:module";
+
+// The app's bundler adds file extensions; plain Node needs them added here.
+registerHooks({ resolve: (name, context, next) => next(name === "./displayName" ? `${name}.ts` : name, context) });
+const { formatMarkdown, isBuiltInSkill, skillIdFromPath, skillPath, skillsQuery, skillTabCounts, textSize } = await import("../src/routes/pages/admin/core/agent-hub/skillsHubData.ts");
 
 describe("skills hub data helpers", () => {
     it("reads the skill id only from a skill page path", () => {
@@ -16,7 +20,7 @@ describe("skills hub data helpers", () => {
         assert.equal(query.offset, "12");
         assert.deepEqual(query.filters.$and, [
             { type: { $ne: "solidx" } },
-            { $or: [{ name: { $containsi: "jira" } }, { description: { $containsi: "jira" } }] },
+            { $or: [{ displayName: { $containsi: "jira" } }, { name: { $containsi: "jira" } }, { description: { $containsi: "jira" } }] },
         ]);
         assert.deepEqual([query.populate, query.fields], [["tags", "agentSkills"], undefined]);
         assert.equal((qs.parse(skillsQuery("all", "", 0, 12)) as any).filters, undefined);

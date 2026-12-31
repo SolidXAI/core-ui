@@ -1,5 +1,6 @@
 /** Routes, types and pure helpers for the Tools hub. */
 import qs from "qs";
+import { displayNameFilters, displayNameOf, nameFromTechnical } from "./displayName";
 
 export const TOOLS_HUB_PATH = "/admin/core/solid-core/agent-tool-group/hub";
 export const SECRETS_LIST_PATH = "/admin/core/solid-core/secret/list";
@@ -41,14 +42,14 @@ export type ToolGroupRecord = NamedRecord & {
   _media?: { image?: { id: number; _full_url?: string }[] };
 };
 export type ToolRecord = NamedRecord & {
-  iconName?: string | null; description?: string; type?: string; status?: string; toolGroup?: ToolGroupRecord | null;
+  displayName?: string | null; iconName?: string | null; description?: string; type?: string; status?: string; toolGroup?: ToolGroupRecord | null;
   proposalSessionId?: string | null; updatedAt?: string;
 };
 export type ToolGroupWithTools = ToolGroupRecord & { tools: ToolRecord[] };
 export type ToolSource = "all" | "curated" | "team";
 
 export const TOOL_SOURCE_TABS: { value: ToolSource; label: string }[] = [
-  { value: "all", label: "All" }, { value: "curated", label: "Curated" }, { value: "team", label: "Your team" },
+  { value: "all", label: "All" }, { value: "team", label: "Custom" }, { value: "curated", label: "Built-in" },
 ];
 
 /** Sample prompts offered under the hub composer. */
@@ -59,13 +60,26 @@ export const TOOLS_HUB_SAMPLE_PROMPTS: { label: string; icon: string; prompt: st
 ];
 
 export const isBuiltInTool = (tool: Pick<ToolRecord, "type">) => tool.type === "solidx";
-export const groupLabel = (group: Pick<ToolGroupRecord, "title" | "name">) => group.title?.trim() || group.name || "Untitled group";
+/** Whether the group came with SolidX. The agent manager resets it when it starts, so only its values can be changed. */
+export const isBuiltInGroup = (group: { tools?: Pick<ToolRecord, "type">[] }) => (group.tools ?? []).some(isBuiltInTool);
+/** The ids of the groups that came with SolidX. */
+export const BUILT_IN_GROUPS_QUERY = "offset=0&limit=1000&fields[0]=id&filters[tools][type][$eq]=solidx";
+export const groupLabel = (group: Pick<ToolGroupRecord, "title" | "name">) => {
+  const title = group.title?.trim();
+  // Groups made along with a tool used to get its technical name as their title.
+  return title && title !== group.name ? title : nameFromTechnical(group.name) || "Untitled group";
+};
 /** The images of a group, newest first. There is more than one only when replacing the old one was cut short. */
 export const groupImages = (group: Pick<ToolGroupRecord, "_media">): { id: number; url: string }[] =>
   (group._media?.image ?? []).flatMap((image) => image._full_url ? [{ id: image.id, url: image._full_url }] : []).sort((a, b) => b.id - a.id);
 export const countLabel = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
-export function toolStatusPresentation(status: unknown): { label: string; pill: string } {
+/** A built-in tool that is announced but not built yet. Nobody can open, publish or add it. */
+export const isPlannedTool = (tool: { id?: number; type?: string; status?: string }) => isBuiltInTool(tool) && tool.status === "inactive";
+export const isPlannedGroup = (group: Pick<ToolGroupWithTools, "tools">) => group.tools.length > 0 && group.tools.every(isPlannedTool);
+
+export function toolStatusPresentation(status: unknown, type?: string): { label: string; pill: string } {
+  if (isPlannedTool({ type, status: String(status) })) return { label: "Coming soon", pill: "" };
   if (status === "active") return { label: "Active", pill: " agent-hub__pill--ok" };
   if (status === "load_failed") return { label: "Failed to load", pill: " agent-ed__pill--error" };
   return { label: "Draft", pill: "" };
@@ -158,20 +172,22 @@ export function toolGroupPicker(groups: ToolGroupWithTools[]): { groupOf: (tool:
     groupOf: (tool) => keyByTool.get(tool.id) ?? NO_GROUP,
     groupInfo: (key) => {
       const group = byKey.get(key);
-      if (!group) return { label: "Not in a group", iconName: "inventory_2", last: true };
+      if (!group) return { label: "Without a group", iconName: "inventory_2", last: true };
       return { label: groupLabel(group), iconName: group.iconName?.trim() || "handyman", description: group.description?.trim(), tag: groupSetup(group) === "needs-setup" ? "Needs setup" : undefined };
     },
   };
 }
 
-export type GroupProblem = { group: ToolGroupRecord; toolIds: number[]; missingSecrets: string[]; needsSetup: boolean };
+export type GroupProblem = { group: ToolGroupRecord; toolIds: number[]; missingSecrets: string[]; needsSetup: boolean; needsConnections: string[] };
 
-/** What stops an agent's tools from working: secrets of their group it cannot use, or group settings nobody filled in. */
-export function agentGroupProblems(groups: ToolGroupWithTools[], toolIds: number[], linkedSecretKeys: string[]): GroupProblem[] {
+/** What stops an agent's tools from working: secrets of their group it cannot use, group settings nobody filled in, or no
+ * connection. `connectionsMissing` names the connection settings of a group that neither the group nor the agent fills. */
+export function agentGroupProblems(groups: ToolGroupWithTools[], toolIds: number[], linkedSecretKeys: string[], connectionsMissing: (group: ToolGroupRecord) => string[] = () => []): GroupProblem[] {
   return groups.map((group) => ({
     group, toolIds: (group.tools ?? []).map((tool) => tool.id).filter((id) => toolIds.includes(id)),
     missingSecrets: groupSecretKeys(group).filter((key) => !linkedSecretKeys.includes(key)), needsSetup: groupSetup(group) === "needs-setup",
-  })).filter((problem) => problem.toolIds.length && (problem.missingSecrets.length || problem.needsSetup));
+    needsConnections: connectionsMissing(group),
+  })).filter((problem) => problem.toolIds.length && (problem.missingSecrets.length || problem.needsSetup || problem.needsConnections.length));
 }
 
 /** A valid environment variable name for a secret key, e.g. "jira-token" becomes "jira_token". */
@@ -198,9 +214,10 @@ export function groupSecretsToLink(groups: ToolGroupWithTools[], toolIds: number
 
 const byText = (left?: string | null, right?: string | null) => String(left ?? "").localeCompare(String(right ?? ""));
 
+export const sortedByDisplayName = <T extends NamedRecord & { displayName?: string | null }>(records: T[]): T[] => [...records].sort((a, b) => byText(displayNameOf(a), displayNameOf(b)));
 export const sortedByName = <T extends NamedRecord>(records: T[]): T[] => [...records].sort((a, b) => byText(a.name, b.name));
 
-export const HUB_PAGE_SIZE = 12;
+export const HUB_PAGE_SIZE = 24;
 /** Entries of the hub's menu that are not a category. */
 export const HUB_TEAM = "team";
 export const HUB_CONFIGURED = "configured";
@@ -215,7 +232,7 @@ function hubGroupFilters({ search, source, category }: HubFilters): object[] {
   return [
     ...(search ? [{ $or: [
       ...["title", "name", "description"].map((field) => ({ [field]: { $containsi: search } })),
-      ...["name", "description"].map((field) => ({ tools: { [field]: { $containsi: search } } })),
+      ...displayNameFilters(search).map((filter) => ({ tools: filter })),
     ] }] : []),
     ...(source === "curated" ? [hasBuiltInTool] : source === "team" ? [{ $or: [hasTeamTool, { tools: { id: { $null: true } } }] }] : []),
     ...(category === HUB_TEAM ? [hasTeamTool] : category === HUB_CONFIGURED ? isConfigured : category ? [{ categories: { id: { $eq: category } } }] : []),
@@ -242,10 +259,10 @@ export const CATEGORY_COUNTS_QUERY = qs.stringify({
 /** Tools that are in no group: the built-in ones, or the team's own. */
 export function looseToolsQuery(kind: "built-in" | "custom", search: string, offset: number, limit = HUB_PAGE_SIZE): string {
   return qs.stringify({
-    offset, limit, sort: ["name:asc"], fields: ["id", "name", "description", "type", "status", "iconName"],
+    offset, limit, sort: ["name:asc"], fields: ["id", "name", "displayName", "description", "type", "status", "iconName"],
     filters: { $and: [
       { toolGroup: { id: { $null: true } } }, { type: { [kind === "built-in" ? "$eq" : "$ne"]: "solidx" } },
-      ...(search ? [{ $or: ["name", "description"].map((field) => ({ [field]: { $containsi: search } })) }] : []),
+      ...(search ? [{ $or: displayNameFilters(search) }] : []),
     ] },
   }, { encodeValuesOnly: true });
 }
@@ -267,12 +284,12 @@ export const agentsFromLinks = (links: { agentRegistry?: LinkedAgent | null }[] 
 const nameList = (names: string[], max = 8) => names.length > max ? `${names.slice(0, max).join(", ")} and ${names.length - max} more` : names.join(", ");
 
 /** What the confirmation says before tools are deleted. `agents` is empty when no agent uses them. */
-export function toolDeleteSummary(tools: NamedRecord[], agents: LinkedAgent[]) {
+export function toolDeleteSummary(tools: Pick<ToolRecord, "id" | "name" | "displayName">[], agents: LinkedAgent[]) {
   const many = tools.length > 1;
   const hasLive = agents.some((agent) => agent.status === "active");
   return {
     title: many ? `Delete ${tools.length} tools?` : "Delete tool?",
-    tools: nameList(tools.map((tool) => tool.name?.trim() || `tool #${tool.id}`)),
+    tools: nameList(tools.map((tool) => tool.displayName || tool.name ? displayNameOf(tool) : `tool #${tool.id}`)),
     agentsIntro: `${countLabel(agents.length, "agent")} will lose ${many ? "these tools" : "this tool"}${hasLive ? ", and live ones go back to draft" : ""}:`,
     agents: nameList(agents.map((agent) => agent.title?.trim() || agent.name || `agent #${agent.id}`)),
   };

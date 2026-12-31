@@ -2,43 +2,18 @@ import React from "react";
 import { requestExternal } from "../external-connections/externalConnectionApi";
 import type { ProviderDefinition } from "../external-connections/externalConnectionData";
 import { EditorSelect } from "./EditorKit";
-import { AVAILABLE_PAGE_SIZE, connectionHint, connectionOptions, sharedConnectionsPath, type AvailableConnection } from "./toolGroupConnections";
+import { connectionHint, connectionOptions } from "./toolGroupConnections";
 import type { ConfigurationField } from "./toolsHubData";
+import { CONNECTIONS_PATH, useAvailableConnections } from "./useAvailableConnections";
 
-const CONNECTIONS_PATH = "/admin/core/solid-core/external-connection/hub";
-
-async function loadSharedConnections(providerCode: string, signal: AbortSignal): Promise<AvailableConnection[]> {
-  const records: AvailableConnection[] = [];
-  for (;;) {
-    const page = await requestExternal<{ records: AvailableConnection[]; meta: { totalRecords: number } }>(sharedConnectionsPath(providerCode, records.length), "GET", undefined, signal);
-    records.push(...page.records);
-    if (page.records.length < AVAILABLE_PAGE_SIZE || records.length >= page.meta.totalRecords) return records;
-  }
-}
-
-/** Picks a shared external connection for a tool group. The value is its slug. */
+/** Picks a shared external connection, for a tool group or as the default of an agent input. The value is its slug. */
 export function ConnectionField({ field, value, error, disabled, onChange }: {
   field: ConfigurationField; value: string; error?: string; disabled: boolean; onChange: (value: string) => void;
 }) {
   const id = React.useId();
   const hintId = React.useId();
   const label = field.displayName || field.name;
-  const [connections, setConnections] = React.useState<AvailableConnection[]>();
-  const [problem, setProblem] = React.useState("");
-  const [version, setVersion] = React.useState(0);
-  // A connection added or connected again in another tab shows up when the user comes back.
-  React.useEffect(() => {
-    const refresh = () => setVersion((current) => current + 1);
-    window.addEventListener("focus", refresh);
-    return () => window.removeEventListener("focus", refresh);
-  }, []);
-  React.useEffect(() => {
-    const controller = new AbortController();
-    loadSharedConnections(field.providerCode ?? "", controller.signal)
-      .then((records) => { if (!controller.signal.aborted) { setConnections(records); setProblem(""); } })
-      .catch((reason) => { if (!controller.signal.aborted) setProblem(reason instanceof Error ? reason.message : "Connections could not be loaded."); });
-    return () => controller.abort();
-  }, [field.providerCode, version]);
+  const { connections, problem } = useAvailableConnections(field.providerCode ?? "", true);
 
   const hint = problem ? `Connections could not be loaded. ${problem}` : connections ? connectionHint(connections, value) : "Loading connections…";
   return <div className="agent-ed__field">

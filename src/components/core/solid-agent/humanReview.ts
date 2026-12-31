@@ -35,6 +35,12 @@ function approvalOptionsFor(request: HumanReview) {
     return defaultApprovalOptions;
 }
 
+/** What the tool itself says is being approved, such as a whole email. Only the runtime sets it on an approval. */
+export function approvalPreview(request: HumanReview) {
+    const preview = request.kind === "approval" ? request.context?.preview : null;
+    return typeof preview === "string" && preview.trim() ? preview : undefined;
+}
+
 export const humanReviewId = (requestId: number) => `human-request-${requestId}`;
 
 export const BROWSER_TAKEOVER_TOOL = "browser_takeover";
@@ -70,10 +76,12 @@ export function humanReviewItem(request: HumanReview, at: number, final: boolean
         eventData: {
             question: request.kind === "approval" ? "Review this tool call before it runs." : request.question,
             options: request.kind === "approval" ? approvalOptionsFor(request) : request.options,
-            hint: request.kind === "approval" && !final ? "Check the action and its arguments, then approve or reject." : undefined,
+            hint: request.kind === "approval" && !final
+                ? `Check ${approvalPreview(request) ? "all of it" : "the action and its arguments"}, then approve or reject.` : undefined,
             reviewKind: request.kind,
             toolName: request.toolName,
             toolArguments: request.toolArguments,
+            preview: approvalPreview(request),
             context: request.context,
             serverManagedReply: true,
             submitting,

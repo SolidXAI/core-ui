@@ -1,7 +1,7 @@
 import { describeToolArgs, isLlmMetadata, parseToolResult } from "./agentFormat";
 import { parseWidgetContent, isSameAssistantContent } from "./thread/inlineWidget";
 export { isSameAssistantContent };
-import { AgentEventTypes, type AgentChatEvent, type AgentChatItem, type AgentCommand, type AgentUsageStats, type AgentWireFrame } from "./types";
+import { AgentEventTypes, type AgentChatConnection, type AgentChatEvent, type AgentChatItem, type AgentCommand, type AgentUsageStats, type AgentWireFrame } from "./types";
 import { humanReviewAnswerItem, humanReviewId, humanReviewItem, isHumanReviewKind, type HumanReview } from "./humanReview";
 import { normalizeToolFiles } from "./toolFiles";
 
@@ -22,6 +22,10 @@ export type AgentThreadState = {
     /** The open session was cancelled; the agent accepts no more messages in it. */
     sessionCancelled: boolean;
     commands: AgentCommand[];
+    /** The external connections this chat works with. */
+    connections: AgentChatConnection[];
+    /** How often the agent asked for its inputs since they were last complete. */
+    inputRequests: number;
     working: boolean;
     thinking: boolean;
     loadingHistory: boolean;
@@ -63,6 +67,8 @@ export function createThreadState(): AgentThreadState {
         historySessionId: null,
         sessionCancelled: false,
         commands: [],
+        connections: [],
+        inputRequests: 0,
         working: false,
         thinking: false,
         loadingHistory: false,
@@ -316,6 +322,8 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
             state.historySessionId = frame.history_session_id ?? eventData.history_session_id ?? sessionId;
             const commands = frame.commands ?? eventData.commands;
             if (Array.isArray(commands)) state.commands = commands;
+            const connections = frame.connections ?? eventData.connections;
+            if (Array.isArray(connections)) state.connections = connections;
             const limit = frame.context_limit ?? eventData.context_limit ?? 0;
             if (limit > 0) {
                 const inTok = frame.total_input_tokens ?? eventData.total_input_tokens ?? 0;
@@ -439,6 +447,15 @@ export function applyAgentEvent(state: AgentThreadState, event: AgentChatEvent, 
             state.authError = null;
             break;
         }
+
+        case AgentEventTypes.inputsResolved:
+            state.connections = Array.isArray(eventData.connections) ? eventData.connections : [];
+            state.inputRequests = 0;
+            break;
+
+        case AgentEventTypes.inputsMissing:
+            if (!replay) state.inputRequests += 1;
+            break;
 
         case AgentEventTypes.sessionEnded:
             state.sessionId = null;

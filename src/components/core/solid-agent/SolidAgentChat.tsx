@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, Globe, History, LogOut, Maximize2, Minimize2, Minus, PanelRight, Plus, X } from "lucide-react";
+import { ChevronDown, Globe, History, Link2, LogOut, Maximize2, Minimize2, Minus, PanelRight, Plus, X } from "lucide-react";
 import styles from "./SolidAgent.module.css";
 import { agentModeChanged, agentPrefillConsumed, agentThreadReset } from "../../../redux/features/agentSlice";
 import {
@@ -32,7 +32,7 @@ import { AgentThread } from "./thread/AgentThread";
 import { AgentComposer } from "./composer/AgentComposer";
 import { AgentSessionCancelledNotice } from "./composer/AgentSessionCancelledNotice";
 import { humanReviewId, humanReviewText, isAcpApproval } from "./humanReview";
-import type { AgentAttachment, AgentMode, AgentProviderInfo, AgentRuntimeType, ProviderModelInfo } from "./types";
+import { AgentEventTypes, type AgentAttachment, type AgentMode, type AgentProviderInfo, type AgentRuntimeType, type ProviderModelInfo } from "./types";
 import type { ProviderModelsResponse } from "./client/agentRest";
 import { nextModelList } from "./client/modelList";
 import type { AgentInputContext } from "./useAdminInputContext";
@@ -45,6 +45,8 @@ import { AgentModelIndicator, isVisionModel } from "./AgentModelIndicator";
 import { AgentContextPill } from "./AgentContextPill";
 import type { AgentModelAssignments } from "./types";
 import type { AgentInputDefinition } from "./embed/agentEmbedProtocol";
+import { CONNECTION_INPUT } from "../../../routes/pages/admin/core/agent-hub/connectionInputs";
+import { AgentConnectionInput } from "./AgentConnectionInput";
 import type { BeforeUserMessageSendRequest, EmbedMessageContext } from "./embed/agentEmbedProtocol";
 import { SolidButton } from "../../shad-cn-ui/SolidButton";
 import { SolidDialog, SolidDialogBody } from "../../shad-cn-ui/SolidDialog";
@@ -76,6 +78,7 @@ type Props = {
     agentRuntime?: AgentRuntimeType;
     inputContext?: AgentInputContext;
     inputs?: Record<string, unknown>;
+    /** What to ask before a new chat starts. Without it, the chat asks for what the agent names at sign-in. */
     requiredInputs?: AgentInputDefinition[];
     externalEmbed?: boolean;
     sessionOwnerKey?: string;
@@ -173,7 +176,7 @@ function parseInputValues(fields: AgentInputDefinition[], rawValues: Record<stri
             values[field.name] = raw === "true";
             continue;
         }
-        if (!raw.trim()) return { error: `Enter a value for “${field.name}”.` };
+        if (!raw.trim()) return { error: field.dataType === CONNECTION_INPUT ? `Choose a connection for “${field.name}”.` : `Enter a value for “${field.name}”.` };
         if (field.dataType === "number" || field.dataType === "integer") {
             const value = Number(raw);
             if (!Number.isFinite(value) || (field.dataType === "integer" && !Number.isSafeInteger(value))) {
@@ -212,7 +215,7 @@ export function SolidAgentChat({
     agentRuntime = "agentHub",
     inputContext = {},
     inputs,
-    requiredInputs = [],
+    requiredInputs: requiredInputsProp,
     externalEmbed = false,
     sessionOwnerKey,
     onInputsLocked,
@@ -451,9 +454,11 @@ export function SolidAgentChat({
     useEffect(() => {
         if (agentVersion != null) setAgentConfigVersion(agentVersion);
     }, [agentVersion]);
+    const requiredInputs = requiredInputsProp ?? agentAuth.auth?.requiredInputs ?? [];
     const [collectedInputs, setCollectedInputs] = useState<Record<string, unknown> | null>(null);
     const [rawInputValues, setRawInputValues] = useState<Record<string, string>>({});
     const [inputError, setInputError] = useState("");
+    const [inputsDismissed, setInputsDismissed] = useState(false);
     const requiredInputsSignature = JSON.stringify(requiredInputs);
     const inputAgentUrl = useRef(agentUrl);
     useEffect(() => {
@@ -471,8 +476,32 @@ export function SolidAgentChat({
             return next;
         });
     }, [agentUrl, requiredInputsSignature]);
-    const shouldPromptForInputs = !externalEmbed && signedIn
-        && requiredInputs.length > 0 && inputs === undefined && collectedInputs === null;
+    const threadUntouched = agent.items.length === 0 && !agent.loadingHistory && !agent.working;
+    // Only a new chat asks, or one whose agent said that an input is missing.
+    const inputsWanted = !externalEmbed && signedIn && requiredInputs.length > 0 && inputs === undefined && collectedInputs === null
+        && (threadUntouched || agent.inputRequests > 0);
+    const canPromptForInputs = inputsWanted && agent.connection === "open" && !resumingSessionId;
+    const shouldPromptForInputs = canPromptForInputs && !inputsDismissed;
+    const askForInputsAgain = () => {
+        if (externalEmbed || inputs !== undefined) return;
+        setCollectedInputs(null);
+        setInputError("");
+        setInputsDismissed(false);
+    };
+    // The admin window keeps this component when the user picks another agent.
+    const askedAgentUrl = useRef(agentUrl);
+    useEffect(() => {
+        if (askedAgentUrl.current === agentUrl) return;
+        askedAgentUrl.current = agentUrl;
+        askForInputsAgain();
+    }, [agentUrl]);
+    // The agent refused to start with what it got: ask again, and put the message back so that it can be sent again.
+    useEffect(() => {
+        if (!agent.inputRequests || externalEmbed || !requiredInputs.length || inputs !== undefined) return;
+        askForInputsAgain();
+        const last = [...agent.items].reverse().find((item) => item.eventType === AgentEventTypes.userMessage);
+        if (typeof last?.eventData?.content === "string") setSeed({ text: last.eventData.content, key: Date.now() });
+    }, [agent.inputRequests]);
     const messageInputs = inputs ?? collectedInputs ?? undefined;
 
     const activeModelInfo = useMemo(() => {
@@ -514,6 +543,8 @@ export function SolidAgentChat({
         }
     }, [activeModelInfo, selectedProvider]);
 
+    // A test has nothing to show without its inputs; a normal chat stays open, and asks again on sending.
+    const cancelInputs = () => { if (windowControls) windowControls.onClose(); else setInputsDismissed(true); };
     const submitRequiredInputs = (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         const result = parseInputValues(requiredInputs, rawInputValues);
@@ -861,10 +892,7 @@ export function SolidAgentChat({
             });
             setShowHistory(false);
             onInputsLocked?.(false);
-            if (!externalEmbed && requiredInputs.length && inputs === undefined) {
-                setCollectedInputs(null);
-                setInputError("");
-            }
+            askForInputsAgain();
         } catch (err) {
             console.error("Failed to switch provider:", err);
         } finally {
@@ -902,10 +930,7 @@ export function SolidAgentChat({
         setShowHistory(false);
         setShowProviderMenu(false);
         onInputsLocked?.(false);
-        if (!externalEmbed && requiredInputs.length && inputs === undefined) {
-            setCollectedInputs(null);
-            setInputError("");
-        }
+        askForInputsAgain();
     };
 
     const getProviderBadgeLabel = useCallback((providerId?: string) => {
@@ -926,6 +951,7 @@ export function SolidAgentChat({
 
         const isRunning = session.status === "running" || (session as any).is_running === true;
         setResumingSessionId(session.session_id);
+        askForInputsAgain(); // what was chosen for the chat before does not belong to this one
         dispatch(agentThreadReset({ loadingHistory: true, historySessionId: session.session_id, working: isRunning }));
         setShowHistory(false);
         setHistorySearchQuery("");
@@ -1035,12 +1061,13 @@ export function SolidAgentChat({
         setShowHistory(false);
         if (newSession) {
             runtime.newChat();
+            askForInputsAgain();
             onInputsLocked?.(false);
         }
         if (autoSend) {
             // Never swallow a failed auto-sent prompt: the runtime has already told the host (messageFailed); here the
             // tester sees the failure in the thread and gets the prompt back in the composer to send it again.
-            runtime.sendMessage(prompt, { ...inputContext, ...(context ?? {}) }, [], messageInputs, beforeSend, "prefill")
+            runtime.sendMessage(prompt, { ...inputContext, ...(context ?? {}) }, [], newSession ? inputs : messageInputs, beforeSend, "prefill")
                 .catch((error) => {
                     onInputsLocked?.(false);
                     runtime.showSendFailure(`The prompt could not be sent: ${error instanceof Error && error.message ? error.message : "unknown error"}. It is back in the message box so you can send it again.`);
@@ -1056,11 +1083,10 @@ export function SolidAgentChat({
     const initialPromptSentRef = useRef<string | null>(null);
     const initialPromptKey = initialPrompt?.key;
     const initialPromptText = initialPrompt?.text;
-    const threadUntouched = agent.items.length === 0 && !agent.loadingHistory && !agent.working;
     useEffect(() => {
         if (!runtime || initialSessionId || !initialPromptKey || !initialPromptText?.trim()) return;
         // Wait for sign-in (and any required inputs) so the prompt never goes out unauthenticated.
-        if (!signedIn || shouldPromptForInputs || agent.connection === "blocked") return;
+        if (!signedIn || inputsWanted || agent.connection === "blocked") return;
         if (initialPromptSentRef.current === initialPromptKey || isInitialPromptConsumed(initialPromptKey)) return;
         initialPromptSentRef.current = initialPromptKey;
         markInitialPromptConsumed(initialPromptKey);
@@ -1074,7 +1100,7 @@ export function SolidAgentChat({
             lockInputs?.(false);
             setSeed({ text: initialPromptText, key: Date.now() });
         });
-    }, [runtime, initialSessionId, initialPromptKey, initialPromptText, signedIn, shouldPromptForInputs, agent.connection, threadUntouched]);
+    }, [runtime, initialSessionId, initialPromptKey, initialPromptText, signedIn, inputsWanted, agent.connection, threadUntouched]);
 
     // A new initialSessionId after mount (e.g. the page learned the record's stored session) resumes it in place.
     const mountedSessionIdRef = useRef(initialSessionId);
@@ -1287,10 +1313,11 @@ export function SolidAgentChat({
     const setMode = (mode: AgentMode) => dispatch(agentModeChanged(mode));
     const send = useCallback(async (text: string) => {
         if (!text.trim() || !runtime) return;
+        if (canPromptForInputs) { setInputsDismissed(false); return; }
         onInputsLocked?.(true);
         try { return await runtime.sendMessage(text, inputContext, [], messageInputs, beforeSend, "widget"); }
         catch (error) { onInputsLocked?.(false); throw error; }
-    }, [runtime, inputContext, messageInputs, beforeSend, onInputsLocked]);
+    }, [runtime, inputContext, messageInputs, beforeSend, onInputsLocked, canPromptForInputs]);
     const sendWithAttachments = useCallback(
         async (text: string, attachments: AgentAttachment[], onAttachmentUploadChange: (uploading: boolean) => void) => {
             if ((!text.trim() && !attachments.length) || !runtime) return;
@@ -1298,6 +1325,10 @@ export function SolidAgentChat({
                 const answer = humanReviewText(review, text);
                 runtime.respondToReview(answer.choice, answer.text);
                 return;
+            }
+            if (canPromptForInputs) {
+                setInputsDismissed(false);
+                throw new Error("Answer the agent's questions first, then send your message.");
             }
             onInputsLocked?.(true);
             try {
@@ -1307,7 +1338,7 @@ export function SolidAgentChat({
             }
             catch (error) { onInputsLocked?.(false); throw error; }
         },
-        [runtime, inputContext, messageInputs, beforeSend, onInputsLocked, review],
+        [runtime, inputContext, messageInputs, beforeSend, onInputsLocked, review, canPromptForInputs],
     );
     useEffect(() => {
         const onEmbedCommand = (event: Event) => {
@@ -1587,17 +1618,17 @@ export function SolidAgentChat({
                 : undefined}>
             {shouldPromptForInputs && !showConnectionBlocker && <SolidDialog
                 open
-                dismissible={!!windowControls}
-                onOpenChange={(open) => { if (!open) windowControls?.onClose(); }}
+                dismissible
+                onOpenChange={(open) => { if (!open) cancelInputs(); }}
                 className={styles.inputDialog}
                 overlayClassName={styles.inputDialogOverlay}
-                header="Set up this test run"
+                header={windowControls ? "Set up this test run" : `Start a chat with ${title}`}
                 ariaLabel={`Enter inputs for ${title}`}
                 style={{ width: "min(34rem, 94vw)" }}
             >
                 <SolidDialogBody className={styles.inputDialogBody}>
                     <form className={styles.inputForm} autoComplete="off" onSubmit={submitRequiredInputs}>
-                        <p>Sign-in is complete. Enter the values this agent needs before starting the conversation. All inputs are required unless explicitly marked optional.</p>
+                        <p>This agent needs the following before it starts. Everything is required unless it is marked optional.</p>
                         <div className={styles.inputFields}>
                             {requiredInputs.map((field, index) => {
                                 const id = `solid-agent-test-input-${index}`;
@@ -1610,8 +1641,10 @@ export function SolidAgentChat({
                                     : field.dataType === "datetime" ? "datetime-local"
                                         : field.dataType === "date" ? "date" : "text";
                                 return <label className={styles.inputField} htmlFor={id} key={`${field.name}-${index}`}>
-                                    <span>{field.name}<small>{field.description || field.dataType}{field.optional ? " · optional" : ""}</small></span>
-                                    {field.dataType === "boolean" ? (
+                                    <span>{field.name}<small>{field.description || (field.dataType === CONNECTION_INPUT ? "External connection" : field.dataType)}{field.optional ? " · optional" : ""}</small></span>
+                                    {field.dataType === CONNECTION_INPUT ? (
+                                        <AgentConnectionInput id={id} field={field} value={value} onChange={update} />
+                                    ) : field.dataType === "boolean" ? (
                                         <select id={id} autoComplete="off" value={value} onChange={(event) => update(event.target.value)}>
                                             <option value="">Choose a value</option><option value="true">True</option><option value="false">False</option>
                                         </select>
@@ -1626,8 +1659,8 @@ export function SolidAgentChat({
                         </div>
                         {inputError && <p className={styles.inputError} role="alert">{inputError}</p>}
                         <div className={styles.inputActions}>
-                            {windowControls && <SolidButton type="button" variant="secondary" onClick={() => windowControls.onClose()}>Cancel</SolidButton>}
-                            <SolidButton type="submit">Start test</SolidButton>
+                            <SolidButton type="button" variant="secondary" onClick={cancelInputs}>Cancel</SolidButton>
+                            <SolidButton type="submit">{windowControls ? "Start test" : "Start chat"}</SolidButton>
                         </div>
                     </form>
                 </SolidDialogBody>
@@ -1781,13 +1814,18 @@ export function SolidAgentChat({
                                 <Maximize2 size={15} />
                             </button>
                         )}
-                        <button type="button" className={styles.iconBtn} title={windowControls ? "Close test agent" : "Minimize (Esc)"} aria-label={windowControls ? "Close test agent" : "Minimize"} onClick={() => windowControls ? windowControls.onClose() : setMode("bubble")}>
+                        <button type="button" className={styles.iconBtn} title={windowControls ? "Close chat" : "Minimize (Esc)"} aria-label={windowControls ? "Close chat" : "Minimize"} onClick={() => windowControls ? windowControls.onClose() : setMode("bubble")}>
                             {windowControls || windowMode !== "compact" ? <X size={16} /> : <Minus size={16} />}
                         </button>
                     </>
                 )}
             </div>
 
+            {signedIn && agent.connections.length > 0 && <div className={styles.chatConnections} aria-label="Connections of this chat">
+                {agent.connections.map((connection) => <span key={connection.input} title={`${connection.input}: chosen when this chat started`}>
+                    <Link2 size={12} aria-hidden="true" />{connection.name}{connection.externalAccountName ? ` · ${connection.externalAccountName}` : ""}
+                </span>)}
+            </div>}
             {signedIn && review && <div className={styles.reviewStatus} role="status">
                 {review.kind === "approval" ? "Approval required" : review.kind === "browser_control" ? "The agent is waiting for you in the browser" : "Waiting for your input"}
             </div>}
