@@ -6,7 +6,7 @@ import { SolidAgentMarkdown } from "../../../../../components/core/solid-agent/S
 import { displayNameOf } from "./displayName";
 import { estimatedTokens, insertReference, slashQuery } from "./agentEditorData";
 import { isAdminRole } from "./agentHubData";
-import { countLabel, groupLabel, toolStatusPresentation, type GroupProblem, type PickerGroup, type ToolGroupRecord } from "./toolsHubData";
+import { groupLabel, toolStatusPresentation, type GroupProblem, type PickerGroup, type ToolGroupRecord } from "./toolsHubData";
 import { ConnectionField } from "./ConnectionField";
 import { CONNECTION_INPUT, connectionSettings, settingKey, type ConnectionInputProperties } from "./connectionInputs";
 import { EditorSelect, EmptyState, Reveal, Segmented, SkeletonRows } from "./EditorKit";
@@ -223,26 +223,15 @@ function ConnectionInputFields({ input, settings, onChange }: { input: AgentInpu
 }
 
 /** Tells what a tool group still needs before this agent can use its tools. */
-export function GroupProblemNotices({ problems, availableSecretKeys, onLink, onConfigure, manageUrl }: {
-  problems: GroupProblem[]; availableSecretKeys: string[]; onLink: (secretKeys: string[]) => void; onConfigure: (group: ToolGroupRecord) => void; manageUrl: string;
-}) {
-  const keyList = (keys: string[]) => keys.map((key, index) => <React.Fragment key={key}>{index > 0 && ", "}<span className="agent-ed__mono-name">{key}</span></React.Fragment>);
-  return <>{problems.map(({ group, missingSecrets, needsSetup, needsConnections }) => {
-    const linkable = missingSecrets.filter((key) => availableSecretKeys.includes(key));
-    const unavailable = missingSecrets.filter((key) => !availableSecretKeys.includes(key));
-    const name = groupLabel(group);
-    return <div className="agent-ed__callout agent-ed__callout--titled is-warn" role="status" key={group.id}><KeyRound size={14} aria-hidden="true" />
-      <div className="agent-ed__row-copy">
-        <span className="agent-ed__callout-title">{missingSecrets.length ? `${name} needs ${countLabel(missingSecrets.length, "secret")} this agent cannot use yet` : needsSetup ? `${name} is not set up yet` : `${name} has no connection`}</span>
-        {linkable.length > 0 && <span>Link {keyList(linkable)} to use its tools. All tools of this agent can then read {linkable.length === 1 ? "it" : "them"}.</span>}
-        {unavailable.length > 0 && <span>{keyList(unavailable)} cannot be linked. Check that {unavailable.length === 1 ? "it exists" : "they exist"} in <a href={manageUrl} target="_blank" rel="noopener noreferrer">Secrets</a>.</span>}
-        {needsSetup && <span>Fill in and save the settings of the tool group, or its tools may fail.</span>}
-        {!needsSetup && needsConnections.length > 0 && <span>Choose a shared connection in the configuration of the tool group, or add an input of type Connection to this agent so that users pick one.</span>}
-      </div>
-      {linkable.length > 0 && <button type="button" className="agent-hub__btn agent-hub__btn--sm" onClick={() => onLink(linkable)}>Link {linkable.length === 1 ? "secret" : `${linkable.length} secrets`}</button>}
-      {(needsSetup || needsConnections.length > 0) && <button type="button" className="agent-hub__btn agent-hub__btn--sm" aria-haspopup="dialog" onClick={() => onConfigure(group)}>Configuration</button>}
-    </div>;
-  })}</>;
+export function GroupProblemNotices({ problems, onConfigure }: { problems: GroupProblem[]; onConfigure: (group: ToolGroupRecord) => void }) {
+  return <>{problems.map(({ group, needsSetup }) => <div className="agent-ed__callout agent-ed__callout--titled is-warn" role="status" key={group.id}><KeyRound size={14} aria-hidden="true" />
+    <div className="agent-ed__row-copy">
+      <span className="agent-ed__callout-title">{groupLabel(group)} {needsSetup ? "is not set up yet" : "has no connection"}</span>
+      <span>{needsSetup ? "Fill in and save the settings of the tool group, or its tools may fail."
+        : "Choose a shared connection in the configuration of the tool group, or add an input of type Connection to this agent so that users pick one."}</span>
+    </div>
+    <button type="button" className="agent-hub__btn agent-hub__btn--sm" aria-haspopup="dialog" onClick={() => onConfigure(group)}>Configuration</button>
+  </div>)}</>;
 }
 
 /** Linked tools or skills: one row each, with the setting that belongs to the link. Tools sit under their tool group. */
@@ -314,13 +303,11 @@ function GroupCheckbox({ checked, some, label, onChange }: { checked: boolean; s
   return <input ref={ref} type="checkbox" checked={checked} aria-label={label} onChange={onChange} />;
 }
 
-/** Library picker used for tools, skills, roles and secrets. With `groupInfo`, rows sit under their group and a group can be picked as a whole. */
-export function AddItemsDialog({ title, meta, noun, options, linkedIds, groupOf, groupInfo, nameOf = itemLabel, codeOf, verb = "Add", createUrl, onRefresh, onClose, onConfirm }: {
+/** Library picker used for tools, skills and roles. With `groupInfo`, rows sit under their group and a group can be picked as a whole. */
+export function AddItemsDialog({ title, meta, noun, options, linkedIds, groupOf, groupInfo, nameOf = itemLabel, createUrl, onRefresh, onClose, onConfirm }: {
   title: string; meta: string; noun: string; options: EditorItem[]; linkedIds: number[]; groupOf: (item: EditorItem) => string; groupInfo?: (key: string) => PickerGroup; 
   /** What to call an item. Tools and skills have a display name. */
   nameOf?: (item: EditorItem) => string;
-  /** The identifier behind a readable name, such as a secret's key. Shown only when it differs from the name. */
-  codeOf?: (item: EditorItem) => string; verb?: "Add" | "Link";
   createUrl?: string; onRefresh?: () => void; onClose: () => void; onConfirm: (ids: number[]) => void;
 }) {
   const [search, setSearch] = React.useState("");
@@ -343,7 +330,6 @@ export function AddItemsDialog({ title, meta, noun, options, linkedIds, groupOf,
   };
   const row = (item: EditorItem) => {
     const name = nameOf(item);
-    const code = codeOf?.(item) ?? "";
     // Many records repeat their name as the description.
     const description = item.description?.trim().toLowerCase() === name.toLowerCase() ? "" : item.description?.trim();
     const tag = groupInfo ? (item.status && item.status !== "active" ? toolStatusPresentation(item.status).label : "") : groupOf(item);
@@ -351,10 +337,9 @@ export function AddItemsDialog({ title, meta, noun, options, linkedIds, groupOf,
       <input type="checkbox" checked={picked.includes(item.id)} onChange={() => toggle(item.id)} />
       {item.iconName && <span className="agent-hub__icon-tile agent-hub__icon-tile--sm"><SolidMaterialSymbol name={item.iconName} size={16} aria-hidden="true" /></span>}
       <span className="agent-ed__row-copy">
-        <span title={item.name} className={code === name ? "agent-ed__mono-name" : "agent-ed__name"}>{name}</span>
+        <span title={item.name} className="agent-ed__name">{name}</span>
         {description && <span className="agent-hub__hint agent-ed__clip" title={description}>{description}</span>}
       </span>
-      {code && code !== name && <span className="agent-hub__mono agent-ed__library-code" title={code}>{code}</span>}
       {tag && <span className="agent-hub__tag">{tag}</span>}
     </label>;
   };
@@ -376,7 +361,6 @@ export function AddItemsDialog({ title, meta, noun, options, linkedIds, groupOf,
     </section>;
   };
   const canCreate = Boolean(createUrl && typed) && !options.some((item) => [nameOf(item), item.name].some((name) => name?.toLowerCase() === query));
-  const added = verb === "Link" ? "linked" : "added";
   const count = `${picked.length} ${noun}${picked.length === 1 ? "" : "s"}`;
   return <SolidDialog
     open onOpenChange={(open) => { if (!open) onClose(); }} showHeader={false} ariaLabel={title}
@@ -404,7 +388,7 @@ export function AddItemsDialog({ title, meta, noun, options, linkedIds, groupOf,
             {groupInfo ? groups.map(groupSection) : visible.length > 0 && <div className="agent-ed__library-card">{visible.map(row)}</div>}
             {!visible.length && !canCreate &&
               <p className="agent-ed__library-none">
-                {query ? `No ${noun}s match "${typed}".` : options.length ? `Every ${noun} is already ${added}.` : `No ${noun}s yet.`}
+                {query ? `No ${noun}s match "${typed}".` : options.length ? `Every ${noun} is already added.` : `No ${noun}s yet.`}
               </p>}
             {canCreate && <a className="agent-ed__library-create" href={`${createUrl}?name=${encodeURIComponent(typed)}`} target="_blank" rel="noopener noreferrer"><Plus size={15} />Create a new {noun} "{typed}"<ExternalLink size={13} /></a>}
           </div>
@@ -413,14 +397,14 @@ export function AddItemsDialog({ title, meta, noun, options, linkedIds, groupOf,
       <footer className="agent-ed__library-foot">
         <span className="agent-hub__meta">
           <b>{picked.length ? `${count} selected` : `No ${noun}s selected`}</b>
-          {linkedIds.length > 0 && ` · ${linkedIds.length} already ${added}`}
+          {linkedIds.length > 0 && ` · ${linkedIds.length} already added`}
         </span>
         <span className="agent-hub__row"><button type="button" className="agent-hub__btn agent-hub__btn--ghost agent-hub__btn--sm" onClick={onClose}>Cancel</button>
           <button
             type="button" className="agent-hub__btn agent-hub__btn--primary agent-hub__btn--sm" disabled={!picked.length}
             onClick={() => { onConfirm(picked); onClose(); }}
           >
-            {picked.length ? `${verb} ${count}` : `${verb} ${noun}s`}
+            {picked.length ? `Add ${count}` : `Add ${noun}s`}
           </button>
         </span>
       </footer>
@@ -437,22 +421,6 @@ export function AccessPanel({ roles, onAdd, onRemove, agentName }: { roles: Edit
       {isAdminRole(role) ? <span className="agent-hub__hint">Always included</span>
         : <button type="button" className="agent-ed__icon-btn" aria-label={`Remove ${itemLabel(role)}`} title="Remove" onClick={() => onRemove(role.id)}><X size={14} /></button>}</div>)}</div>
       : <EmptyState icon={<Users size={20} />} title="No roles yet" action={<button type="button" className="agent-hub__btn" aria-haspopup="dialog" onClick={onAdd}><Plus size={14} />Add role</button>}>Add a role so the people in it can use this agent.</EmptyState>}
-  </>;
-}
-
-export function SecretsPanel({ secrets, envNameOf, onAdd, onEditName, onRemove, error, manageUrl }: {
-  secrets: EditorItem[]; envNameOf: (id: number) => string; onAdd: () => void; onEditName: (item: EditorItem) => void; onRemove: (id: number) => void; error?: string; manageUrl: string;
-}) {
-  return <>
-    <SectionHead title="Secrets" meta={<>Keys and passwords the agent's tools may use. Values stay hidden; change them in <a href={manageUrl} target="_blank" rel="noopener noreferrer">Secrets</a>.</>}>
-      {secrets.length > 0 && <button type="button" className="agent-hub__btn agent-hub__btn--sm" aria-haspopup="dialog" onClick={onAdd}><Plus size={13} />Link secret</button>}</SectionHead>
-    {secrets.length ? <div className="agent-hub__card agent-ed__rows">{secrets.map((secret) => { const label = String(secret.displayName ?? secret.name ?? secret.key ?? ""); const envName = envNameOf(secret.id) || label; return <div className="agent-ed__row" key={secret.id}>
-      <span className="agent-hub__icon-tile agent-hub__icon-tile--sm"><KeyRound size={14} /></span>
-      <div className="agent-ed__row-copy"><span className="agent-ed__mono-name">{envName}</span><span className="agent-hub__hint">From {label}</span></div>
-      <span className="agent-ed__row-actions"><button type="button" className="agent-ed__icon-btn" aria-label={`Edit environment variable name for ${label}`} title="Edit variable name" onClick={() => onEditName(secret)}><Pencil size={14} /></button>
-        <button type="button" className="agent-ed__icon-btn" aria-label={`Unlink ${label}`} title="Unlink" onClick={() => onRemove(secret.id)}><X size={14} /></button></span></div>; })}
-    </div> : <EmptyState icon={<KeyRound size={20} />} title="No secrets linked" action={<button type="button" className="agent-hub__btn" aria-haspopup="dialog" onClick={onAdd}><Plus size={14} />Link secret</button>}>Link one when a tool needs a key or password.</EmptyState>}
-    {error && <span className="agent-ed__error" role="alert">{error}</span>}
   </>;
 }
 

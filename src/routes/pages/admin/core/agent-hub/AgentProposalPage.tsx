@@ -22,7 +22,6 @@ import {
   summarizeSystemPrompt,
 } from "./agentHubData";
 import { SKILL_NEW_PATH } from "./skillsHubData";
-import { LinkedSecretsNote } from "./agentSecretLinks";
 import { displayNameOf } from "./displayName";
 import { FRESH } from "./freshOnOpen";
 import "./agentHub.css";
@@ -356,8 +355,6 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
   const [adding, setAdding] = React.useState<LinkKind | null>(null);
   const [busyLinks, setBusyLinks] = React.useState<string[]>([]);
   const [linking, setLinking] = React.useState(false);
-  /** Keys of the secrets that came along with tools added here. */
-  const [linkedSecretKeys, setLinkedSecretKeys] = React.useState<string[]>([]);
   const toolLibrary = toolApi.useGetSolidEntitiesQuery(TOOL_LIBRARY_QUERY, { skip: adding !== "tools", ...FRESH });
   const toolGroups = toolGroupApi.useGetSolidEntitiesQuery(TOOL_GROUPS_QUERY, { skip: adding !== "tools", ...FRESH });
   const skillLibrary = skillApi.useGetSolidEntitiesQuery(LIBRARY_QUERY, { skip: adding !== "skills", ...FRESH });
@@ -447,9 +444,8 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
     setLinking(true);
     try {
       for (const id of ids) {
-        const link = recordFrom(await linkKinds[kind].create(id).unwrap());
+        await linkKinds[kind].create(id).unwrap();
         lastChangeAt.current = Date.now();
-        if (kind === "tools") setLinkedSecretKeys((current) => Array.from(new Set([...current, ...(link?.linkedSecrets ?? [])])));
       }
     } catch (error) {
       dispatch(showToast({ severity: "error", summary: `Some ${kind} were not added`, detail: errorMessage(error) }));
@@ -579,7 +575,6 @@ function AgentProposalScreen({ id, onDrafted }: { id: string; onDrafted: (agentI
                   onClick={() => setPanel("proposal-tools")}>View {toolLinks.length - LINK_PREVIEW_LIMIT} more</button>}
                 {editable && <button type="button" className="agent-hub__chip agent-proposal__chip-add" aria-haspopup="dialog" disabled={linking} onClick={() => setAdding("tools")}><Plus size={13} />Add tool</button>}
               </div>
-              <LinkedSecretsNote secretKeys={linkedSecretKeys} onDismiss={() => setLinkedSecretKeys([])} />
             </BlueprintSection>
 
             <BlueprintSection label="Skills" count={skillLinks.length}>

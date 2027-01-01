@@ -202,7 +202,7 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
   const crumbGroup = tool?.toolGroup;
   const needsSetup = Boolean(chosenGroup) && groupSetup(chosenGroup!) === "needs-setup";
   const settings = chosenGroup ? configurationFields(chosenGroup) : [];
-  const secrets = report?.config.requiredSecrets ?? [];
+  const secrets = report?.init.requiredSecrets ?? [];
   const errors = {
     name: !form.name.trim() ? "Give the tool a name." : !NAME_PATTERN.test(form.name.trim()) ? "Use letters, numbers and underscores, and do not start with a number." : "",
     description: form.description.trim() ? "" : "Say what the tool does. Agents read this to decide when to use it.",
@@ -269,7 +269,7 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
     }
   };
 
-  // Publishing runs the configuration and initialization checks on the saved code, then turns the tool on.
+  // Publishing runs the initialization check on the saved code, then turns the tool on.
   const publish = async () => {
     setPreparing(true);
     try {
@@ -348,9 +348,9 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
     setReport(null);
     let result: Report;
     try {
-      result = unwrapReport(await solidPost(`/agent-tool-registry/${tool.id}/check`, { checksum: await checksumOf(source ?? ""), phase: "init" }, { timeout: 60000 }));
+      result = unwrapReport(await solidPost(`/agent-tool-registry/${tool.id}/check`, { checksum: await checksumOf(source ?? "") }, { timeout: 60000 }));
     } catch (error) {
-      result = { config: { status: "failed", message: errorMessage(error) }, init: { status: "skipped", message: "Configuration must pass first." } };
+      result = { init: { status: "failed", message: errorMessage(error) } };
     }
     if (savedSource.current === source) setReport(result);
     setChecking(false);
@@ -362,7 +362,7 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
 
   const blocked = readOnly || working || creatingTag || !agentsKnown;
   const waitHint = working ? "Wait for Ozzy to finish" : undefined;
-  const checksHint = isNew ? "Save the tool first." : dirty ? "Save your changes first. Checks run on the saved code." : "Runs the tool's own configuration and initialization checks. Nothing is published.";
+  const checksHint = isNew ? "Save the tool first." : dirty ? "Save your changes first. Checks run on the saved code." : "Runs the tool's own initialization check. Nothing is published.";
   const checksBlocked = loading || detail.isError || checking || saving || preparing || working;
   // Opens the drawer either way: when the checks cannot run yet, it says why.
   const openChecks = () => { setChecksOpen(true); if (tool && !dirty) void runChecks(); };
@@ -395,7 +395,7 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
     <EditorTabs label="Tool sections" value={tab} onChange={setTab} tabs={[
       { value: "code", label: "Code", icon: <Code size={14} />, problem: Boolean(shownError("sourceCode")) },
       { value: "details", label: "Details", icon: <SlidersHorizontal size={14} />, problem: (["name", "description", "category"] as const).some((key) => shownError(key)) },
-      ...(!hasSecrets ? [] : [{ value: "secrets", label: "Secrets", icon: <KeyRound size={14} />, count: secrets.length || undefined, problem: Boolean(report?.config.missingSecrets?.length) }]),
+      ...(!hasSecrets ? [] : [{ value: "secrets", label: "Secrets", icon: <KeyRound size={14} />, count: secrets.length || undefined, problem: Boolean(report?.init.missingSecrets?.length) }]),
       ...(isNew ? [] : [{ value: "used", label: "Used by", icon: <Bot size={14} />, count: agents.length || undefined }]),
     ]} />
     <div className="agent-ed__actions">
@@ -460,12 +460,12 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
           onMount={(editor) => editor.updateOptions({ padding: { top: 16, bottom: 24 }, hideCursorInOverviewRuler: true })} onChange={(value) => set({ sourceCode: value ?? "" })} /></div>}
         {tab === "secrets" && <div className="agent-ed__body tool-studio__pane">{secrets.length ? <><p className="agent-hub__meta">Secrets this tool asks for. Add their values in Secrets, using the same key.</p>
             <div className="agent-hub__card agent-ed__rows">{secrets.map((name) => {
-              const missing = report?.config.missingSecrets?.includes(name);
+              const missing = report?.init.missingSecrets?.includes(name);
               return <div className="agent-ed__row agent-ed__row--tight" key={name}><KeyRound size={14} aria-hidden="true" /><span className="agent-ed__row-copy agent-hub__mono">{name}</span>
                 <span className={`agent-hub__pill${missing ? " agent-ed__pill--error" : " agent-hub__pill--ok"}`}>{missing ? "Missing" : "Available"}</span></div>;
             })}</div></>
-          : report?.config.status === "passed" ? <EmptyState icon={<KeyRound size={20} />} title="No secrets needed">This tool does not ask for any secrets.</EmptyState>
-          : <EmptyState icon={<KeyRound size={20} />} title={report ? "The check did not pass" : "See which secrets it needs"} action={checksButton}>{report ? report.config.message : checksHint}</EmptyState>}</div>}
+          : report?.init.status === "passed" ? <EmptyState icon={<KeyRound size={20} />} title="No secrets needed">This tool does not ask for any secrets.</EmptyState>
+          : <EmptyState icon={<KeyRound size={20} />} title={report ? "The check did not pass" : "See which secrets it needs"} action={checksButton}>{report ? report.init.message : checksHint}</EmptyState>}</div>}
         {tab === "details" && <div className="agent-ed__body tool-studio__pane">
           <section className="agent-hub__card" aria-label="Profile">
             <CardHead title="Profile" sub="What people see, and what agents read to decide when to use the tool." />
@@ -526,7 +526,7 @@ export function ToolProposalScreen({ id, onDrafted, inGroup }: { id: string; onD
             <div className="agent-hub__row">{!checking && checksButton}
               <button type="button" className="agent-ed__icon-btn" aria-label="Close checks" title="Close checks" onClick={() => setChecksOpen(false)}><X size={15} /></button></div></div>
           <div className="tool-studio__drawer-body" aria-live="polite">{report && !dirty
-            ? <div className="tool-studio__checks"><CheckStep title="Configuration" step={report.config} /><CheckStep title="Initialization" step={report.init} /></div>
+            ? <div className="tool-studio__checks"><CheckStep title="Initialization" step={report.init} /></div>
             : <p className="agent-hub__meta">{checking ? <><Spinner /> Running the checks…</> : checksHint}</p>}</div>
         </section>}
       </section>;

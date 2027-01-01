@@ -238,7 +238,7 @@ export function AgentToolRegistryEditorPage() {
       <AgentHubModuleField className="agent-tool-editor__field" value={module} onChange={(value) => { setModule(value); setFieldErrors((current) => ({ ...current, module: "" })); }} disabled={isReadOnly || isCreating || isSaving} clearable={false} required error={fieldErrors.module} />
       <AgentHubTagsField value={tags} onChange={setTags} module={module} disabled={isReadOnly || isCreating || isSaving} onBusyChange={setCreatingTag} />
       {record?.id && <section className="agent-tool-editor__workflow" aria-labelledby="agent-tool-lifecycle-title">
-        <div className="agent-tool-editor__workflow-head"><div><h2 id="agent-tool-lifecycle-title">Tool lifecycle</h2><p>Configuration and initialization must pass before this tool can be activated.</p></div></div>
+        <div className="agent-tool-editor__workflow-head"><div><h2 id="agent-tool-lifecycle-title">Tool lifecycle</h2><p>Initialization must pass before this tool can be activated.</p></div></div>
         <div className="agent-tool-editor__workflow-stages" aria-label={`Current tool stage: ${(record.status ?? "inactive").replace(/[_-]+/g, " ")}`}>
           {([ ["active", "Active", "Enabled for loading into linked agents."], ["inactive", "Inactive", "Not loaded for linked agents."], ["load_failed", "Load failed", "AgentHub could not load this tool."] ] as const).map(([value, label, description], index) => {
             const currentStatus = record.status ?? "inactive";
@@ -257,7 +257,7 @@ export function AgentToolRegistryEditorPage() {
             </React.Fragment>;
           })}
         </div>
-        {record.status === "load_failed" && <small className="agent-tool-editor__workflow-hint">Fix the source or checksum, then run configuration and initialization checks before retrying activation.</small>}
+        {record.status === "load_failed" && <small className="agent-tool-editor__workflow-hint">Fix the source or checksum, then run the initialization check before retrying activation.</small>}
         <small className="agent-tool-editor__workflow-hint">Activation checks use the saved tool configuration. Restart linked agent processes to apply status changes.</small>
       </section>}
     </fieldset> },
@@ -290,7 +290,7 @@ export function AgentToolRegistryEditorPage() {
         await solidPatch(`/agent-tool-registry/${activationTool.id}`, { status: "active", checksum: activationTool.checksum });
         setAuditRefreshVersion((version) => version + 1);
         void refetch();
-        dispatch(showToast({ severity: "success", summary: "Tool published", detail: "Configuration and initialization checks passed." }));
+        dispatch(showToast({ severity: "success", summary: "Tool published", detail: "Initialization check passed." }));
       }} />}
     {isLoading ? <div className="agent-tool-editor__loading">Loading tool…</div> : record?.id ? (
       <AgentRegistryAuditPanel modelSingularName="agentToolRegistry" recordId={record.id} refreshVersion={auditRefreshVersion} modelUserKey={record.name}>

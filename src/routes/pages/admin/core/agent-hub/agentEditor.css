@@ -161,12 +161,6 @@ textarea.agent-ed__input { height: auto; min-height: 76px; padding: 8px 11px; li
 .agent-ed__setting-title { display: flex; align-items: center; gap: 8px; font-size: 13.5px; line-height: 19px; font-weight: 550; }
 .agent-hub__card[aria-disabled="true"] .agent-ed__setting-title, .agent-hub__card[aria-disabled="true"] .agent-ed__label { color: var(--ah-muted); }
 .agent-ed__setting--boxed { margin-top: 14px; border: 1px solid var(--ah-border); border-radius: 8px; background: var(--ah-subtle); }
-.agent-ed__linked { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 10px 8px 10px 12px; border: 1px solid var(--ah-border); border-radius: 10px; background: var(--ah-card); animation: agent-ed-fade var(--ah-d-2) var(--ah-ease) both; }
-.agent-ed__linked-icon { display: grid; flex: none; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--ah-ok-soft); color: var(--ah-ok); }
-.agent-ed__linked-title { color: var(--ah-text); font-size: 13px; line-height: 18px; font-weight: 600; }
-.agent-ed__linked-keys { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
-.agent-ed__linked > .agent-ed__row-copy { flex-basis: 190px; }
-.agent-hub .agent-ed__linked-key { display: inline-block; overflow: hidden; line-height: 18px; max-width: 240px; font-family: var(--ah-mono); text-overflow: ellipsis; white-space: nowrap; }
 .agent-ed__callout { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--ah-border); border-radius: 8px; background: var(--ah-subtle); color: var(--ah-muted); font-size: 12.5px; line-height: 18px; }
 .agent-ed__callout b { color: var(--ah-text); font-weight: 600; }
 .agent-ed__callout.is-warn { border-color: var(--ah-warn-line); background: var(--ah-warn-soft); color: var(--ah-warn); }
@@ -382,7 +376,6 @@ textarea.agent-ed__input { height: auto; min-height: 76px; padding: 8px 11px; li
 .agent-ed__library-item.is-picked { background: var(--ah-accent-soft); }
 .agent-ed__library-item input, .agent-ed__library-group-head input { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--ah-accent); }
 .agent-ed__library-item:has(input:focus-visible), .agent-ed__library-group-head:has(input:focus-visible) { box-shadow: inset 0 0 0 2px var(--ah-accent); }
-.agent-ed__library-code { flex: none; overflow: hidden; max-width: 45%; color: var(--ah-muted); text-overflow: ellipsis; white-space: nowrap; }
 .agent-ed__library-group-head { background: var(--ah-subtle); }
 .agent-ed__library-group-head > .agent-hub__hint { flex: none; }
 .agent-ed__library-group-head ~ .agent-ed__library-item { padding-left: 40px; }

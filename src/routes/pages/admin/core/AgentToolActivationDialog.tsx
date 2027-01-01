@@ -1,17 +1,17 @@
 import React from "react";
-import { CircleAlert, CircleCheck, CircleDashed, CircleMinus, CircleX } from "lucide-react";
+import { CircleAlert, CircleCheck, CircleX } from "lucide-react";
 import { solidPatch, solidPost } from "../../../../http/solidHttp";
 import { EditorModal, Spinner } from "./agent-hub/EditorKit";
 
 type Step = {
-  status: "waiting" | "running" | "passed" | "failed" | "skipped";
+  status: "running" | "passed" | "failed";
   message: string;
   requiredSecrets?: string[];
   missingSecrets?: string[];
 };
-export type Report = { toolId?: number; checksum?: string; config: Step; init: Step };
-/** How far publishing got. `publishError` is set when the checks passed and publishing itself failed. */
-export type PublishFailure = { config: Step; init: Step; publishError?: string };
+export type Report = { toolId?: number; checksum?: string; init: Step };
+/** How far publishing got. `publishError` is set when the check passed and publishing itself failed. */
+export type PublishFailure = { init: Step; publishError?: string };
 type Props = {
   open: boolean;
   /** A publish that already failed: the dialog shows it, and checks again only when asked. */
@@ -25,12 +25,12 @@ type Props = {
   onFailed?: (reason: string) => void;
 };
 
-const SKIPPED: Step = { status: "skipped", message: "Runs once the configuration check passes." };
+const STARTING: Step = { status: "running", message: "Starting the tool once to see that it works." };
 
 export function unwrapReport(response: any): Report {
   let value = response?.data;
   for (let depth = 0; depth < 5 && value; depth += 1) {
-    if (value.config && value.init) return value as Report;
+    if (value.init) return value as Report;
     value = value.data;
   }
   throw new Error("The server returned an invalid tool check result.");
@@ -42,31 +42,30 @@ export function errorMessage(error: any): string {
   return Array.isArray(message) ? message.join(" ") : typeof message === "string" ? message : "Checks failed. Please retry.";
 }
 
-export function failureReason({ config, init, publishError }: PublishFailure): string {
-  if (config.status !== "passed") return config.missingSecrets?.length ? `${config.message} Missing: ${config.missingSecrets.join(", ")}.` : config.message;
+export function failureReason({ init, publishError }: PublishFailure): string {
+  if (init.missingSecrets?.length) return `${init.message} Missing: ${init.missingSecrets.join(", ")}.`;
   return init.status !== "passed" ? init.message : publishError ?? "";
 }
 
-/** Runs a tool's checks and publishes it, without a dialog. Returns what failed, or nothing once it is published. */
+/** Runs a tool's check and publishes it, without a dialog. Returns what failed, or nothing once it is published. */
 export async function checkAndPublishTool(toolId: number, checksum: string): Promise<PublishFailure | undefined> {
   let report: Report;
   try {
-    // The init phase checks the configuration first, so one request covers both.
-    report = unwrapReport(await solidPost(`/agent-tool-registry/${toolId}/check`, { checksum, phase: "init" }, { timeout: 60000 }));
+    report = unwrapReport(await solidPost(`/agent-tool-registry/${toolId}/check`, { checksum }, { timeout: 60000 }));
   } catch (error) {
-    return { config: { status: "failed", message: errorMessage(error) }, init: SKIPPED };
+    return { init: { status: "failed", message: errorMessage(error) } };
   }
-  const { config, init } = report;
-  if (config.status !== "passed" || init.status !== "passed") return { config, init };
+  const { init } = report;
+  if (init.status !== "passed") return { init };
   try {
     await solidPatch(`/agent-tool-registry/${toolId}`, { status: "active", checksum });
   } catch (error) {
-    return { config, init, publishError: errorMessage(error) };
+    return { init, publishError: errorMessage(error) };
   }
 }
 
-const STEP_LABELS: Record<Step["status"], string> = { waiting: "Waiting", running: "Checking", passed: "Passed", failed: "Failed", skipped: "Not run" };
-const STEP_ICONS = { waiting: CircleDashed, passed: CircleCheck, failed: CircleX, skipped: CircleMinus };
+const STEP_LABELS: Record<Step["status"], string> = { running: "Checking", passed: "Passed", failed: "Failed" };
+const STEP_ICONS = { passed: CircleCheck, failed: CircleX };
 
 export function CheckStep({ title, step }: { title: string; step: Step }) {
   const label = STEP_LABELS[step.status];
@@ -90,8 +89,7 @@ export function CheckStep({ title, step }: { title: string; step: Step }) {
 }
 
 export function AgentToolActivationDialog({ open, failure, toolId, checksum, toolName, onOpenChange, onActivated, onFailed }: Props) {
-  const [config, setConfig] = React.useState<Step>(failure?.config ?? { status: "running", message: "Checking the configuration and its secrets." });
-  const [init, setInit] = React.useState<Step>(failure?.init ?? { status: "waiting", message: SKIPPED.message });
+  const [init, setInit] = React.useState<Step>(failure?.init ?? STARTING);
   const [busy, setBusy] = React.useState(!failure);
   const [activated, setActivated] = React.useState(false);
   const [activationError, setActivationError] = React.useState(failure?.publishError ?? "");
@@ -105,51 +103,34 @@ export function AgentToolActivationDialog({ open, failure, toolId, checksum, too
     const controller = new AbortController();
     let cancelled = false;
     const fail = (result: PublishFailure) => {
-      setConfig(result.config);
       setInit(result.init);
       setActivationError(result.publishError ?? "");
       callbacks.current.onFailed?.(failureReason(result));
     };
     const run = async () => {
-      let passedConfig: Step | undefined;
-      let passedInit: Step | undefined;
+      let passed: Report | undefined;
       setBusy(true);
       setActivated(false);
       setActivationError("");
-      setConfig({ status: "running", message: "Checking the configuration and its secrets." });
-      setInit({ status: "waiting", message: SKIPPED.message });
+      setInit(STARTING);
       try {
         const requestOptions = { signal: controller.signal, timeout: 60000 };
-        const checkUrl = `/agent-tool-registry/${toolId}/check`;
-        const configuration = unwrapReport(await solidPost(checkUrl, { checksum, phase: "config" }, requestOptions));
-        if (configuration.toolId !== toolId || configuration.checksum !== checksum) throw new Error("The server checked a different tool version.");
+        const report = unwrapReport(await solidPost(`/agent-tool-registry/${toolId}/check`, { checksum }, requestOptions));
+        if (report.toolId !== toolId || report.checksum !== checksum) throw new Error("The server checked a different tool version.");
         if (cancelled) return;
-        if (configuration.config.status !== "passed") {
-          fail({ config: configuration.config, init: SKIPPED });
+        if (report.init.status !== "passed") {
+          fail(report);
           return;
         }
-        passedConfig = configuration.config;
-        setConfig(passedConfig);
-        setInit({ status: "running", message: "Starting the tool once to see that it works." });
-        const initialization = unwrapReport(await solidPost(checkUrl, { checksum, phase: "init" }, requestOptions));
-        if (initialization.toolId !== toolId || initialization.checksum !== checksum) throw new Error("The server checked a different tool version.");
-        if (cancelled) return;
-        if (initialization.config.status !== "passed" || initialization.init.status !== "passed") {
-          fail(initialization);
-          return;
-        }
-        passedInit = initialization.init;
-        setConfig(initialization.config);
-        setInit(passedInit);
+        passed = report;
+        setInit(report.init);
         await callbacks.current.onActivated();
         if (cancelled) return;
         setActivated(true);
       } catch (error) {
         if (cancelled) return;
-        const failed: Step = { status: "failed", message: errorMessage(error) };
-        if (!passedConfig) fail({ config: failed, init: SKIPPED });
-        else if (!passedInit) fail({ config: passedConfig, init: failed });
-        else fail({ config: passedConfig, init: passedInit, publishError: failed.message });
+        const message = errorMessage(error);
+        fail(passed ? { init: passed.init, publishError: message } : { init: { status: "failed", message } });
       } finally {
         if (!cancelled) setBusy(false);
       }
@@ -171,13 +152,12 @@ export function AgentToolActivationDialog({ open, failure, toolId, checksum, too
         {busy ? "Checking…" : "Try again"}
       </button></>}>
     <div className="tool-check-list" aria-live="polite" aria-busy={busy}>
-      <CheckStep title="Configuration" step={config} />
       <CheckStep title="Initialization" step={init} />
     </div>
     {activationError && !busy &&
       <div className="agent-ed__callout is-err tool-check-note" role="alert">
         <CircleAlert size={15} aria-hidden="true" />
-        <span>The checks passed, but the tool could not be published. {activationError}</span>
+        <span>The check passed, but the tool could not be published. {activationError}</span>
       </div>}
     {activated && <p className="agent-ed__modal-text tool-check-note" role="status">Restart the processes of agents that use this tool to apply the change.</p>}
   </EditorModal>;

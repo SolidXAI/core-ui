@@ -5,7 +5,7 @@ import { registerHooks } from "node:module";
 
 // The app's bundler adds file extensions; plain Node needs them added here.
 registerHooks({ resolve: (name, context, next) => next(name === "./displayName" ? `${name}.ts` : name, context) });
-const { agentGroupProblems, checksumOf, envVarNameFor, groupImages, toolsToAdd, groupNameFrom, groupSecretsToLink, groupSetup, groupToolPath, groupSource, isBuiltInGroup, isPlannedGroup, isPlannedTool, toolStatusPresentation, filtersRelations, hubGroupsQuery, looseToolsQuery, missingSettings, recordFrom, sortedByName, toolGroupIdFromPath, toolDeleteSummary, toolGroupPicker, toolIdFromProposalPath } = await import("../src/routes/pages/admin/core/agent-hub/toolsHubData.ts");
+const { agentGroupProblems, checksumOf, groupImages, toolsToAdd, groupNameFrom, groupSetup, groupToolPath, groupSource, isBuiltInGroup, isPlannedGroup, isPlannedTool, toolStatusPresentation, filtersRelations, hubGroupsQuery, looseToolsQuery, missingSettings, recordFrom, sortedByName, toolGroupIdFromPath, toolDeleteSummary, toolGroupPicker, toolIdFromProposalPath } = await import("../src/routes/pages/admin/core/agent-hub/toolsHubData.ts");
 
 describe("tools hub data helpers", () => {
     it("calls a group curated when all its tools are built in", () => {
@@ -111,22 +111,12 @@ describe("tools hub data helpers", () => {
         assert.equal(missingSettings({ configurationSchema: schema, configurationValues: { authType: "oauth" } }).length, 0);
     });
 
-    it("finds the group secrets an agent cannot use yet", () => {
-        const jira = {
-            id: 5, name: "jira", configured: true, tools: [{ id: 51 }, { id: 52 }],
-            configurationSchema: JSON.stringify([{ name: "token", type: "secret", required: true }, { name: "note", type: "shortText" }]),
-            configurationValues: JSON.stringify({ token: "$JIRA_TOKEN", note: "$5 plan" }),
-        };
-        const summary = (...args: Parameters<typeof agentGroupProblems>) =>
-            agentGroupProblems(...args).map(({ toolIds, missingSecrets, needsSetup }) => ({ toolIds, missingSecrets, needsSetup }));
-        assert.deepEqual(summary([jira], [52, 99], []), [{ toolIds: [52], missingSecrets: ["JIRA_TOKEN"], needsSetup: false }]);
-        assert.deepEqual(summary([jira], [52], ["JIRA_TOKEN"]), []);
-        assert.deepEqual(summary([jira], [99], []), []);
-        assert.deepEqual(summary([{ ...jira, configured: false, configurationValues: null }], [51], []), [{ toolIds: [51], missingSecrets: [], needsSetup: true }]);
-    });
-
-    it("turns a secret key into a valid variable name", () => {
-        assert.deepEqual(["JIRA_TOKEN", "jira-token", "smtp.password", "2fa"].map(envVarNameFor), ["JIRA_TOKEN", "jira_token", "smtp_password", "_2fa"]);
+    it("finds the groups an agent uses that are not set up", () => {
+        const jira = { id: 5, name: "jira", configured: true, tools: [{ id: 51 }, { id: 52 }], configurationSchema: JSON.stringify([{ name: "token", type: "secret", required: true }]) };
+        const summary = (...args: Parameters<typeof agentGroupProblems>) => agentGroupProblems(...args).map(({ toolIds, needsSetup }) => ({ toolIds, needsSetup }));
+        assert.deepEqual(summary([jira], [52]), []);
+        assert.deepEqual(summary([{ ...jira, configured: false }], [51, 99]), [{ toolIds: [51], needsSetup: true }]);
+        assert.deepEqual(summary([{ ...jira, configured: false }], [99]), []);
     });
 
     it("reads the tool id from a tool proposal path only", () => {
@@ -161,18 +151,5 @@ describe("tool group helpers", () => {
         const picker = toolGroupPicker([{ id: 4, name: "jira", title: "Jira", configurationSchema: '[{"name":"url","required":true}]', tools: [{ id: 1 }] }]);
         assert.deepEqual([1, 2].map((id) => picker.groupOf({ id })), ["4", "none"]);
         assert.deepEqual([picker.groupInfo("4").label, picker.groupInfo("4").tag, picker.groupInfo("none").label], ["Jira", "Needs setup", "Without a group"]);
-    });
-
-    it("links the secrets of added tools once, under a free name", () => {
-        const schema = [{ name: "token", type: "secret" }];
-        const groups = [
-            { id: 1, name: "jira", configurationSchema: schema, configurationValues: { token: "$JIRA-KEY" }, tools: [{ id: 10 }] },
-            { id: 2, name: "slack", configurationSchema: schema, configurationValues: { token: "$SLACK" }, tools: [{ id: 20 }] },
-        ];
-        const secrets = [{ id: 1, key: "JIRA-KEY", status: "active" }, { id: 2, key: "SLACK", status: "inactive" }, { id: 3, key: "OTHER", status: "active" }];
-        assert.deepEqual(groupSecretsToLink(groups, [10], secrets, []), [{ id: 1, key: "JIRA-KEY", envVarName: "JIRA_KEY" }]);
-        assert.deepEqual(groupSecretsToLink(groups, [10], secrets, [{ id: 3, envVarName: "JIRA_KEY" }]), [{ id: 1, key: "JIRA-KEY", envVarName: "JIRA_KEY_2" }]);
-        assert.deepEqual(groupSecretsToLink(groups, [10], secrets, [{ id: 1, envVarName: "X" }]), []);
-        assert.deepEqual(groupSecretsToLink(groups, [20], secrets, []), []);
     });
 });

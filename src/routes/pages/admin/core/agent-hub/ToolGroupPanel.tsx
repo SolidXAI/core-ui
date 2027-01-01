@@ -14,7 +14,7 @@ import { FRESH } from "./freshOnOpen";
 import { SetupPill } from "./ToolGroupConfigurationDialog";
 import { ToolGroupIcon } from "./ToolGroupIcon";
 import {
-  agentsFromLinks, checksumOf, countLabel, groupLabel, groupLinksQuery, groupSecretKeys, groupSetup, groupSource, groupToolPath, isBuiltInGroup, isBuiltInTool, isPlannedGroup, isPlannedTool,
+  agentsFromLinks, checksumOf, countLabel, groupLabel, groupLinksQuery, groupSetup, groupSource, groupToolPath, isBuiltInGroup, isBuiltInTool, isPlannedGroup, isPlannedTool,
   recordFrom, sortedByDisplayName, toolGroupPath, toolStatusPresentation,
   toolsToAdd, type LinkedAgent, type ToolGroupWithTools, type ToolLink, type ToolRecord,
 } from "./toolsHubData";
@@ -57,7 +57,7 @@ export function ToolsPanel({ icon, title, meta, description, tools, summary, sta
   </aside>;
 }
 
-/** Adds the published tools of a group to an agent, then opens that agent: it still has to be published, and may need secrets. */
+/** Adds the published tools of a group to an agent, then opens that agent: it still has to be published. */
 function AddToAgentDialog({ group, onClose }: { group: ToolGroupWithTools; onClose: () => void }) {
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -68,7 +68,6 @@ function AddToAgentDialog({ group, onClose }: { group: ToolGroupWithTools; onClo
   const agents = ((agentList.data?.records ?? []) as (LinkedAgent & { isBuiltin?: boolean })[])
     .filter((agent) => !agent.isBuiltin && (agent.status === "active" || agent.status === "draft")).sort((a, b) => agentLabel(a).localeCompare(agentLabel(b)));
   const agent = agents.find((item) => String(item.id) === agentId);
-  const secretKeys = groupSecretKeys(group);
   const failed = agentList.isError || links.isError;
   const loading = !failed && (!agentList.data || !links.currentData || links.isFetching);
   const missing = agent ? toolsToAdd(group.tools, (links.currentData?.records ?? []) as ToolLink[], agent.id) : [];
@@ -77,15 +76,13 @@ function AddToAgentDialog({ group, onClose }: { group: ToolGroupWithTools; onClo
     if (!agent || !missing.length || saving) return;
     setSaving(true);
     try {
-      const secrets: string[] = [];
       for (const tool of missing) {
-        const link = recordFrom(await solidPost("/agent-tool", { agentRegistryId: agent.id, agentToolRegistryId: tool.id, requiresApproval: false }));
-        secrets.push(...(link?.linkedSecrets ?? []));
+        await solidPost("/agent-tool", { agentRegistryId: agent.id, agentToolRegistryId: tool.id, requiresApproval: false });
       }
       dispatch(showToast({
         severity: "success",
         summary: "Tools added",
-        detail: `${secrets.length ? `Also linked ${secrets.join(", ")}. ` : ""}Publish ${agentLabel(agent)} to use them.`
+        detail: `Publish ${agentLabel(agent)} to use them.`
       }));
       navigate(`${agentEditorPath(agent.id)}?tab=build.tools`);
     } catch (error) {
@@ -111,13 +108,6 @@ function AddToAgentDialog({ group, onClose }: { group: ToolGroupWithTools; onClo
             <b>{displayNameOf(tool)}</b>
           </React.Fragment>)}
           . Tools that are not published are left out.
-          {secretKeys.length > 0 &&
-            <> Also links {secretKeys.map((key, index) => <React.Fragment key={key}>
-              {index > 0 && ", "}
-              <span className="agent-ed__mono-name">{key}</span>
-            </React.Fragment>)}
-              , which they use.
-            </>}
         </p>
         {agent.status === "active" && <p className="agent-ed__modal-text">{agentLabel(agent)} is live. It goes back to draft until you publish it again.</p>}
       </> : <p className="agent-ed__modal-text">{agentLabel(agent)} already has all published tools of this group.</p>)}

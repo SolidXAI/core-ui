@@ -35,7 +35,7 @@ describe("connection inputs of an agent", () => {
         assert.deepEqual(unfilledConnections(gmail, []), ["Mailbox"]);
         assert.deepEqual(unfilledConnections(gmail, [mailbox]), []);
         assert.deepEqual(unfilledConnections({ ...gmail, configurationValues: JSON.stringify({ mailbox: "team" }) }, []), []);
-        const problems = (inputs: any[], toolIds = [71]) => agentGroupProblems([gmail], toolIds, [], (group) => unfilledConnections(group, inputs)).map((problem) => problem.needsConnections);
+        const problems = (inputs: any[], toolIds = [71]) => agentGroupProblems([gmail], toolIds, (group) => unfilledConnections(group, inputs)).map((problem) => problem.needsConnections);
         assert.deepEqual(problems([]), [["Mailbox"]]);
         assert.deepEqual(problems([mailbox]), []);
         assert.deepEqual(problems([], [99]), []);

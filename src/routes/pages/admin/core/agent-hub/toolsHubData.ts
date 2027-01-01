@@ -152,14 +152,6 @@ export function groupSetup(group: Pick<ToolGroupRecord, "configurationSchema" | 
   return group.configured ? "configured" : "needs-setup";
 }
 
-/** Keys of the Secrets a group's saved settings refer to: a `secret` setting holds "$" plus the key. */
-export function groupSecretKeys(group: Pick<ToolGroupRecord, "configurationSchema" | "configurationValues">): string[] {
-  const values = configurationValues(group);
-  const keys = configurationFields(group).filter((field) => field.type === "secret").map((field) => values[field.name])
-    .filter((value): value is string => typeof value === "string" && value.length > 1 && value.startsWith("$")).map((value) => value.slice(1));
-  return Array.from(new Set(keys));
-}
-
 /** How a picker shows the group its rows belong to. */
 export type PickerGroup = { label: string; iconName?: string; description?: string; tag?: string; last?: boolean };
 const NO_GROUP = "none";
@@ -178,38 +170,15 @@ export function toolGroupPicker(groups: ToolGroupWithTools[]): { groupOf: (tool:
   };
 }
 
-export type GroupProblem = { group: ToolGroupRecord; toolIds: number[]; missingSecrets: string[]; needsSetup: boolean; needsConnections: string[] };
+export type GroupProblem = { group: ToolGroupRecord; toolIds: number[]; needsSetup: boolean; needsConnections: string[] };
 
-/** What stops an agent's tools from working: secrets of their group it cannot use, group settings nobody filled in, or no
- * connection. `connectionsMissing` names the connection settings of a group that neither the group nor the agent fills. */
-export function agentGroupProblems(groups: ToolGroupWithTools[], toolIds: number[], linkedSecretKeys: string[], connectionsMissing: (group: ToolGroupRecord) => string[] = () => []): GroupProblem[] {
+/** What stops an agent's tools from working: group settings nobody filled in, or no connection. `connectionsMissing` names the connection settings of a group that neither the group nor the agent fills. */
+export function agentGroupProblems(groups: ToolGroupWithTools[], toolIds: number[], connectionsMissing: (group: ToolGroupRecord) => string[] = () => []): GroupProblem[] {
   return groups.map((group) => ({
     group, toolIds: (group.tools ?? []).map((tool) => tool.id).filter((id) => toolIds.includes(id)),
-    missingSecrets: groupSecretKeys(group).filter((key) => !linkedSecretKeys.includes(key)), needsSetup: groupSetup(group) === "needs-setup",
+    needsSetup: groupSetup(group) === "needs-setup",
     needsConnections: connectionsMissing(group),
-  })).filter((problem) => problem.toolIds.length && (problem.missingSecrets.length || problem.needsSetup || problem.needsConnections.length));
-}
-
-/** A valid environment variable name for a secret key, e.g. "jira-token" becomes "jira_token". */
-export const envVarNameFor = (secretKey: string) => secretKey.replace(/[^A-Za-z0-9_]/g, "_").replace(/^(?=\d)/, "_");
-
-export type SecretRecord = { id: number; key?: string; status?: string };
-export type SecretLink = { id: number; key: string; envVarName: string };
-
-/**
- * The secrets to link along with tools added to an agent: those the tools' groups use and the agent does not have yet.
- * Missing and inactive ones are left out, because an agent cannot start with those.
- */
-export function groupSecretsToLink(groups: ToolGroupWithTools[], toolIds: number[], secrets: SecretRecord[], linked: { id: number; envVarName: string }[]): SecretLink[] {
-  const keys = new Set(groups.filter((group) => (group.tools ?? []).some((tool) => toolIds.includes(tool.id))).flatMap(groupSecretKeys));
-  const usedNames = new Set(linked.map((link) => link.envVarName));
-  return secrets.filter((secret) => secret.key && keys.has(secret.key) && secret.status === "active" && !linked.some((link) => link.id === secret.id)).map((secret) => {
-    const base = envVarNameFor(secret.key!);
-    let envVarName = base;
-    for (let count = 2; usedNames.has(envVarName); count += 1) envVarName = `${base}_${count}`;
-    usedNames.add(envVarName);
-    return { id: secret.id, key: secret.key!, envVarName };
-  });
+  })).filter((problem) => problem.toolIds.length && (problem.needsSetup || problem.needsConnections.length));
 }
 
 const byText = (left?: string | null, right?: string | null) => String(left ?? "").localeCompare(String(right ?? ""));

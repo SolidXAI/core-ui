@@ -12,6 +12,7 @@
 .tools-hub__busy { display: inline-flex; align-items: center; gap: 6px; }
 .agent-hub .tools-hub__failure { flex: 0 0 100%; margin: -4px 0 0; padding: 0 0 10px 20px; color: var(--ah-err); overflow-wrap: anywhere; }
 .tools-hub__panel-body { display: flex; flex-direction: column; gap: 4px; padding: 16px 20px; }
+.tools-hub__clip { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .tools-hub__tools { margin: 0; padding: 0; list-style: none; }
 .tools-hub__tools li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin: 0 -20px; padding-right: 20px; transition: background-color var(--ah-d-1) var(--ah-ease); }
 .tools-hub__tools li:has(a):hover { background: var(--ah-subtle); }
@@ -49,8 +50,29 @@
 .tool-studio__agent:hover { color: var(--ah-accent-text); }
 .tool-studio__agent > :first-child { flex: 1; min-width: 0; }
 .tool-studio__settings { display: flex; flex-wrap: wrap; gap: 6px; }
+.tool-config__option { display: flex; align-items: center; gap: 8px; color: var(--ah-text); font-size: 13px; line-height: 20px; }
 .tool-config__option input { accent-color: var(--ah-accent); }
 .tool-config__fields { margin-top: 4px; }
+
+/* A secret setting: one box, shaped like .agent-ed__input, with its actions inside */
+.secret-field { display: flex; align-items: center; gap: 8px; min-width: 0; height: 32px; padding: 0 3px 0 11px; border: 1px solid var(--ah-border-strong); border-radius: 8px; background: var(--ah-card); transition: border-color var(--ah-d-1) var(--ah-ease), box-shadow var(--ah-d-1) var(--ah-ease); }
+.secret-field > svg { flex: none; color: var(--ah-muted); }
+.secret-field:has(textarea:focus) { border-color: var(--ah-accent); box-shadow: 0 0 0 3px var(--ah-ring); }
+.secret-field[data-invalid] { border-color: var(--ah-err); }
+.secret-field[data-invalid]:has(textarea:focus) { box-shadow: 0 0 0 3px var(--ah-err-line); }
+.secret-field[data-disabled] { background: var(--ah-subtle); }
+.secret-field textarea { flex: 1; min-width: 0; height: 20px; padding: 0; border: 0; outline: none; overflow: hidden; background: transparent; color: var(--ah-text); font-family: var(--ah-mono); font-size: 12.5px; line-height: 20px; white-space: nowrap; resize: none; }
+.secret-field textarea::placeholder { color: var(--ah-faint); font-family: var(--ah-font); }
+.secret-field textarea.is-masked { -webkit-text-security: disc; }
+.secret-field > .agent-ed__icon-btn { width: 24px; height: 24px; }
+.secret-field__name { flex: 1; min-width: 0; white-space: nowrap; }
+.secret-field__action { display: inline-flex; flex: none; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--ah-muted); font: inherit; font-size: 12.5px; font-weight: 550; cursor: pointer; transition: background-color var(--ah-d-1) var(--ah-ease), color var(--ah-d-1) var(--ah-ease); }
+.secret-field__action + .secret-field__action { margin-left: -6px; }
+.secret-field__action:is(:hover, [data-state="open"]) { background: var(--ah-subtle-2); color: var(--ah-text); }
+.secret-field__action:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ah-ring); }
+.agent-hub.secret-field__menu { width: min(320px, 90vw); max-height: min(320px, var(--radix-dropdown-menu-content-available-height)); overflow-y: auto; }
+.secret-field__menu .solid-dropdown-menu-item { text-decoration: none; }
+.secret-field__menu .solid-dropdown-menu-item-text { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 
 /* Tool group page: its tools, settings and agents */
 .tool-group__top { gap: 12px; }
