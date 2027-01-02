@@ -30,7 +30,7 @@ import ComfortableImage from '../../../resources/images/layout/images/comfortabl
 import { ERROR_MESSAGES } from "../../../constants/error-messages";
 import { getFilterObjectFromLocalStorage, hasMeaningfulPersistedFilter, hasStoredFilterPredicates, setFilterObjectToLocalStorage } from "../common/globalSearchPersistence";
 import { SolidBeforeTreeNodeLoad } from "../../../types";
-import { getExtensionFunction } from "../../../helpers/registry";
+import { getExtensionComponent, getExtensionFunction } from "../../../helpers/registry";
 import { SolidTreeLoad, SolidTreeUiEventResponse } from "../../../types/solid-core";
 import { getMediaTypeFromUrl } from "../../../helpers/mediaType";
 import { useRouter } from "../../../hooks/useRouter";
@@ -1380,6 +1380,45 @@ export const SolidTreeView = forwardRef<SolidTreeViewHandle, SolidTreeViewParams
 
   // ─── Column rendering ─────────────────────────────────────────────────────
 
+  // Widget ("custom") column, same contract as the list view: the widget renders from the row and the column attrs, so the
+  // column does not have to be a model field. Group rows stay blank, and such a column cannot be used to group by.
+  const renderCustomColumn = (column: any) => {
+    const visibleToRole = column?.attrs?.roles || [];
+    if (visibleToRole.length > 0 && !hasAnyRole(user?.roles, visibleToRole)) return null;
+
+    const widgetName = column?.attrs?.widget;
+    const DynamicWidget = widgetName ? getExtensionComponent(widgetName) : null;
+    const fieldName = column?.attrs?.name ?? widgetName ?? "custom";
+    const header = column?.attrs?.label ?? fieldName;
+    const fieldMetadata = {
+      name: fieldName,
+      displayName: header,
+      type: column?.attrs?.fieldType ?? "shortText",
+    };
+
+    return (
+      <SolidTreeColumn
+        key={`tree-col-${fieldName}`}
+        field={fieldName}
+        header={header}
+        style={{ minWidth: "12rem" }}
+        body={(node: any) => {
+          const rowData = node?.data ?? node;
+          if (rowData?.__treeMeta?.nodeType === "group" || !DynamicWidget) return <span>&nbsp;</span>;
+
+          return (
+            <DynamicWidget
+              rowData={rowData}
+              solidListViewMetaData={solidTreeViewMetaData}
+              fieldMetadata={fieldMetadata}
+              column={column}
+            />
+          );
+        }}
+      />
+    );
+  };
+
   const renderColumnsDynamically = () => {
     if (!solidTreeViewMetaData?.data || !solidTreeViewLayout) return null;
 
@@ -1387,6 +1426,8 @@ export const SolidTreeView = forwardRef<SolidTreeViewHandle, SolidTreeViewParams
     if (!solidFieldsMetadata) return null;
 
     return solidTreeViewLayout.children?.map((column: any) => {
+      if (column?.type === "custom") return renderCustomColumn(column);
+
       const fieldMetadata = solidFieldsMetadata[column.attrs.name];
       if (!fieldMetadata) return null;
 
