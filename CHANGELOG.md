@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [0.1.24-beta.21] - 2027-01-02
+
+### Other
+
+- Refactor agent hub components to remove linked secrets handling
+
 ## [0.1.24-beta.20] - 2026-12-31
 
 ### Added
